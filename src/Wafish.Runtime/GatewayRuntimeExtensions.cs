@@ -52,15 +52,25 @@ namespace Wafish.Runtime;
 public static class GatewayRuntimeExtensions
 {
     public static IServiceCollection AddWafishRuntime(this IServiceCollection services, bool enableRegistration = false)
+        => AddRuntime(services, enableRegistration, false);
+
+    internal static IServiceCollection AddManagedRuntime(IServiceCollection services) => AddRuntime(services, false, true);
+
+    private static IServiceCollection AddRuntime(IServiceCollection services, bool enableRegistration, bool managed)
     {
+        if (services.Any(d => d.ServiceType == typeof(Wafish.Runtime.Management.ControllerProcessRole)) ||
+            !managed && services.Any(d => d.ServiceType == typeof(Wafish.Runtime.Management.ManagedGatewayOptions)))
+            throw new InvalidOperationException("Controller, managed gateway, and combined registration cannot be mixed.");
         if (services.Any(d => d.ServiceType == typeof(RuntimeMarker)))
         {
+            if (managed) throw new InvalidOperationException("Register managed runtime before ordinary runtime.");
             return services;
         }
 
         Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddSingleton(services, TimeProvider.System);
         services.AddSingleton<RuntimeMarker>();
         services.AddWafish(enableRegistration: enableRegistration);
+        if (managed) services.Replace(ServiceDescriptor.Singleton(new WafishProxyConfigProvider([], [])));
         services.AddMemoryCache();
         services.AddOptions<ResponseCacheBudgetOptions>().BindConfiguration("Gateway:ResponseCache");
         services.AddSingleton<ResponseCacheStore>();
@@ -93,7 +103,7 @@ public static class GatewayRuntimeExtensions
         services.TryAddSingleton<IDestinationMaintenanceStore, InMemoryDestinationMaintenanceStore>();
         services.TryAddSingleton<IDestinationCandidateCoordinator, Wafish.Dashboard.Infrastructure.Resilience.DestinationCandidateCoordinator>();
         services.TryAddSingleton<IRateLimiterStore, InMemoryRateLimiterStore>();
-        services.AddHostedService(sp => sp.GetRequiredService<DynamicYarpConfigService>());
+        if (!managed) services.AddHostedService(sp => sp.GetRequiredService<DynamicYarpConfigService>());
         services.TryAddSingleton<ProxyLogRuntimeSettings>();
         services.AddSingleton<LogSettingsService>();
         services.AddHostedService(sp => sp.GetRequiredService<LogSettingsService>());
@@ -179,7 +189,7 @@ public static class GatewayRuntimeExtensions
         services.AddSingleton<PluginDashboardInitializer>();
         services.AddSingleton<IPluginRuntimeDomainManager, PluginRuntimeDomainManager>();
         services.AddSingleton<IConfigurationChangeSetRuntime, ConfigurationChangeSetRuntime>();
-        services.AddHostedService<RegistrationLeaseReaper>();
+        if (!managed) services.AddHostedService<RegistrationLeaseReaper>();
         services.AddSingleton<IPluginBindingMutationService, PluginBindingMutationService>();
         services.AddSingleton(provider => (PluginRuntimeDomainManager)provider.GetRequiredService<IPluginRuntimeDomainManager>());
         services.AddSingleton<IPluginDrainDiagnostics>(provider => provider.GetRequiredService<PluginRuntimeDomainManager>());

@@ -217,3 +217,7 @@ A prepared child can execute or replay once. Replay follows the normal request p
 Successful short-circuits before that boundary fail closed. Authorization and quota denials retain their status codes.
 Response metadata carries conservative freshness and a nonserialized identity digest for aggregate cache checks.
 The digest covers the isolated authenticated principal and prepared headers. It must not be logged.
+
+## Managed deployment
+
+See [controller and gateway deployment](../../docs/managed-deployment.md) for enrollment, rollout, recovery, and storage boundaries.

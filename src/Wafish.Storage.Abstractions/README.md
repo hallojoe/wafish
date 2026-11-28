@@ -97,3 +97,7 @@ See [change-set contracts](../../docs/configuration-policy-contracts.md) for API
 Existing providers remain source-compatible. Administration reports this feature unavailable when no provider implements the contract.
 Implement owner isolation, bounds, unique names, optimistic revisions, default selection transactions, and cancellation.
 See [operator-view semantics](../../docs/operator-views.md).
+
+## Managed deployment
+
+See [controller and gateway deployment](../../docs/managed-deployment.md) for enrollment, rollout, recovery, and storage boundaries.
