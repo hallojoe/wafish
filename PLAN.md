@@ -27,7 +27,8 @@ RouteAuthorization, Redirect, ExternalLogin, ClaimsTransform, and Aggregation ar
 GitHub Packages inspection returned 403 because the current token lacks `read:packages`.
 Release `v1.1.0` exists without attached release assets. Preserve this published version.
 
-Remaining: Verify package feeds, existing versions, release tags, source identity, registry configuration, and release assets.
+Remaining: Select a new release version. Complete supported-platform checks and publish the exact selected source.
+Verify both feeds and retain release artifacts. ExternalLogin now has its missing individual publication workflow.
 Align metadata and installation examples with the selected release. Preserve published versions and release history.
 
 Acceptance: The exact release artifacts pass isolated consumer and supported-platform checks.

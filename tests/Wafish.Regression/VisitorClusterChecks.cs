@@ -85,7 +85,10 @@ internal static class VisitorClusterChecks
                 Check(await Migrate(profile.Namespace, false) != 0 && await newDb.KeyExistsAsync(newPrefix + "migration"), "Failed migration did not retain its fence.");
                 try { await migrated.ReadAsync(handle); throw new Exception("Partial migration exposed a session."); } catch (InvalidOperationException) { }
                 await oldDb.KeyDeleteAsync(oldPrefix + "invalid");
+                var staleCopy = newPrefix + "link:" + new string('B', 64);
+                await newDb.StringSetAsync(staleCopy, "removed-from-source");
                 Check(await Migrate(profile.Namespace, true) == 0, "Interrupted migration did not resume.");
+                Check(!await newDb.KeyExistsAsync(staleCopy), "Resume retained a key absent from the stopped source.");
                 Check(await oldDb.HashGetAsync(oldPrefix + handle, "ticket") == original && await newDb.HashGetAsync(newPrefix + handle, "ticket") == original, "Migration changed encrypted ticket bytes.");
                 var sourceTtl = await oldDb.KeyTimeToLiveAsync(oldPrefix + handle);
                 var targetTtl = await newDb.KeyTimeToLiveAsync(newPrefix + handle);

@@ -41,6 +41,7 @@ end
 return 1
 """
 FINISH = "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0"
+CLEAR = "if redis.call('GET', KEYS[2]) ~= ARGV[1] then return redis.error_reply('Migration ownership changed') end return redis.call('DEL', KEYS[1])"
 
 
 def prefixes(namespace):
@@ -81,6 +82,15 @@ def migrate(source, target, namespace, source_identity, resume=False, limit=1000
     if resume:
         if target.get(marker) != ownership:
             raise ValueError("No matching interrupted migration exists")
+        # Rebuild under the fence. Source keys removed between attempts must not reappear.
+        removed = 0
+        for key in target.scan_iter(match=new + b"*", count=100):
+            if key == marker:
+                continue
+            removed += 1
+            if removed > limit:
+                raise ValueError("Migration target key limit exceeded")
+            target.eval(CLEAR, 2, key, marker, ownership)
     else:
         if next(target.scan_iter(match=new + b"*", count=100), None) is not None:
             raise ValueError("Target namespace is not empty")

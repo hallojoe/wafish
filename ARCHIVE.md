@@ -8,6 +8,37 @@ Current guides retain operating and compatibility requirements.
 Mixed documents are preserved as complete snapshots to prevent information loss.
 Headings and relative links have been adapted for this combined file. Code blocks retain their original content.
 
+## Visitor login completion work — 2026-11-28
+
+Implemented signed Google authentication freshness for account linking and account changes.
+Google uses supported challenge parameters. Ordinary login remains available without fresh authentication proof.
+Added an opt-in Aspire account-management profile and Redis Cluster session keys sharing one namespace slot.
+Added offline migration with preserved ciphertext, absolute expiry, account recovery, and interrupted-copy fencing.
+Resume rebuilds partial target data from the stopped source. Source keys remain untouched.
+
+Verification on `feat/visitor-completion`:
+
+- Release and Debug solution builds passed.
+- All 403 core and 71 administration checks passed.
+- All 35 focused visitor checks passed against owned Redis instances.
+- Three cluster checks passed against three primaries and a standalone migration source.
+- Six account checks passed with the real-browser fixture and local providers.
+- Three sample-deployment and two sample-contract checks passed.
+- All 24 package API checks, three isolated consumers, and negative compatibility checks passed.
+- Changed production C# coverage: 35/40 executable lines, 87.5%. Partial lines and the uninstrumented AppHost line count as uncovered.
+- Migration Python coverage: 95.7%. Cluster fixture Python coverage: 91.5%.
+- Five migration boundary tests passed. Lua behavior was verified against real Redis.
+- Trusted HTTPS Aspire readiness and both documented callback URLs were verified.
+- Documentation links and Git whitespace checks passed.
+
+Credentialed Google and GitHub consent, cancellation, and browser logout remain pending user acceptance.
+The fixture browser does not establish real-provider certification. Microsoft setup remains deferred.
+NuGet audit found 19 packages at 1.1.0, all identifying release commit `eb052d60b12296c6680afdfd57cf70558e452a6f`.
+Five newer plugins remain unpublished. GitHub Packages inspection requires a token with `read:packages`.
+The initial CI dependency job found a missing individual ExternalLogin publication workflow. The workflow was added.
+All 23 publication tests passed after this correction.
+Release version selection, publication, and supported-platform CI results remain open.
+
 ## R38: Atomic burst and sustained Redis quotas — 2026-11-28
 
 Added the opt-in `DualWindow` algorithm to the existing Redis rate-limit plugin.

@@ -187,6 +187,8 @@ All 19 downloaded package manifests identify commit `eb052d60b12296c6680afdfd57c
 That commit matches tag `v1.1.0`. The release has no attached assets.
 GitHub Packages inspection requires `read:packages`; the current local token lacks this scope.
 
+ExternalLogin now has an individual publishing workflow, matching the other package projects.
+Publication workflow selection checks cover all 24 packages.
 Prepare a new coordinated version for all 24 packages. Do not overwrite `1.1.0`.
 A release version remains pending. Local compatibility checks use `0.0.0-dev` and do not prove publication.
 Run the selected source through supported-platform verification before publishing.

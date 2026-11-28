@@ -46,6 +46,7 @@ The default limit is 100,000 keys. Increase `--max-keys` deliberately, up to 1,0
 An incomplete target retains a migration marker. Cluster-mode gateways reject session operations while this marker exists.
 Keep gateways stopped after failure. Correct the source or configuration, then repeat with `--resume`.
 Resume requires the same source endpoint, database, and namespace. Do not remove the marker manually.
+Resume discards partial target copies under the marker, then copies the current stopped source again.
 Migration succeeds only when the marker is removed by the script.
 
 After success, set the cluster connection and `UseRedisCluster=true` on every gateway before restarting traffic.

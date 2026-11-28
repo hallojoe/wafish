@@ -38,7 +38,7 @@ class Target:
         self.finish = True
 
     def scan_iter(self, **kwargs):
-        return iter(self.values)
+        return iter(list(self.values))
 
     def set(self, key, value, **kwargs):
         if not self.acquire:
@@ -50,6 +50,9 @@ class Target:
         return self.values.get(key)
 
     def eval(self, script, count, *args):
+        if script == migration.CLEAR:
+            del self.values[args[0]]
+            return 1
         if script == migration.COPY:
             self.copies.append(args)
             return 1
@@ -105,7 +108,9 @@ class MigrationChecks(unittest.TestCase):
         with self.assertRaises(ValueError):
             migration.migrate(source, target, 'fixture', 'source')
         source.changed = False
+        target.values[NEW + b'link:' + HANDLE] = b'old-copy-no-longer-in-source'
         self.assertEqual(migration.migrate(source, target, 'fixture', 'source', resume=True), 1)
+        self.assertNotIn(NEW + b'link:' + HANDLE, target.values)
         target = Target(); target.acquire = False
         with self.assertRaises(ValueError):
             migration.migrate(source, target, 'fixture', 'source')
