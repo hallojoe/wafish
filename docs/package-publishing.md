@@ -192,4 +192,6 @@ Publication workflow selection checks cover all 24 packages.
 Prepare a new coordinated version for all 24 packages. Do not overwrite `1.1.0`.
 A release version remains pending. Local compatibility checks use `0.0.0-dev` and do not prove publication.
 Run the selected source through supported-platform verification before publishing.
+Dispatch the `Verify` workflow on that source branch with its `version` input set to the proposed release version.
+The Linux, Windows, and macOS package jobs build and verify that exact version.
 Verify both package feeds after publication and record the resulting compatibility baseline.
