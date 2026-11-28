@@ -93,18 +93,18 @@ Disabling aggregation must leave aggregate routes unavailable, never converted t
 Acceptance: parallel execution, policy parity, dependency validation, generation consistency, resource bounds, and shutdown pass tests.
 Current entry point: [runtime domains](../src/Wafish.Runtime/Infrastructure/Plugin/PluginRuntimeDomain.cs).
 
-## G06-FULL: Deferred principal transformation
+## G06-FULL: Principal transformation
 
-Full G06 remains deferred after downstream mappings ship. Rethink:
+Schema 2 is implemented. The [claims guide](../src/Wafish.Plugin.ClaimsTransform/README.md#schema-2-principal-rules) defines selectors, bounds, and host integration.
+The runtime transforms request-owned clones after authentication and before native authorization.
+Host transformations and explicit policy schemes remain supported. Stored visitor tickets remain unchanged.
+Generated claims use a Wafish issuer and preserve source provenance. Repeated evaluation is request-idempotent.
+Internal children use isolated authenticated principals. Requests retain configuration and runtime leases through completion.
+Existing schema 1 mappings and public constructor contracts remain supported.
 
-- An execution stage after authentication and before authorization.
-- Host schemes and `IClaimsTransformation` integration.
-- Add/replace/remove semantics, issuer ownership, and multiple identities.
-- Principal cloning; never mutate shared authentication state.
-- Effects on roles, scopes, quotas, and downstream mappings.
-- Idempotence across repeated authentication.
-- Snapshot ownership across authorization, redirects, and aggregate children.
-- Compatible host capabilities without required additions to existing plugin interfaces.
+Source entry points: [principal rules](../src/Wafish.Plugin.ClaimsTransform/PrincipalClaimTransformer.cs),
+[policy integration](../src/Wafish.Runtime/PrincipalPolicyEvaluator.cs), and
+[acceptance checks](../tests/Wafish.Regression/PrincipalClaimChecks.cs).
 
 G01 extensions also remain deferred: dependent calls, partial results, custom aggregators, writes, streaming, and aggregate caching.
 
@@ -154,4 +154,4 @@ React build, lint, 97 component tests, and the final 35-test browser suite pass.
 New plugin coverage exceeds 80%. Aggregation package line coverage is 85.8%.
 The browser suite includes explicit preset targets and separate editing and activation scenarios.
 
-G06-FULL and extended aggregation remain deferred as specified above.
+G06-FULL is implemented. Extended aggregation remains tracked separately.

@@ -12740,3 +12740,17 @@ Focused checks were rerun on the final source after bounding GitHub identity res
 An isolated Aspire topology became healthy. HTTPS public pages, protected-page redirects, and GitHub PKCE challenges passed.
 The owned topology was stopped. Real GitHub consent/login remains a credential-dependent manual check.
 APM frozen installation rejected existing local skill hash drift and restored prior files; instruction compilation passed.
+
+## 2026-11-28: G06-FULL principal transformation
+
+Added schema 2 principal rules, request-owned identity cloning, issuer provenance, and pre-authorization integration.
+Native policy schemes, host IClaimsTransformation, visitor fallback policies, redirects, and internal children are covered.
+Requests retain configuration and runtime leases across authentication and forwarding.
+The API changes are additive. Existing downstream mappings remain compatible.
+
+Verification: Release solution build passed without warnings. Core regression: 373 cases; administration: 71 cases.
+All 24 package API checks and three isolated consumers passed.
+Focused checks passed for principal rules, downstream claims, internal routes, GitHub, and ExternalLogin with isolated Redis.
+The evaluator-replacement rejection case was added and passed separately after the full suite started.
+Changed executable-line coverage: 172/206 (83.5%). Partially covered lines counted as uncovered.
+Coverage combined reports from the same production source revision; the final extra run added only test cases.
