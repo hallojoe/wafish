@@ -4,7 +4,7 @@ Updated: 2026-11-28. Reviewed against the current checkout.
 
 This backlog contains unresolved work only. Each item identifies current behavior, remaining scope, acceptance criteria, and source entry points.
 The [approved implementation specification](docs/visitor-login-implementation.md) records GitHub login and priorities 1–7.
-Direct GitHub login, G06-FULL, and G01-EXT are implemented and verified. Priorities 3–7 remain approved and pending.
+Direct GitHub login, G06-FULL, G01-EXT, and session logout are implemented and verified. Priorities 4–7 remain approved and pending.
 R56 and broader provider certification remain deferred.
 Source files establish implementation status. Branch names and previous discussions do not establish completion.
 
@@ -74,10 +74,16 @@ Remaining decisions:
 | --- | --- | --- |
 | Token exchange or gateway-issued API tokens | Issuer ownership, signing keys, audiences, scope reduction, revocation, and trust between services. | [Token refresh and authorization](src/Wafish.Plugin.ExternalLogin/ExternalLoginRuntime.cs) |
 | Account linking | Verified ownership, account storage, conflict resolution, and explicit user consent. | [Provider and site profiles](src/Wafish.Plugin.ExternalLogin/ExternalLoginOptions.cs) |
-| Provider-wide and backchannel logout | Validated logout messages, subject/session indexing, race handling, and provider differences. | [Session store](src/Wafish.Plugin.ExternalLogin/RedisVisitorSessionStore.cs) |
 | Live provider management | Secret storage, atomic scheme replacement, pending callback ownership, and session invalidation. | [Scheme registration](src/Wafish.Plugin.ExternalLogin/ExternalLoginExtensions.cs) |
 | Broader provider certification | Real Google and Microsoft tenant tests, consent behavior, resource scopes, and refresh requirements. | [Browser checks](scripts/check-external-login.mjs) |
 
 Acceptance: Each extension defines its identity and token trust boundaries before adding implementation.
 Add provider-specific positive and negative tests. Preserve administration isolation and existing route authorization.
 Certificate issuance remains infrastructure-owned. Shared parent-domain cookies and browser token export are outside the current contract.
+
+## ExternalLogin Redis Cluster compatibility
+
+Status: DEFERRED. Session logout uses bounded multi-key Lua within one Redis logical database.
+Redis Cluster requires a compatible hash-slot layout and an explicit migration for existing session keys.
+Acceptance: Store, renew, refresh, revoke, and legacy migration remain atomic across supported topologies.
+Source: [Session scripts](src/Wafish.Plugin.ExternalLogin/VisitorSessionScripts.cs).
