@@ -219,30 +219,38 @@ internal sealed class InternalRouteExecutor(IServiceProvider services, IGatewayS
             lock (_gate)
             {
                 if (_dispose != null || index < 0 || index >= _children.Length || _preparing[index]) throw new InvalidOperationException("Child preparation is unavailable.");
-                if (request.Call.RouteUid != _calls[index].RouteUid || request.Method != "GET" || !request.Body.IsEmpty || request.ContentType != null)
+                if (request.Call.RouteUid != _calls[index].RouteUid || request.Method is not ("GET" or "POST" or "PUT" or "PATCH" or "DELETE") ||
+                    request.Body.Length > 1048576 || request.Method == "GET" && (!request.Body.IsEmpty || request.ContentType != null) ||
+                    !request.Body.IsEmpty && request.ContentType != "application/json" || request.Body.IsEmpty && request.ContentType != null)
                     throw new InternalRouteException(400, "invalid_graph_request");
+                if (request.Method != "GET" && _parent.Request.Method is not ("POST" or "PUT" or "PATCH" or "DELETE"))
+                    throw new InternalRouteException(400, "unsafe_parent_required");
                 ValidateCall(request.Call);
                 var call = request.Call with { ForwardHeaders = request.Call.ForwardHeaders?.ToArray() };
                 _preparing[index] = true;
-                var task = PrepareChildCoreAsync(index, call, cancellationToken);
+                var task = PrepareChildCoreAsync(index, request with { Call = call, Body = request.Body.ToArray() }, cancellationToken);
                 _running.Add(task);
                 return task;
             }
         }
-        private async Task PrepareChildCoreAsync(int index, InternalRouteCall call, CancellationToken cancellationToken)
+        private async Task PrepareChildCoreAsync(int index, InternalRouteRequest request, CancellationToken cancellationToken)
         {
             await Task.Yield();
             using var preparationCancellation = CancellationTokenSource.CreateLinkedTokenSource(_cancel.Token, cancellationToken);
-            _cancel.Token.ThrowIfCancellationRequested();
+            preparationCancellation.Token.ThrowIfCancellationRequested();
+            var call = request.Call;
             if(!_generation.Routes.TryGetValue(call.RouteUid,out var route) || route.Route.Config.Metadata?.ContainsKey("wafish:request-aggregation")==true ||
                 _generation.Snapshot.RouteExecutionPlans[route.Route.Config.RouteId].TryGet("redirect",out _)) throw new InternalRouteException(400,"invalid_child_route");
+            if (request.Method != "GET" && (_generation.Snapshot.RouteExecutionPlans[route.Route.Config.RouteId].TryGet("request-retry", out _) ||
+                _generation.Snapshot.RoutePlugins.GetValueOrDefault(route.Route.Config.RouteId, []).Any(p => p.PluginId.Equals("request-retry", StringComparison.OrdinalIgnoreCase))))
+                throw new InternalRouteException(400, "write_retry_forbidden");
             var scope=_owner._services.CreateAsyncScope();
             var response=new BoundedInternalResponse(_maxBytes);
             var context=new DefaultHttpContext { RequestServices=scope.ServiceProvider, User=PrincipalClaimTransformer.CloneAuthenticatedPrincipal(_parent), RequestAborted=preparationCancellation.Token };
             var child=new Child(context,response,scope,route);_children[index]=child;
             context.Features.Set(_parent.Features.Get<Wafish.Plugins.GatewayVisitorIdentityFeature>());
             context.Features.Set<IHttpResponseFeature>(response); context.Features.Set<IHttpResponseBodyFeature>(response);
-            context.Request.Method="GET";context.Request.Scheme=_parent.Request.Scheme;context.Request.Host=_parent.Request.Host;
+            context.Request.Method=request.Method;context.Request.Scheme=_parent.Request.Scheme;context.Request.Host=_parent.Request.Host;
             context.Request.Path=PathString.FromUriComponent(call.Path);context.Request.PathBase=_parent.Request.PathBase;context.Request.QueryString=new(call.QueryString);
             context.Request.Protocol=_parent.Request.Protocol;
             context.Features.Get<IHttpRequestFeature>()!.RawTarget=call.Path+call.QueryString;
@@ -254,6 +262,16 @@ internal sealed class InternalRouteExecutor(IServiceProvider services, IGatewayS
                 if(header.Equals("Host",StringComparison.OrdinalIgnoreCase) || header.StartsWith("X-Forwarded-",StringComparison.OrdinalIgnoreCase) ||
                     new[]{"Connection","Content-Length","Transfer-Encoding","Forwarded","Accept-Encoding","Range","If-Range","If-Match","If-None-Match","If-Modified-Since","If-Unmodified-Since"}.Contains(header,StringComparer.OrdinalIgnoreCase)) continue;
                 if(_parent.Request.Headers.TryGetValue(header,out var value)) context.Request.Headers[header]=value;
+            }
+            if (request.Method != "GET")
+            {
+                foreach (var header in new[] { "Origin", "X-Wafish-CSRF" })
+                    if (_parent.Request.Headers.TryGetValue(header, out var value)) context.Request.Headers[header] = value;
+                child.RequestBody = new MemoryStream(request.Body.ToArray(), writable: false);
+                context.Request.Body = child.RequestBody;
+                context.Request.ContentLength = request.Body.Length;
+                context.Request.ContentType = request.ContentType;
+                context.Features.Set<IHttpRequestBodyDetectionFeature>(new RequestBodyDetection(!request.Body.IsEmpty));
             }
             context.Request.Headers.Accept="application/json";context.Request.Headers.AcceptEncoding="identity";
             PluginRuntimeDomainManager.AttachInternalDomain(context,_domain);
@@ -343,6 +361,7 @@ internal sealed class InternalRouteExecutor(IServiceProvider services, IGatewayS
                 foreach(var child in _children.OfType<Child>())
                 {
                     try { await child.Response.CompleteAsync(); } catch(Exception error) { errors.Add(error); }
+                    child.RequestBody?.Dispose();
                     try { child.Response.Dispose(); } catch(Exception error) { errors.Add(error); }
                     try { await child.Scope.DisposeAsync(); } catch(Exception error) { errors.Add(error); }
                 }
@@ -350,12 +369,14 @@ internal sealed class InternalRouteExecutor(IServiceProvider services, IGatewayS
             }
             finally { _cancel.Dispose();_lease.Dispose();_generation.Release();lock(_owner._gate)_owner._batches.Remove(this); }
         }
+        private sealed record RequestBodyDetection(bool CanHaveBody) : IHttpRequestBodyDetectionFeature;
         private sealed class Child(HttpContext context,BoundedInternalResponse response,AsyncServiceScope scope,CapturedRoute route)
         {
             public HttpContext Context { get; }=context;
             public BoundedInternalResponse Response { get; }=response;
             public AsyncServiceScope Scope { get; }=scope;
             public CapturedRoute Route { get; }=route;
+            public MemoryStream? RequestBody { get; set; }
             public bool Started { get; set; }
             public bool Prepared { get; set; }
         }

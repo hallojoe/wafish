@@ -7,11 +7,21 @@ using Wafish.Services;
 
 namespace Wafish.Plugin.Aggregation;
 
+public sealed record AggregateBody(string Source, string Pointer = "", string? Child = null);
 public sealed record AggregateInput(string Name, string Child, string Pointer);
 public sealed record AggregateSelection(string Child, string Pointer = "");
-public sealed record CompiledAggregateNode(ImmutableArray<int> Dependencies, ImmutableArray<AggregateInput> Inputs, bool Optional);
+public sealed record CompiledAggregateNode(ImmutableArray<int> Dependencies, ImmutableArray<AggregateInput> Inputs, bool Optional)
+{
+    public string Method { get; init; } = "GET";
+    public AggregateBody? Body { get; init; }
+}
 public sealed record CompiledAggregateGraph(ImmutableArray<CompiledAggregateNode> Nodes, ImmutableArray<ImmutableArray<int>> Levels,
-    bool AllowPartial, ImmutableDictionary<string, AggregateSelection> Composition, string? Composer);
+    bool AllowPartial, ImmutableDictionary<string, AggregateSelection> Composition, string? Composer)
+{
+    public bool AllowWrites { get; init; }
+    public bool Stream { get; init; }
+    public int MaxRequestBytes { get; init; } = 262144;
+}
 
 /// <summary>Register thread-safe singleton composers. Configuration selects only an existing registered name.</summary>
 public interface IAggregateComposer
@@ -36,9 +46,22 @@ public static partial class AggregationGraphCompiler
         return ResultTokens().Replace(template, "value");
     }
 
+    internal static bool WriteMethod(string method) => method is "POST" or "PUT" or "PATCH" or "DELETE";
+    internal static long Reservation(CompiledAggregation config) => 4L * config.Children.Length * config.MaxChildBytes +
+        2L * config.MaxCombinedBytes + (config.Graph?.AllowWrites == true ? 2L * (config.Children.Length + 1) * config.Graph.MaxRequestBytes : 0);
+
     internal static CompiledAggregateGraph Compile(AggregationOptions options)
     {
-        if (4L * options.Children.Length * options.MaxChildBytes + 2L * options.MaxCombinedBytes > AggregationAdmission.MaxBufferBytes)
+        var maxRequest = options.MaxRequestBytes ?? 262144;
+        if (maxRequest is < 1 or > 1048576 || !options.AllowWrites && options.MaxRequestBytes != null ||
+            (options.Stream || options.AllowWrites) && (options.Composer != null || options.Composition is { Count: > 0 }))
+            throw new ArgumentException("Invalid write or streaming options.");
+        if ((options.AllowWrites || options.Stream) && options.MaxCombinedBytes < 4096)
+            throw new ArgumentException("Workflow output requires at least 4096 bytes for its outcome summary.");
+        if (options.AllowWrites != options.Children.Any(child => WriteMethod(child.Method ?? "GET")))
+            throw new ArgumentException("Write children require explicit allowWrites.");
+        if (4L * options.Children.Length * options.MaxChildBytes + 2L * options.MaxCombinedBytes +
+            (options.AllowWrites ? 2L * (options.Children.Length + 1) * maxRequest : 0) > AggregationAdmission.MaxBufferBytes)
             throw new ArgumentException("Aggregate graph buffers exceed the process admission budget.");
         var names = options.Children.Select((child, index) => (child.Name, index)).ToDictionary(p => p.Name, p => p.index, StringComparer.Ordinal);
         var nodes = ImmutableArray.CreateBuilder<CompiledAggregateNode>();
@@ -51,9 +74,15 @@ public static partial class AggregationGraphCompiler
                 inputs.Any(input => input == null || !AggregationCompiler.Name(input.Name) || !names.ContainsKey(input.Child) || !ValidPointer(input.Pointer)) ||
                 inputs.Select(input => input.Name).Distinct(StringComparer.Ordinal).Count() != inputs.Length)
                 throw new ArgumentException("Invalid aggregate dependencies or result inputs.");
-            var dependencies = dependsOn.Concat(inputs.Select(input => input.Child)).Distinct(StringComparer.Ordinal).ToArray();
+            var method = child.Method ?? "GET";
+            if (method != "GET" && !WriteMethod(method) || child.Body != null && (!WriteMethod(method) || !ValidPointer(child.Body.Pointer) ||
+                child.Body.Source is not ("parent" or "result") || child.Body.Source == "parent" && child.Body.Child != null ||
+                child.Body.Source == "result" && (child.Body.Child == null || !names.ContainsKey(child.Body.Child))))
+                throw new ArgumentException("Invalid child method or JSON body selection.");
+            var dependencies = dependsOn.Concat(inputs.Select(input => input.Child))
+                .Concat(child.Body is { Source: "result", Child: { } source } ? [source] : []).Distinct(StringComparer.Ordinal).ToArray();
             if (dependencies.Any(name => !names.ContainsKey(name) || name == child.Name)) throw new ArgumentException("Unknown or self-referencing dependency.");
-            nodes.Add(new(dependencies.Select(name => names[name]).ToImmutableArray(), inputs.ToImmutableArray(), child.Optional));
+            nodes.Add(new(dependencies.Select(name => names[name]).ToImmutableArray(), inputs.ToImmutableArray(), child.Optional) { Method = method, Body = child.Body });
         }
         var pending = Enumerable.Range(0, nodes.Count).ToHashSet();
         var complete = new HashSet<int>();
@@ -69,7 +98,7 @@ public static partial class AggregationGraphCompiler
                 !names.ContainsKey(p.Value.Child) || !ValidPointer(p.Value.Pointer)) ||
             options.Composer != null && (!AggregationCompiler.Name(options.Composer) || composition.Count > 0))
             throw new ArgumentException("Invalid aggregate composition.");
-        return new(nodes.ToImmutable(), levels.ToImmutable(), options.AllowPartial, composition.ToImmutableDictionary(StringComparer.Ordinal), options.Composer);
+        return new(nodes.ToImmutable(), levels.ToImmutable(), options.AllowPartial, composition.ToImmutableDictionary(StringComparer.Ordinal), options.Composer) { AllowWrites = options.AllowWrites, Stream = options.Stream, MaxRequestBytes = maxRequest };
     }
 
     internal static InternalRouteCall Resolve(CompiledAggregateChild child, CompiledAggregateNode node, HttpContext parent, IReadOnlyDictionary<string, JsonElement> results)

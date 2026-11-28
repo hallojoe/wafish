@@ -47,6 +47,7 @@ await registry.DefineGroupAsync("external-login", ExternalLoginChecks.RunAsync);
 await registry.DefineGroupAsync("github-login", GitHubLoginChecks.RunAsync);
 await registry.DefineGroupAsync("principal-claims", PrincipalClaimChecks.RunAsync);
 await registry.DefineGroupAsync("aggregate-graphs", AggregationGraphChecks.RunAsync);
+await registry.DefineGroupAsync("aggregate-workflows", AggregationWorkflowChecks.RunAsync);
 await registry.DefineGroupAsync("aggregation", AggregationChecks.RunAsync);
 await registry.DefineGroupAsync("internal-routes", InternalRouteExecutionChecks.RunAsync);
 await registry.DefineGroupAsync("route-authorization", RouteAuthorizationChecks.RunAsync);

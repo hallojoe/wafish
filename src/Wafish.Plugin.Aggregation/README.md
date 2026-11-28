@@ -1,9 +1,9 @@
 # Wafish.Plugin.Aggregation
 
 `request-aggregation` combines GET JSON routes into one JSON response.
-Schema 1 uses independent children. Schema 2 also supports dependent reads and explicit partial results.
-Bind it to a GET-only route without a cluster. Child references use stable route UIDs.
-Aggregate requests cannot contain a body.
+Schema 1 uses independent children. Schema 2 also supports dependent calls, explicit writes, partial results, and NDJSON output.
+Read aggregates bind to a GET-only route without a cluster. Child references use stable route UIDs.
+Read aggregate requests cannot contain a body.
 Select child routes by name in the dashboard. Their UIDs remain stable when names change.
 
 ```json
@@ -56,7 +56,7 @@ Aggregate parents cannot use redirects, retries, response caching, or claims tra
 Disabling a binding leaves its clusterless route unavailable.
 
 Metrics use `wafish.aggregation.requests` with bounded status tags. Claim values and response bodies are excluded.
-Writes, streaming, and aggregate caching remain pending.
+Aggregate caching remains pending.
 
 Entry points: [compiler](AggregationCompiler.cs), [graph compiler](AggregationGraphCompiler.cs),
 [graph handler](AggregationGraphHandler.cs), and [admission](AggregationAdmission.cs).
@@ -105,3 +105,78 @@ Set `composer` to a registered name instead of `composition`. Unknown names fail
 Composers receive immutable JSON values and must observe cancellation. They cannot be supplied through configuration scripts.
 Final JSON, including envelope framing, must fit `maxCombinedBytes`.
 Schema 2 reserves additional bounded memory for result parsing and composition.
+
+## Explicit writes
+
+Schema 2 writes require `allowWrites: true` and a POST, PUT, PATCH, or DELETE parent route.
+All aggregate routes remain clusterless. Child methods default to GET.
+Select bounded JSON bodies from the parent or an earlier result:
+
+```json
+{
+  "allowWrites": true,
+  "maxRequestBytes": 262144,
+  "children": [
+    {
+      "name": "ticket",
+      "routeUid": "<create-ticket-route-uid>",
+      "path": "/tickets",
+      "method": "POST",
+      "body": { "source": "parent", "pointer": "/ticket" }
+    },
+    {
+      "name": "notification",
+      "routeUid": "<notify-route-uid>",
+      "path": "/tickets/{result.id}/notify",
+      "method": "POST",
+      "inputs": [{ "name": "id", "child": "ticket", "pointer": "/id" }],
+      "body": { "source": "result", "child": "ticket", "pointer": "" }
+    }
+  ]
+}
+```
+
+Parent JSON and each selected child body share `maxRequestBytes`: default 256 KiB, maximum 1 MiB.
+A body requires UTF-8 JSON. Unused parent bodies are rejected.
+Parent and child authentication policies still apply. Visitor-cookie writes require the existing Origin and CSRF proof.
+Internal writes preserve that proof. Native cookie hosts must enforce their own applicable CSRF policy on the parent.
+Child retry bindings are rejected for writes. The aggregator never retries a child.
+
+Writes return an outcome envelope with `type: "summary"`, `complete`, `status`, `results`, and `outcomes`.
+Each outcome identifies its child, method, state, status, and public error code.
+
+| State | Meaning |
+| --- | --- |
+| `completed` | The upstream returned success. Result validation can still fail. |
+| `failed` | Preparation or policy rejected the call, or a read failed. |
+| `skipped` | The call did not start, including calls blocked by a failed dependency. |
+| `uncertain` | A dispatched write lacked a successful acknowledgement. Its side effects can exist. |
+
+Required failures stop new work and join existing calls. Some parallel writes can already have completed.
+Optional failures require both `allowPartial` and child `optional`. The envelope then reports `complete: false`.
+Authorization and quota failures fail the aggregate and remove buffered results.
+There is no distributed rollback or durable outcome ledger. A disconnected client can lose the response.
+Applications must resolve uncertain outcomes before retrying. Backend error bodies are never included.
+Writes use named child results; declarative composition and custom composers remain available for buffered reads.
+
+## NDJSON output
+
+Set `stream: true` on a schema 2 read or write aggregate.
+Each completed, validated child result is flushed as one `application/x-ndjson` line:
+
+```json
+{"type":"result","child":"ticket","status":201,"result":{"id":42}}
+{"type":"summary","complete":true,"status":200,"results":null,"outcomes":[{"child":"ticket","method":"POST","state":"completed","status":201,"code":null}]}
+```
+
+The final line always identifies completion or failure when the connection remains writable.
+After headers start, HTTP status cannot change. Consumers must inspect the terminal summary's status and `complete` value.
+Earlier result events cannot be retracted after a later authorization denial.
+Missing terminal summaries mean the response did not complete. Do not infer that writes were rolled back.
+Slow clients apply backpressure. Deadlines cancel child work and reserve one second for a terminal summary.
+Client disconnection cancels and joins work. Continuous upstream streams are not supported.
+Streaming does not use custom composition. Responses remain `Cache-Control: no-store`.
+
+Write and stream modes require at least 4096 `maxCombinedBytes` for bounded outcome reporting.
+Streaming includes event framing and the final summary in its total output budget.
+Entry point: [workflow handler](AggregationWorkflowHandler.cs). Verify with the `aggregate-workflows` regression group.
