@@ -3,7 +3,9 @@
 Updated: 2026-11-28. Reviewed against the current checkout.
 
 This backlog contains unresolved work only. Each item identifies current behavior, remaining scope, acceptance criteria, and source entry points.
-All remaining items are deferred. Each requires a separate decision before implementation.
+The [approved implementation specification](docs/visitor-login-implementation.md) records GitHub login and priorities 1–7.
+GitHub login is in progress. Priorities 1–7 are approved and pending their preceding deliveries.
+R56 and broader provider certification remain deferred.
 Source files establish implementation status. Branch names and previous discussions do not establish completion.
 
 Complete each task only after implementation and acceptance checks pass.
@@ -17,12 +19,12 @@ The [competitor findings](docs/competitor-feature-gaps.md) record the original g
 
 | Item | Status | Remaining work | Source entry point |
 | --- | --- | --- | --- |
-| G01-EXT | DEFERRED | Dependent calls, partial responses, custom composition, writes, streaming, and aggregate caching. | [Aggregation handler](src/Wafish.Plugin.Aggregation/AggregationHandler.cs) |
-| G06-FULL | DEFERRED | Principal cloning, authentication integration, early stages, idempotence, issuer semantics, and snapshot ownership. | [Gateway pipeline](src/Wafish.Runtime/GatewayPipelineExtensions.cs) |
+| G01-EXT | APPROVED | Dependent calls, partial responses, custom composition, writes, streaming, and aggregate caching. | [Aggregation handler](src/Wafish.Plugin.Aggregation/AggregationHandler.cs) |
+| G06-FULL | APPROVED | Principal cloning, authentication integration, early stages, idempotence, issuer semantics, and snapshot ownership. | [Gateway pipeline](src/Wafish.Runtime/GatewayPipelineExtensions.cs) |
 
 Current: G06 downstream mappings, G13 route authorization, and G01 parallel JSON reads are implemented.
 Internal child execution retains configuration and runtime ownership.
-Full principal transformation remains deferred under G06-FULL.
+Full principal transformation is approved under G06-FULL.
 Acceptance: Each item meets the specification and scoped checks. Downstream mapping alone does not complete G06-FULL.
 
 <a id="r56"></a>
@@ -52,7 +54,7 @@ Source entry points:
 
 ## IDEA-01: Separate administration and gateway processes
 
-Status: DEFERRED. Promote when independent deployment or multi-gateway management is required.
+Status: APPROVED. Implement as priority 4 in the approved specification.
 
 Current: Runtime, administration, and UI have separate packages. Administration still registers the local runtime.
 `Split` separates ports within one process; it does not provide a remote gateway-management protocol.
@@ -75,7 +77,8 @@ Source entry points:
 
 ## EL01-EXT: Extend external visitor login
 
-Status: DEFERRED. The OIDC session and downstream API implementation is complete.
+Status: APPROVED. The existing OIDC session and downstream API implementation is complete.
+GitHub login precedes priorities 1–7. Broader provider certification remains deferred.
 
 Current: Startup site profiles select OIDC providers. Route bindings enforce visitor cookies and optional API token forwarding.
 Redis shares encrypted sessions and refresh ownership. The optional Aspire profile verifies Keycloak and two gateway replicas.

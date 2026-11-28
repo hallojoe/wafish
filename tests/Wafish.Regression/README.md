@@ -248,3 +248,9 @@ The sample scope is one backend process. Independent stores deliberately create 
 `--group operator-views` checks bounded SQLite persistence, atomic defaults, conflicts, rollback, and cancellation.
 HTTP checks verify account and issuer isolation, shared-credential rejection, JWT renewal, origin checks, and optional providers.
 The administration authorization matrix includes every new route.
+
+## Direct GitHub login
+
+Run `--group github-login` for provider validation and OAuth callback/session checks.
+Set `WAFISH_EXTERNALLOGIN_REDIS` to isolated Redis for PKCE, callback rejection, identity verification, token privacy, and logout.
+These checks use a local HTTP handler for GitHub responses; they do not require OAuth credentials.

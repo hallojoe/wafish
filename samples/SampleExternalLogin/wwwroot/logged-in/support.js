@@ -8,6 +8,9 @@ async function submit(path) {
   return fetch(path, { method: 'POST', headers: { 'X-Wafish-CSRF': current.csrfToken } });
 }
 session().then(current => { document.querySelector('#visitor').textContent = current.name || 'Signed in'; });
+fetch('/sample-capabilities').then(response => response.json()).then(capabilities => {
+  document.querySelector('#send').hidden = !capabilities.supportApi;
+});
 document.querySelector('#send').onclick = async () => {
   try { const response = await submit('/api/support/tickets'); document.querySelector('#status').textContent = response.ok ? 'Ticket created' : `Request denied (${response.status})`; }
   catch { document.querySelector('#status').textContent = 'Service unavailable'; }

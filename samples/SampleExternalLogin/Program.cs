@@ -9,6 +9,7 @@ using Wafish.Storage.Sqlite;
 
 var builder = WebApplication.CreateBuilder(args);
 var role = builder.Configuration["Sample:Role"] ?? "gateway";
+var supportEnabled = builder.Configuration.GetValue("Sample:EnableSupportApi", true);
 if (role == "api")
 {
     builder.Services.AddAuthentication("Bearer").AddJwtBearer("Bearer", options =>
@@ -32,6 +33,7 @@ app.Use(async (context, next) => { if (!ready) context.Response.StatusCode = 503
 app.MapGet("/ready", () => Results.Ok());
 if (role == "static")
 {
+    app.MapGet("/sample-capabilities", () => new { supportApi = supportEnabled });
     app.UseDefaultFiles(); app.UseStaticFiles();
 }
 else if (role == "api")
@@ -47,12 +49,14 @@ if (role == "gateway")
     var config = app.Services.GetRequiredService<IDynamicYarpConfigService>();
     foreach (var (id, address) in new[] { ("static", builder.Configuration["Sample:StaticOrigin"]!), ("support", builder.Configuration["Sample:ApiOrigin"]!) })
     {
+        if (id == "support" && !supportEnabled) continue;
         var result = await config.TryAddClusterConfig(new() { ClusterId = id, Destinations = new Dictionary<string, Yarp.ReverseProxy.Configuration.DestinationConfig> { [id] = new() { Address = address } } });
         if (!result.Success) throw new InvalidOperationException("Could not seed the external login sample cluster.");
     }
     var authority = new Uri(builder.Configuration["Gateway:ExternalLogin:Sites:0:Origin"]!).Authority;
     foreach (var (id, path, cluster, mode, order) in new[] { ("private", "/logged-in/{**catch-all}", "static", "page", 0), ("support", "/api/support/{**catch-all}", "support", "api", 0), ("public", "/{**catch-all}", "static", "", 100) })
     {
+        if (id == "support" && !supportEnabled) continue;
         var route = new Yarp.ReverseProxy.Configuration.RouteConfig { RouteId = id, ClusterId = cluster, Order = order, AuthorizationPolicy = mode.Length == 0 ? null : "visitor-initializing", Match = new() { Hosts = [authority], Path = path } };
         var result = await config.TryAddRouteConfig(route);
         if (!result.Success) throw new InvalidOperationException("Could not seed the external login sample route.");
