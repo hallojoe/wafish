@@ -3,6 +3,37 @@
 This project runs three roles: a static website, a gateway, and a support API.
 The optional Aspire profile also starts Keycloak and Redis.
 
+## Direct GitHub profile
+
+Create a GitHub OAuth application with these local URLs:
+
+| Setting | URL |
+| --- | --- |
+| Homepage | `https://localhost:7443/` |
+| Authorization callback | `https://localhost:7443/_wafish/auth/callback/website/github` |
+
+Store its credentials in the AppHost's local user secrets:
+
+```bash
+dotnet user-secrets set "Parameters:github-client-id" "<client-id>" --project Wafish.AppHost
+dotnet user-secrets set "Parameters:github-client-secret" "<client-secret>" --project Wafish.AppHost
+EnableGitHubLogin=true aspire start --apphost Wafish.AppHost/Wafish.AppHost.csproj --non-interactive
+aspire wait github-gateway --apphost Wafish.AppHost/Wafish.AppHost.csproj --non-interactive
+```
+
+Aspire forwards GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET only to the visitor gateway.
+Do not commit credentials or put them in static website files. No .env loader is included.
+Standalone gateways can receive these variables through their deployment secret configuration.
+The plugin does not require Aspire or Keycloak in production.
+
+Open https://localhost:7443/ and follow the protected-page link. Sign in with GitHub, then sign out.
+This profile starts Redis and the visitor website/gateway, without Keycloak or the support API.
+The support-ticket button is hidden because GitHub tokens are not application API credentials.
+Do not enable EnableExternalLogin simultaneously; both profiles use the same local callback port.
+Trust the development certificate. If you change ExternalLogin:GatewayPort, update the OAuth application's URLs.
+
+## Local OIDC profile
+
 ```bash
 EnableExternalLogin=true aspire start --apphost Wafish.AppHost/Wafish.AppHost.csproj --non-interactive
 aspire wait visitor-gateway --apphost Wafish.AppHost/Wafish.AppHost.csproj --non-interactive

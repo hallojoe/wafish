@@ -220,7 +220,7 @@ Install the .NET 10 SDK to build this repository. Use the .NET 10 ASP.NET Core r
 | Area | What you get | Detail |
 |:-----|:-------------|:-------|
 | **Routing** | Dynamic clusters & routes, drag-sort priority, dual form/JSON editor, import/export, snapshot & rollback, audit log | [Guide](src/Wafish/README.md) |
-| **External login** | OIDC visitor sessions, protected pages, CSRF protection, and controlled API token forwarding | [Guide](src/Wafish.Plugin.ExternalLogin/README.md) |
+| **External login** | OIDC and direct GitHub visitor sessions, protected pages, CSRF protection, and controlled API token forwarding | [Guide](src/Wafish.Plugin.ExternalLogin/README.md) |
 | **Redirects** | Fixed and template targets, HTTPS enforcement, host allowlists, and preview; routes can omit backends | [Guide](src/Wafish.Plugin.Redirect/README.md) |
 | **Administration authentication** | `None`, `DefaultJwt`, `CustomJwt`, `BasicAuth`, `ApiKey`, or a custom delegate; TOTP and optional JWT WebAuthn | [Security](docs/security.md) · [Authenticators](docs/administration-webauthn.md) |
 | **Saved operator views** | Private named filters and column choices; account-owned persistence and restoration after sign-in | [Guide](docs/operator-views.md) |
@@ -267,7 +267,7 @@ The Metrics package supplies both metric plugins. Each package link opens its co
 | `route-authorization` | Route | [Wafish.Plugin.RouteAuthorization](src/Wafish.Plugin.RouteAuthorization/README.md) | Require authenticated scopes and claims before route responses |
 | `request-aggregation` | Route | [Wafish.Plugin.Aggregation](src/Wafish.Plugin.Aggregation/README.md) | Combine independent GET JSON routes with bounded parallel execution |
 | `claims-transform` | Route | [Wafish.Plugin.ClaimsTransform](src/Wafish.Plugin.ClaimsTransform/README.md) | Authenticated claims to downstream headers, queries, and paths |
-| `external-login` | Route | [Wafish.Plugin.ExternalLogin](src/Wafish.Plugin.ExternalLogin/README.md) | OIDC visitor sessions and controlled API token forwarding; providers require host registration |
+| `external-login` | Route | [Wafish.Plugin.ExternalLogin](src/Wafish.Plugin.ExternalLogin/README.md) | OIDC and GitHub visitor sessions; controlled OIDC API token forwarding; providers require host registration |
 | `redirect` | Route | [Wafish.Plugin.Redirect](src/Wafish.Plugin.Redirect/README.md) | Fixed and template redirects, HTTPS enforcement, host allowlists, and preview |
 | `waf` | Route | [Wafish.Plugin.Waf](src/Wafish.Plugin.Waf/README.md) | IP allow/deny, SQLi, XSS, path traversal, request limits, and security headers |
 | `rate-limit` | Route | [Wafish.Plugin.RateLimit](src/Wafish.Plugin.RateLimit/README.md) | Fixed window, sliding window, token bucket, concurrency limits, weighted request costs, and named shared quotas |

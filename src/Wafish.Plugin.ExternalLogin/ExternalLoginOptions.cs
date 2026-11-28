@@ -25,10 +25,13 @@ public sealed class ExternalLoginSite
 
 public sealed class ExternalLoginProvider
 {
+    /// <summary>Oidc (default) or GitHub. GitHub uses fixed public GitHub endpoints.</summary>
+    public string Type { get; set; } = "Oidc";
     public string Id { get; set; } = "";
     public string DisplayName { get; set; } = "";
     public string Authority { get; set; } = "";
     public string ClientId { get; set; } = "";
+    public string? ClientIdReference { get; set; }
     public string ClientSecretReference { get; set; } = "";
     public string[] Scopes { get; set; } = [];
 }
@@ -52,7 +55,7 @@ public sealed class ExternalLoginCatalog
         Options = JsonSerializer.Deserialize<ExternalLoginOptions>(JsonSerializer.Serialize(options))!;
         // ConfigurationBinder appends to initialized arrays. Apply defaults only after binding and cloning.
         foreach (var provider in Options.Sites?.Where(s => s != null).SelectMany(s => s.Providers ?? []) ?? [])
-            if (provider?.Scopes is { Length: 0 }) provider.Scopes = ["openid", "profile"];
+            if (provider?.Scopes is { Length: 0 } && provider.Type == "Oidc") provider.Scopes = ["openid", "profile"];
         Validate(Options);
         _stamps = Options.Sites!.ToDictionary(s => s.Id, ProfileStamp, StringComparer.Ordinal);
     }
@@ -79,14 +82,19 @@ public sealed class ExternalLoginCatalog
             if (options.Sites.Any(s => s != site && new Uri(s.Origin).Host == new Uri(site.Origin).Host))
                 throw new ArgumentException("Site cookie hosts must be unique, including across ports.");
             if (site.Providers is not { Length: >= 1 and <= 16 } || site.Providers.Select(p => p.Id).Distinct().Count() != site.Providers.Length)
-                throw new ArgumentException("Specify unique OIDC providers.");
+                throw new ArgumentException("Specify unique login providers.");
             foreach (var provider in site.Providers)
             {
-                if (!Identifier(provider.Id) || !Uri.TryCreate(provider.Authority, UriKind.Absolute, out var authority) || authority.Scheme != "https" ||
-                    authority.UserInfo.Length != 0 || authority.Query.Length != 0 || authority.Fragment.Length != 0 || string.IsNullOrWhiteSpace(provider.ClientId) ||
+                if (!Identifier(provider.Id) || provider.Type is not ("Oidc" or "GitHub") ||
+                    string.IsNullOrWhiteSpace(provider.ClientId) == string.IsNullOrWhiteSpace(provider.ClientIdReference) ||
                     string.IsNullOrWhiteSpace(provider.ClientSecretReference) || provider.DisplayName.Length > 128 ||
-                    provider.Scopes is not { Length: >= 1 and <= 32 } || !provider.Scopes.Contains("openid") || provider.Scopes.Any(s => !Scope(s)))
+                    provider.Scopes is not { Length: <= 32 } || provider.Scopes.Any(s => !Scope(s)))
+                    throw new ArgumentException("Invalid login provider settings.");
+                if (provider.Type == "Oidc" && (!Uri.TryCreate(provider.Authority, UriKind.Absolute, out var authority) || authority.Scheme != "https" ||
+                    authority.UserInfo.Length != 0 || authority.Query.Length != 0 || authority.Fragment.Length != 0 || !provider.Scopes.Contains("openid")))
                     throw new ArgumentException("Invalid OIDC provider settings.");
+                if (provider.Type == "GitHub" && (provider.Authority.Length != 0 || provider.Scopes.Length != 0))
+                    throw new ArgumentException("GitHub login uses fixed endpoints and no additional OAuth scopes.");
             }
             if (site.ApiTargets == null || site.ApiTargets.Length > 32 || site.ApiTargets.Select(t => t.Id).Distinct().Count() != site.ApiTargets.Length)
                 throw new ArgumentException("Specify unique API targets.");

@@ -1,6 +1,6 @@
 # External login
 
-`external-login` protects routes with OIDC visitor sessions. It supports static pages and same-origin API calls.
+`external-login` protects routes with OIDC or direct GitHub visitor sessions. It supports static pages and same-origin API calls.
 Provider settings load at startup. Route bindings reload through normal Wafish configuration activation.
 Changing a site profile invalidates its existing sessions and pending login callbacks.
 Visitor authentication is separate from administration authentication.
@@ -68,6 +68,34 @@ https://example.com/_wafish/auth/callback/website/identity
 Authorities must support OIDC authorization code flow, PKCE, and client-secret authentication.
 Refresh requests use `client_secret_post`. Providers requiring other token authentication methods need an adapter.
 Request the provider's refresh-token scope or grant when required.
+
+## Direct GitHub login
+
+GitHub uses the same plugin and visitor sessions. Keycloak is not required.
+Replace an OIDC provider entry with:
+
+```json
+{
+  "Id": "github",
+  "Type": "GitHub",
+  "DisplayName": "GitHub",
+  "ClientIdReference": "GITHUB_CLIENT_ID",
+  "ClientSecretReference": "GITHUB_CLIENT_SECRET"
+}
+```
+
+Set the referenced values in the gateway's environment or secret configuration.
+Do not add Authority or Scopes. The adapter uses public GitHub endpoints and requests no additional permissions.
+ClientIdReference also works for OIDC. Specify either ClientId or ClientIdReference, never both.
+Existing providers without Type remain OIDC providers.
+
+Register `https://example.com/_wafish/auth/callback/website/github` in the GitHub OAuth application.
+Start login through `/_wafish/auth/login/github?returnUrl=/logged-in/`.
+The adapter validates state and PKCE, then identifies users through GitHub's numeric account ID.
+Names and email addresses do not establish identity. Tokens are discarded after identity verification.
+GitHub sessions can protect pages and API routes without ApiTarget. They cannot forward a provider token to application APIs.
+Session logout does not end the user's GitHub session. Session expiry requires another login.
+See the [sample](../../samples/SampleExternalLogin/README.md#direct-github-profile) for local credentials and URLs.
 
 ## Route bindings
 

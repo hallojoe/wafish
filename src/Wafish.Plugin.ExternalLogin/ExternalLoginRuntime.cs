@@ -85,6 +85,9 @@ public sealed class ExternalLoginRuntime : IDisposable
                     Count("challenge");
                     var properties = new AuthenticationProperties { RedirectUri = returnUrl };
                     properties.Items[CsrfKey] = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+                    properties.Items[RedisVisitorSessionStore.SiteKey] = site.Id;
+                    properties.Items[RedisVisitorSessionStore.ProviderKey] = provider.Id;
+                    properties.Items[".wafish-profile"] = _catalog.Stamp(site.Id);
                     await context.ChallengeAsync(ExternalLoginCatalog.OidcScheme(site.Id, provider.Id), properties);
                     return;
                 }
@@ -194,7 +197,7 @@ public sealed class ExternalLoginRuntime : IDisposable
                 if (!Uri.TryCreate(metadata.TokenEndpoint, UriKind.Absolute, out var tokenEndpoint) || tokenEndpoint.Scheme != "https") return (503, null);
                 using var request = new HttpRequestMessage(HttpMethod.Post, tokenEndpoint)
                 {
-                    Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["grant_type"] = "refresh_token", ["refresh_token"] = refresh, ["client_id"] = provider.ClientId, ["client_secret"] = options.ClientSecret! })
+                    Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["grant_type"] = "refresh_token", ["refresh_token"] = refresh, ["client_id"] = options.ClientId!, ["client_secret"] = options.ClientSecret! })
                 };
                 using var client = _clients.CreateClient("Wafish.ExternalLogin.Tokens");
                 using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation);

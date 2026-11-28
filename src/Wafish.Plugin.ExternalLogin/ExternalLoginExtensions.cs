@@ -68,10 +68,17 @@ public static class ExternalLoginExtensions
             services.AddOptions<CookieAuthenticationOptions>(scheme).Configure<RedisVisitorSessionStore, TimeProvider>((cookie, store, clock) => { cookie.SessionStore = store; cookie.TimeProvider = clock; });
             foreach (var provider in site.Providers)
             {
+                var clientId = string.IsNullOrWhiteSpace(provider.ClientIdReference) ? provider.ClientId : Required(configuration, provider.ClientIdReference);
+                var clientSecret = Required(configuration, provider.ClientSecretReference);
+                if (provider.Type == "GitHub")
+                {
+                    GitHubLoginAdapter.Register(authentication, site, provider, catalog, authenticationProtection, clientId, clientSecret);
+                    continue;
+                }
                 authentication.AddOpenIdConnect(ExternalLoginCatalog.OidcScheme(site.Id, provider.Id), oidc =>
                 {
-                    oidc.Authority = provider.Authority; oidc.ClientId = provider.ClientId;
-                    oidc.ClientSecret = Required(configuration, provider.ClientSecretReference);
+                    oidc.Authority = provider.Authority; oidc.ClientId = clientId;
+                    oidc.ClientSecret = clientSecret;
                     oidc.SignInScheme = scheme; oidc.CallbackPath = ExternalLoginCatalog.Callback(site.Id, provider.Id);
                     oidc.ResponseType = OpenIdConnectResponseType.Code; oidc.UsePkce = true; oidc.SaveTokens = true;
                     oidc.TokenValidationParameters.NameClaimType = "name";
