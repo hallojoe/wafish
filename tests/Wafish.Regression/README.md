@@ -278,3 +278,17 @@ Set `WAFISH_EXTERNALLOGIN_REDIS` to an isolated Redis instance for GitHub-to-API
 The `visitor-accounts` group checks ownership, consent, revision conflicts, unlinking, and uncertain persistence recovery.
 Use isolated Redis for protocol checks. Add `WAFISH_ACCOUNT_BROWSER=1` for owned HTTPS Chromium and accessibility checks.
 See [account linking verification](../../docs/visitor-account-linking.md#verification).
+
+## Google login
+
+Use `--group google-login` for configuration, discovery, signed callbacks, API access, and unsupported linking rejection.
+Set `WAFISH_EXTERNALLOGIN_REDIS` to an isolated Redis instance for the two HTTP flows.
+The group exercises static and live provider configuration with owned provider fixtures and HTTPS API hosts.
+It covers invalid tokens, state, nonce, correlation, replay, absent refresh tokens, CSRF, and local logout.
+Real Google consent remains an interactive acceptance check.
+
+Build the AppHost in Debug, then run `python3 scripts/check-direct-login.py` from the repository root.
+The target AppHost must be stopped. The script owns isolated profiles, temporary state, ports, and cleanup.
+It checks Google-only, GitHub-only, combined restart, signing-key preservation, and conflicting profile rejection.
+It uses dummy credentials, trusted HTTPS, and Google discovery. It does not open provider consent.
+Set `ASPIRE_CONTAINER_RUNTIME=podman` and `SSL_CERT_DIR` as described in the sample guide when required.

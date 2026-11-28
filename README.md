@@ -220,7 +220,7 @@ Install the .NET 10 SDK to build this repository. Use the .NET 10 ASP.NET Core r
 | Area | What you get | Detail |
 |:-----|:-------------|:-------|
 | **Routing** | Dynamic clusters & routes, drag-sort priority, dual form/JSON editor, import/export, snapshot & rollback, audit log | [Guide](src/Wafish/README.md) |
-| **External login** | OIDC and direct GitHub visitor sessions, protected pages, CSRF protection, and controlled API token forwarding | [Guide](src/Wafish.Plugin.ExternalLogin/README.md) |
+| **External login** | OIDC, direct Google, and GitHub visitor sessions, protected pages, CSRF protection, and controlled API token forwarding | [Guide](src/Wafish.Plugin.ExternalLogin/README.md) |
 | **Redirects** | Fixed and template targets, HTTPS enforcement, host allowlists, and preview; routes can omit backends | [Guide](src/Wafish.Plugin.Redirect/README.md) |
 | **Administration authentication** | `None`, `DefaultJwt`, `CustomJwt`, `BasicAuth`, `ApiKey`, or a custom delegate; TOTP and optional JWT WebAuthn | [Security](docs/security.md) · [Authenticators](docs/administration-webauthn.md) |
 | **Saved operator views** | Private named filters and column choices; account-owned persistence and restoration after sign-in | [Guide](docs/operator-views.md) |
@@ -267,7 +267,7 @@ The Metrics package supplies both metric plugins. Each package link opens its co
 | `route-authorization` | Route | [Wafish.Plugin.RouteAuthorization](src/Wafish.Plugin.RouteAuthorization/README.md) | Require authenticated scopes and claims before route responses |
 | `request-aggregation` | Route | [Wafish.Plugin.Aggregation](src/Wafish.Plugin.Aggregation/README.md) | Combine bounded JSON calls with dependencies, write outcomes, NDJSON output, and policy-checked read caching |
 | `claims-transform` | Route | [Wafish.Plugin.ClaimsTransform](src/Wafish.Plugin.ClaimsTransform/README.md) | Request-owned principal rules before authorization; downstream headers, queries, and paths |
-| `external-login` | Route | [Wafish.Plugin.ExternalLogin](src/Wafish.Plugin.ExternalLogin/README.md) | OIDC and GitHub visitor sessions, all-device sign-out, signed OIDC logout, and controlled API token forwarding |
+| `external-login` | Route | [Wafish.Plugin.ExternalLogin](src/Wafish.Plugin.ExternalLogin/README.md) | OIDC, Google, and GitHub visitor sessions, all-device sign-out, signed OIDC logout, and controlled API token forwarding |
 | `redirect` | Route | [Wafish.Plugin.Redirect](src/Wafish.Plugin.Redirect/README.md) | Fixed and template redirects, HTTPS enforcement, host allowlists, and preview |
 | `waf` | Route | [Wafish.Plugin.Waf](src/Wafish.Plugin.Waf/README.md) | IP allow/deny, SQLi, XSS, path traversal, request limits, and security headers |
 | `rate-limit` | Route | [Wafish.Plugin.RateLimit](src/Wafish.Plugin.RateLimit/README.md) | Fixed window, sliding window, token bucket, concurrency limits, weighted request costs, and named shared quotas |
@@ -298,7 +298,7 @@ See [saved-view ownership, persistence, and limits](docs/operator-views.md).
 | Scenario | What it demonstrates |
 |:---------|:---------------------|
 | [Aspire topology](docs/aspire.md) | Gateway and two backend instances, with optional development profiles |
-| [External login](samples/SampleExternalLogin/README.md) | Keycloak login, protected static pages, scoped support API access, and shared Redis sessions |
+| [External login](samples/SampleExternalLogin/README.md) | Direct Google or GitHub login, optional Keycloak, protected static pages, application API tokens, and shared Redis sessions |
 | [Blue-green deployment](docs/blue-green.md) | Health-checked cutover and targeted rollback |
 | [Cancellable streaming](docs/cancellable-streaming.md) | Early delivery, cancellation, cache exclusion, compression, and retry deadlines |
 | [Network faults](docs/network-faults.md) | Optional fault injection, retries, circuit recovery, stalled responses, and disconnects |
@@ -424,7 +424,7 @@ Run one controller with multiple certificate-enrolled gateways and deployment gr
 See [managed deployment](docs/managed-deployment.md) for canaries, revision tracking, rollback, and offline recovery.
 
 ExternalLogin can issue audience-specific application JWTs for protected API destinations.
-See [visitor API tokens](docs/visitor-api-tokens.md) for GitHub support APIs, account storage, and signing keys.
+See [visitor API tokens](docs/visitor-api-tokens.md) for Google and GitHub support APIs, account storage, and signing keys.
 
 Live visitor providers support explicit startup import, draft validation, and deployment-group activation.
 See [provider management](docs/visitor-provider-management.md) for API, console, and credential-reference configuration.

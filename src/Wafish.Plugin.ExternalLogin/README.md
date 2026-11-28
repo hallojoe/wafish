@@ -69,6 +69,41 @@ Authorities must support OIDC authorization code flow, PKCE, and client-secret a
 Refresh requests use `client_secret_post`. Providers requiring other token authentication methods need an adapter.
 Request the provider's refresh-token scope or grant when required.
 
+## Direct Google login
+
+Google uses the existing OIDC provider and visitor session implementation. Keycloak is not required.
+Add this provider to the website's `Providers` array:
+
+```json
+{
+  "Id": "google",
+  "Type": "Oidc",
+  "DisplayName": "Google",
+  "Authority": "https://accounts.google.com",
+  "ClientIdReference": "GOOGLE_CLIENT_ID",
+  "ClientSecretReference": "GOOGLE_CLIENT_SECRET",
+  "Scopes": ["openid", "profile", "email"],
+  "EnableProviderLogout": false,
+  "EnableBackchannelLogout": false
+}
+```
+
+Register `https://<public-host>/_wafish/auth/callback/website/google` as an authorized redirect URI for a Web application client.
+Supply credential references through deployment secrets. The callback must match the site's public origin exactly.
+See the [local sample](../../samples/SampleExternalLogin/README.md#direct-google-profile) for Aspire secrets and commands.
+
+Discovery supplies endpoints and signing keys. Login uses authorization code flow, PKCE, state, nonce, and strict token validation.
+Validated issuer and subject identify the account. Names and email are optional display claims.
+The login profile requests no offline grant or Google API permissions.
+Use `WafishIssued` API targets for application APIs. Provider access-token expiry does not end the local visitor session.
+See [application tokens](../../docs/visitor-api-tokens.md) for audience, scope, and application policy configuration.
+
+Keep Google provider and backchannel logout disabled. Local logout does not end the Google session.
+Google publishes no end-session endpoint in its [discovery document](https://accounts.google.com/.well-known/openid-configuration).
+Google account linking is blocked, including on sites with account linking enabled.
+Account changes from Google sessions are also blocked. Other supported providers retain their existing linking behavior.
+The supported Google authentication-freshness contract remains unresolved; account selection alone does not prove reauthentication.
+
 ## Direct GitHub login
 
 GitHub uses the same plugin and visitor sessions. Keycloak is not required.

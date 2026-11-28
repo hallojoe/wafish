@@ -191,7 +191,7 @@ internal static class VisitorTokenChecks
         }, out _);
     private sealed class Clock : TimeProvider
     { private DateTimeOffset _now = DateTimeOffset.UtcNow; public override DateTimeOffset GetUtcNow() => _now; public void Advance(TimeSpan duration) => _now += duration; }
-    private sealed class PinnedForwarder(string thumbprint) : Yarp.ReverseProxy.Forwarder.IForwarderHttpClientFactory
+    internal sealed class PinnedForwarder(string thumbprint) : Yarp.ReverseProxy.Forwarder.IForwarderHttpClientFactory
     {
         public HttpMessageInvoker CreateClient(Yarp.ReverseProxy.Forwarder.ForwarderHttpClientContext context)
             => new(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, SslOptions = new()

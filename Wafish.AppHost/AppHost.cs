@@ -40,11 +40,13 @@ IResourceBuilder<ProjectResource> AddGateway(string name, bool registration) => 
     .WithEnvironment("Gateway__Storage__Sqlite__ConnectionString", $"Data Source={Path.Combine(dataDirectory, name + ".db")}")
     .WithHttpHealthCheck("/ready", endpointName: "http");
 
-if (builder.Configuration.GetValue<bool>("EnableGitHubLogin"))
+var githubLogin = builder.Configuration.GetValue<bool>("EnableGitHubLogin");
+var googleLogin = builder.Configuration.GetValue<bool>("EnableGoogleLogin");
+if (githubLogin || googleLogin)
 {
     if (builder.Configuration.GetValue<bool>("EnableExternalLogin"))
-        throw new InvalidOperationException("Select either EnableGitHubLogin or EnableExternalLogin.");
-    builder.AddGitHubLogin(topology);
+        throw new InvalidOperationException("Select direct GitHub/Google login or EnableExternalLogin.");
+    builder.AddDirectLogin(topology, githubLogin, googleLogin);
 }
 else if (builder.Configuration.GetValue<bool>("EnableExternalLogin")) builder.AddExternalLogin(topology);
 

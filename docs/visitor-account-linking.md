@@ -62,3 +62,11 @@ Source: [account endpoints](../src/Wafish.Plugin.ExternalLogin/ExternalLoginRunt
 [callback proof](../src/Wafish.Plugin.ExternalLogin/VisitorAccountLinking.cs),
 [recovery](../src/Wafish.Plugin.ExternalLogin/VisitorAccountCoordinator.cs),
 [SQL ownership](../src/Wafish.Storage.Sqlite/SqliteVisitorAccountLinkRepository.cs).
+
+## Google compatibility
+
+Google login does not yet support account linking.
+The account page hides Google link targets and disables account changes initiated from Google sessions.
+POST actions, OIDC linking challenges, and linking callbacks enforce the same restriction.
+Existing supported providers retain their linking behavior.
+Google authentication freshness requires separate validation before this gate can be removed.
