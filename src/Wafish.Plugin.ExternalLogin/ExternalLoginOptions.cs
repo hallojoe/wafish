@@ -8,6 +8,9 @@ public sealed class ExternalLoginOptions
 {
     public string RedisConnectionReference { get; set; } = "";
     public string Namespace { get; set; } = "wafish-visitor";
+    /// <summary>Use a namespace hash tag for Redis Cluster. Requires an offline migration from legacy keys.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool UseRedisCluster { get; set; }
     public string KeyRingPath { get; set; } = "";
     public string? KeyCertificatePath { get; set; }
     public string? KeyCertificatePasswordReference { get; set; }

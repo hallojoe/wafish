@@ -110,9 +110,12 @@ public static class ExternalLoginExtensions
             context.ProtocolMessage.RedirectUri = site.Origin + oidc.CallbackPath;
             if (context.Properties.Items.ContainsKey(VisitorAccountLinking.LinkKey))
             {
-                if (!VisitorAccountLinking.Supported(provider)) { context.HandleResponse(); context.Response.StatusCode = 403; return Task.CompletedTask; }
-                context.ProtocolMessage.ResponseMode = OpenIdConnectResponseMode.Query; context.ProtocolMessage.Prompt = "login"; context.ProtocolMessage.MaxAge = "0";
+                context.ProtocolMessage.ResponseMode = OpenIdConnectResponseMode.Query;
+                context.ProtocolMessage.Prompt = VisitorAccountLinking.IsGoogle(provider) ? "select_account" : "login";
+                context.ProtocolMessage.MaxAge = VisitorAccountLinking.IsGoogle(provider) ? null : "0";
             }
+            if (site.EnableAccountLinking && VisitorAccountLinking.IsGoogle(provider))
+                context.ProtocolMessage.SetParameter("claims", "{\"id_token\":{\"auth_time\":{\"essential\":true}}}");
             context.Properties.Items[RedisVisitorSessionStore.SiteKey] = site.Id;
             context.Properties.Items[RedisVisitorSessionStore.ProviderKey] = provider.Id;
             context.Properties.Items[".wafish-profile"] = stamp ?? catalog.Stamp(site.Id, provider.Id);

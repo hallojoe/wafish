@@ -251,5 +251,125 @@ class PublicationTests(unittest.TestCase):
         self.assertCountEqual(['all', *publication.package_projects(REPO)], selections)
 
 
+
+class FeedVerificationTests(unittest.TestCase):
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location('feed_verification', REPO / 'scripts/verify-publication.py')
+        self.feed = importlib.util.module_from_spec(spec); spec.loader.exec_module(self.feed)
+        self.temporary = tempfile.TemporaryDirectory(prefix='wafish-feed-test-'); self.addCleanup(self.temporary.cleanup)
+        self.directory = Path(self.temporary.name)
+        self.version = '1.2.0-rc.1'
+        self.content = self.package()
+        name = 'Wafish.Example'; filename = f'{name}.{self.version}.nupkg'
+        (self.directory / filename).write_bytes(self.content)
+        import hashlib
+        self.manifest = {'version': self.version, 'commit': 'a' * 40, 'packages': [name], 'sha256': {filename: hashlib.sha256(self.content).hexdigest()}}
+        self.save_manifest()
+
+    def save_manifest(self):
+        (self.directory / 'manifest.json').write_text(json.dumps(self.manifest))
+
+    def package(self, binary=b'original', signature=False):
+        import io
+        stream = io.BytesIO()
+        with zipfile.ZipFile(stream, 'w') as archive:
+            archive.writestr('Example.nuspec', '<package />')
+            archive.writestr('lib/net10.0/Example.dll', binary)
+            if signature: archive.writestr('.signature.p7s', b'repository-signature')
+        return stream.getvalue()
+
+    def fetch(self, url, *credentials):
+        if url.endswith('index.json'):
+            base = 'https://nuget.pkg.github.com/example/download/' if 'github.com' in url else 'https://api.nuget.org/v3-flatcontainer/'
+            return json.dumps({'resources': [{'@type': 'PackageBaseAddress/3.0.0', '@id': base}]}).encode()
+        return self.package(signature=True)
+
+    def test_both_feeds_preserve_payload_and_record_download_hash(self):
+        for registry in ('nuget', 'github'):
+            with patch.object(self.feed, 'fetch', side_effect=self.fetch) as fetch:
+                report = self.feed.verify(self.directory, registry, 'example', 'private-token')
+                self.assertEqual(report['commit'], 'a' * 40)
+                self.assertEqual(list(report['packages']), ['Wafish.Example'])
+                self.assertTrue((self.directory / f'verification-{registry}.json').exists())
+                self.assertEqual(fetch.call_args.args[1:], ('example', 'private-token') if registry == 'github' else ('', ''))
+
+    def test_changed_payload_and_local_artifact_are_rejected(self):
+        original = self.fetch
+        with patch.object(self.feed, 'fetch', side_effect=lambda url,*args: original(url) if url.endswith('index.json') else self.package(b'changed')):
+            with self.assertRaisesRegex(ValueError, 'content differs'): self.feed.verify(self.directory, 'nuget')
+        filename = next(iter(self.manifest['sha256']))
+        (self.directory / filename).write_bytes(self.package(b'changed'))
+        with patch.object(self.feed, 'fetch', side_effect=self.fetch):
+            with self.assertRaisesRegex(ValueError, 'manifest'): self.feed.verify(self.directory, 'nuget')
+
+    def test_feed_delay_retries_and_missing_content_times_out(self):
+        import urllib.error
+        calls = 0
+        def delayed(url,*args):
+            nonlocal calls
+            if not url.endswith('index.json'):
+                calls += 1
+                if calls == 1: raise urllib.error.HTTPError(url, 404, 'pending', {}, None)
+            return self.fetch(url)
+        with patch.object(self.feed, 'fetch', side_effect=delayed), patch.object(self.feed.time, 'sleep') as sleep:
+            self.feed.verify(self.directory, 'nuget'); sleep.assert_called_once_with(10)
+        for error in (urllib.error.HTTPError('https://example.test', 503, 'unavailable', {}, None), urllib.error.URLError('offline'), TimeoutError()):
+            with patch.object(self.feed, 'fetch', side_effect=lambda url,*args: self.fetch(url) if url.endswith('index.json') else (_ for _ in ()).throw(error)), patch.object(self.feed.time, 'monotonic', side_effect=[0, 301]):
+                with self.assertRaisesRegex(ValueError, 'did not become available'): self.feed.verify(self.directory, 'nuget')
+
+    def test_credentials_selection_and_endpoint_validation(self):
+        for registry, owner, token, timeout in [('other','','',300), ('github','','',300), ('github','bad/name','secret',300), ('nuget','','',0)]:
+            with self.assertRaises(ValueError): self.feed.verify(self.directory, registry, owner, token, timeout)
+        with patch.object(self.feed, 'fetch', return_value=b'{"resources": []}'):
+            with self.assertRaisesRegex(ValueError, 'endpoint'): self.feed.verify(self.directory, 'nuget')
+        import urllib.error
+        with patch.object(self.feed, 'fetch', side_effect=lambda url,*args: self.fetch(url) if url.endswith('index.json') else (_ for _ in ()).throw(urllib.error.HTTPError(url, 403, 'secret', {}, None))):
+            with self.assertRaisesRegex(ValueError, 'HTTP 403'): self.feed.verify(self.directory, 'nuget')
+        for names in ([], ['../escape'], ['Wafish.Example', 'Wafish.Example']):
+            self.manifest['packages'] = names; self.save_manifest()
+            with patch.object(self.feed, 'fetch', side_effect=self.fetch), self.assertRaises(ValueError): self.feed.verify(self.directory, 'nuget')
+
+    def test_redirects_strip_credentials_and_refuse_plain_http(self):
+        import urllib.request
+        request = urllib.request.Request('https://nuget.pkg.github.com/example', headers={'Authorization':'Basic private-token'})
+        redirect = self.feed.SafeRedirect()
+        other = redirect.redirect_request(request, None, 302, 'Found', {}, 'https://objects.example.test/file')
+        self.assertFalse(other.has_header('Authorization'))
+        same = redirect.redirect_request(request, None, 302, 'Found', {}, 'https://nuget.pkg.github.com/file')
+        self.assertTrue(same.has_header('Authorization'))
+        for url in ('http://example.test', 'https://user:secret@example.test', 'https://example.test:444/file', 'https://example.test/file#fragment'):
+            with self.assertRaises(ValueError): redirect.redirect_request(request, None, 302, 'Found', {}, url)
+
+    def test_download_credentials_are_limited_to_github(self):
+        from unittest.mock import MagicMock
+        response = MagicMock(); response.__enter__.return_value.read.return_value = b'content'
+        opener = MagicMock(); opener.open.return_value = response
+        with patch.object(self.feed.urllib.request, 'build_opener', return_value=opener):
+            for host in ('nuget.pkg.github.com', 'api.nuget.org'):
+                self.assertEqual(self.feed.fetch('https://'+host+'/file', 'example', 'private-token'), b'content')
+                request = opener.open.call_args.args[0]
+                self.assertEqual(request.has_header('Authorization'), host == 'nuget.pkg.github.com')
+            class Oversized:
+                def __len__(self): return 64 * 1024 * 1024 + 1
+            response.__enter__.return_value.read.return_value = Oversized()
+            with self.assertRaisesRegex(ValueError, 'limit'): self.feed.fetch('https://api.nuget.org/file')
+
+    def test_duplicate_archive_entries_fail_verification(self):
+        import io, warnings
+        stream = io.BytesIO()
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', UserWarning)
+            with zipfile.ZipFile(stream, 'w') as archive:
+                archive.writestr('duplicate', b'one'); archive.writestr('duplicate', b'two')
+        with self.assertRaisesRegex(ValueError, 'bounds'): self.feed.payload(stream.getvalue())
+
+    def test_command_line_uses_environment_credentials(self):
+        import sys
+        with patch.object(sys, 'argv', ['verify-publication', '--registry', 'github', '--directory', str(self.directory)]), patch.dict(os.environ, {'GITHUB_REPOSITORY_OWNER':'example', 'GITHUB_TOKEN':'private-token'}), patch.object(self.feed, 'verify') as verify:
+            self.feed.main()
+            verify.assert_called_once_with(self.directory, 'github', 'example', 'private-token', 300)
+
 if __name__ == '__main__':
-    unittest.main()
+    suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromTestCase(case) for case in (PublicationTests, FeedVerificationTests))
+    result = unittest.TextTestRunner().run(suite)
+    raise SystemExit(0 if result.wasSuccessful() else 1)

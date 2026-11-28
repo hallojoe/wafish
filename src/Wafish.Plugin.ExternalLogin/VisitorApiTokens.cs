@@ -46,7 +46,8 @@ internal static class VisitorAccounts
             context.Properties!.Items[AccountRevisionKey] = account.Revision.ToString(CultureInfo.InvariantCulture);
             context.Properties.Items[AccountKey] = account.Id;
             context.Properties.Items[AccountSiteKey] = site.Origin;
-            context.Properties.Items[AuthenticatedKey] = clock.GetUtcNow().ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
+            var provider = site.Providers.Single(candidate => candidate.Id == identity.Provider);
+            context.Properties.Items[AuthenticatedKey] = VisitorAccountLinking.AuthenticationTime(provider, context.Principal!, clock).ToString(CultureInfo.InvariantCulture);
         }
         catch (Exception error) when (error is HttpRequestException or InvalidOperationException or System.Data.Common.DbException or TimeoutException ||
             error is OperationCanceledException && !context.HttpContext.RequestAborted.IsCancellationRequested)

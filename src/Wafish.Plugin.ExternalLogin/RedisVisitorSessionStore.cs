@@ -20,16 +20,25 @@ internal sealed partial class RedisVisitorSessionStore : ITicketStore, IDisposab
     private readonly string _prefix;
     internal RedisVisitorSessionStore(string connection, ExternalLoginCatalog catalog, IDataProtectionProvider protection, TimeProvider clock)
     {
-        _catalog = catalog; _clock = clock; _prefix = catalog.Options.Namespace + ":session:";
+        _catalog = catalog; _clock = clock; _prefix = KeyPrefix(catalog.Options.Namespace, catalog.Options.UseRedisCluster);
         _protector = protection.CreateProtector("Wafish.ExternalLogin.Session.v1", catalog.Options.Namespace);
         var configuration = ConfigurationOptions.Parse(connection);
+        if (catalog.Options.UseRedisCluster && configuration.DefaultDatabase is not (null or 0))
+            throw new ArgumentException("Redis Cluster visitor sessions require database zero.");
         configuration.AbortOnConnectFail = false;
         configuration.ConnectTimeout = 5000;
         configuration.AsyncTimeout = 5000;
         configuration.ConnectRetry = 1;
         _connection = new(() => ConnectionMultiplexer.ConnectAsync(configuration));
     }
-    private async Task<IDatabase> Database() => (await _connection.Value).GetDatabase();
+    internal static string KeyPrefix(string name, bool cluster) => cluster ? name + ":{" + name + "}:session:" : name + ":session:";
+    private async Task<IDatabase> Database()
+    {
+        var database = (await _connection.Value).GetDatabase();
+        if (_catalog.Options.UseRedisCluster && await database.KeyExistsAsync(_prefix + "migration"))
+            throw new InvalidOperationException("Visitor session migration has not completed.");
+        return database;
+    }
     public async Task<string> StoreAsync(AuthenticationTicket ticket)
     {
         var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));

@@ -100,9 +100,10 @@ See [application tokens](../../docs/visitor-api-tokens.md) for audience, scope, 
 
 Keep Google provider and backchannel logout disabled. Local logout does not end the Google session.
 Google publishes no end-session endpoint in its [discovery document](https://accounts.google.com/.well-known/openid-configuration).
-Google account linking is blocked, including on sites with account linking enabled.
-Account changes from Google sessions are also blocked. Other supported providers retain their existing linking behavior.
-The supported Google authentication-freshness contract remains unresolved; account selection alone does not prove reauthentication.
+Google account linking requires a signed `auth_time` within five minutes. Account selection alone is insufficient.
+See [Google linking requirements](../../docs/visitor-account-linking.md#google-compatibility).
+Credentialed Google linking is deferred because the current application omits `auth_time`.
+See [the deferred options](../../docs/google-login-plan.md#deferred-google-linking-decision). Ordinary login does not require recent Google authentication.
 
 ## Direct GitHub login
 
@@ -228,7 +229,8 @@ Expired members are pruned during registration. Revocation deletes the bounded s
 Existing tickets acquire indices when used. Revocation barriers prevent unseen legacy tickets from escaping a logout.
 Upgrade every gateway replica before enabling provider callbacks. Mixed old and new runtimes cannot guarantee indexed revocation.
 Session indexing uses atomic multi-key Lua scripts in one Redis logical database.
-Redis Cluster hash-slot routing requires a separate key-layout and migration design; it is not supported by these indices.
+Set `UseRedisCluster=true` for the cluster-compatible key layout. Each namespace occupies one hash slot.
+Existing sessions require [offline migration](../../docs/visitor-redis-cluster.md). The default preserves standalone keys.
 
 ## OIDC backchannel logout
 

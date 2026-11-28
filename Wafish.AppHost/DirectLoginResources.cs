@@ -31,6 +31,7 @@ internal static class DirectLoginResources
             .WithEnvironment("Gateway__ExternalLogin__Namespace", prefix + "-" + topology.Id)
             .WithEnvironment("Gateway__ExternalLogin__KeyRingPath", Path.Combine(topology.DataDirectory, prefix + "-keys"))
             .WithEnvironment("Gateway__ExternalLogin__Sites__0__Id", "website")
+            .WithEnvironment("Gateway__ExternalLogin__Sites__0__EnableAccountLinking", builder.Configuration.GetValue<bool>("EnableVisitorAccountLinking") ? "true" : "false")
             .WithEnvironment("Gateway__ExternalLogin__Sites__0__Origin", origin)
             .WithEnvironment("Gateway__ExternalLogin__Sites__0__ApiTokens__SigningKeyReference", "Secrets:VisitorSigningKey")
             .WithEnvironment("Gateway__ExternalLogin__Sites__0__ApiTargets__0__Id", "support")

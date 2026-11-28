@@ -44,6 +44,10 @@ Publishing workflows still verify package APIs and isolated consumers before upl
 
 The release tag is the package version source. No version edit in build properties is required.
 
+The selected candidate is `v1.2.0-rc.1`. The user will publish it through the GitHub release UI after PR #76 merges.
+Target the intended `main` commit and enable **Set as a pre-release**.
+No separate command or agent publication is needed. Check the resulting `publish-packages` run for success.
+
 1. Merge the intended source and these publishing workflows into the release branch.
 2. Create a GitHub release targeting that exact commit.
 3. Choose a version tag, with or without a leading `v`.
@@ -116,6 +120,7 @@ Use `publish-packages` for the first release; individual runs assume matching de
 NuGet.org receives packages and symbols. GitHub Packages receives `.nupkg` files only.
 Symbol files remain available in the workflow artifact for both destinations.
 The workflow does not create a GitHub Release or attach release assets.
+Download retained workflow artifacts if you want to attach them to the release manually.
 
 Publishing workflows share one concurrency group. An active publication is not cancelled by another run.
 GitHub permits only one pending run per group; a newer run can replace an older pending run.
@@ -177,3 +182,28 @@ python3 scripts/prepare-publication.py --package all --version 1.1.0-rc.1
 
 For ordinary development checks, omit the version properties and `--version`; both use `0.0.0-dev`.
 Rebuild before switching versions. Package verification rejects assemblies built with a different version.
+
+## Publication audit: 2026-11-28
+
+NuGet.org exposes version `1.1.0` for 19 current package IDs.
+Five current plugins have no package entry: RouteAuthorization, Redirect, ExternalLogin, ClaimsTransform, and Aggregation.
+Their full IDs start with `Wafish.Plugin.`. Source availability does not establish feed availability.
+All 19 downloaded package manifests identify commit `eb052d60b12296c6680afdfd57cf70558e452a6f`.
+That commit matches tag `v1.1.0`. The release has no attached assets.
+GitHub Packages inspection requires `read:packages`; the current local token lacks this scope.
+
+ExternalLogin now has an individual publishing workflow, matching the other package projects.
+Publication workflow selection checks cover all 24 packages.
+Prepare a new coordinated version for all 24 packages. Do not overwrite `1.1.0`.
+The selected prerelease is `1.2.0-rc.1`. Verify that exact version before publication.
+Local staging and consumer checks do not prove feed publication.
+Run the selected source through supported-platform verification before publishing.
+Dispatch the `Verify` workflow on that source branch with its `version` input set to the proposed release version.
+The Linux, Windows, and macOS package jobs build and verify that exact version.
+Verify both package feeds after publication and record the resulting compatibility baseline.
+
+Publication workflows now download each uploaded package from the selected registry.
+They compare every payload file with the staged package, excluding repository signatures.
+Registry verification reports retain the downloaded hashes and source commit.
+GitHub verification uses the workflow token, so a local token with package access is unnecessary.
+NuGet indexing delays are retried for up to five minutes. A mismatch fails publication verification.

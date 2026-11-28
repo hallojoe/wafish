@@ -281,7 +281,7 @@ See [account linking verification](../../docs/visitor-account-linking.md#verific
 
 ## Google login
 
-Use `--group google-login` for configuration, discovery, signed callbacks, API access, and unsupported linking rejection.
+Use `--group google-login` for configuration, discovery, signed callbacks, API access, verified linking, and authentication-freshness rejection.
 Set `WAFISH_EXTERNALLOGIN_REDIS` to an isolated Redis instance for the two HTTP flows.
 The group exercises static and live provider configuration with owned provider fixtures and HTTPS API hosts.
 It covers invalid tokens, state, nonce, correlation, replay, absent refresh tokens, CSRF, and local logout.
@@ -292,3 +292,9 @@ The target AppHost must be stopped. The script owns isolated profiles, temporary
 It checks Google-only, GitHub-only, combined restart, signing-key preservation, and conflicting profile rejection.
 It uses dummy credentials, trusted HTTPS, and Google discovery. It does not open provider consent.
 Set `ASPIRE_CONTAINER_RUNTIME=podman` and `SSL_CERT_DIR` as described in the sample guide when required.
+
+## Visitor Redis Cluster
+
+Run `scripts/check-visitor-cluster.py` with the pinned Redis Python dependency and `WAFISH_REDIS_SERVER`.
+It owns three cluster primaries and a standalone migration source.
+See [cluster verification](../../docs/visitor-redis-cluster.md#verification) for commands and coverage.

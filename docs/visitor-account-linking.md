@@ -19,7 +19,7 @@ The page lists only their account's identities. It never displays provider token
 Linking requires matching Origin, CSRF proof, explicit consent, recent authentication, and a verified second identity.
 Protected linking state binds the original account, session, provider, and account revision.
 Only one pending link exists per initiating session. It expires after five minutes and permits one callback.
-OIDC requests fresh authentication with `prompt=login`, `max_age=0`, and a GET callback.
+OIDC requests fresh authentication with `prompt=login`, `max_age=0`, and a GET callback, except Google below.
 GitHub verifies a fresh authorization code with PKCE; GitHub can reuse its existing provider session.
 
 Unlinking uses the same consent, Origin, CSRF, freshness, and revision checks.
@@ -46,7 +46,7 @@ There is no distributed transaction or automatic timeout that clears an uncertai
 
 All replicas must share account storage, Redis, and Data Protection keys.
 Managed deployments use the controller's account storage and website enrollment scope.
-Upgrade every replica before enabling this feature. Redis Cluster remains unsupported by the multi-key session scripts.
+Upgrade every replica before enabling this feature. See [Redis Cluster setup and migration](visitor-redis-cluster.md).
 When restoring older Redis data against newer account storage, clear visitor sessions before serving traffic.
 
 ## Verification
@@ -65,8 +65,30 @@ Source: [account endpoints](../src/Wafish.Plugin.ExternalLogin/ExternalLoginRunt
 
 ## Google compatibility
 
-Google login does not yet support account linking.
-The account page hides Google link targets and disables account changes initiated from Google sessions.
-POST actions, OIDC linking challenges, and linking callbacks enforce the same restriction.
-Existing supported providers retain their linking behavior.
-Google authentication freshness requires separate validation before this gate can be removed.
+Credentialed Google linking is deferred at the user's request.
+The current application omits `auth_time`, including after fresh two-factor authentication.
+The strict check remains enforced. Ordinary Google login remains available.
+See [the recorded options and resumption criteria](google-login-plan.md#deferred-google-linking-decision).
+
+Google must supply the authentication-time claim before strict account changes can work.
+In Google Auth Platform, the app must be **In production** and **Verified**.
+Enable **Settings → Advanced Settings → Session age claims**.
+See [Google Security Bundle setup](https://developers.google.com/identity/siwg/security-bundle#setup).
+A fresh sign-in does not supply this claim while the Google-side setting is unavailable or disabled.
+
+Google linking requests `prompt=select_account` and an essential signed `auth_time` claim.
+It does not send unsupported `prompt=login` or assume `max_age` is enforced.
+See [Google's protocol reference](https://developers.google.com/identity/openid-connect/reference).
+
+Google must return exactly one valid authentication timestamp within the last five minutes.
+Missing, malformed, duplicate, future, or old timestamps cannot authorize account changes.
+The original Google session and a new Google link callback both require this proof.
+Account selection and renewed consent do not prove recent authentication.
+Use a private browser window for fresh authentication when the Google session is too old.
+Sign in with the first provider, then link Google before creating a separate Google account in Wafish.
+
+Ordinary login and API access remain available when authentication freshness is missing or old.
+Existing Google sessions without the signed claim cannot change login methods.
+Other providers retain their existing behavior. Email addresses never link accounts automatically.
+Credentialed Google linking acceptance remains deferred; protocol fixtures verify the enforced contract.
+Duplicate links show an explicit explanation and a return link. Separate accounts are not merged by linking.
