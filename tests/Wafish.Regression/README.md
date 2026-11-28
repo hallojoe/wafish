@@ -274,3 +274,7 @@ It uses isolated SQLite databases, a private test CA, and owned HTTPS hosts.
 
 `--group visitor-tokens` checks account uniqueness, controller authorization, JWT trust, rotation, and privacy.
 Set `WAFISH_EXTERNALLOGIN_REDIS` to an isolated Redis instance for GitHub-to-API and logout checks.
+
+The `visitor-accounts` group checks ownership, consent, revision conflicts, unlinking, and uncertain persistence recovery.
+Use isolated Redis for protocol checks. Add `WAFISH_ACCOUNT_BROWSER=1` for owned HTTPS Chromium and accessibility checks.
+See [account linking verification](../../docs/visitor-account-linking.md#verification).

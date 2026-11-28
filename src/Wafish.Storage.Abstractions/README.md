@@ -104,3 +104,6 @@ See [controller and gateway deployment](../../docs/managed-deployment.md) for en
 
 `IVisitorProviderRepository` is an optional contract for scoped, revision-checked provider documents.
 It does not change existing storage-provider interfaces.
+
+`IVisitorAccountLinkRepository` optionally adds account snapshots and revision-checked identity changes.
+Existing account resolvers retain their original contract.

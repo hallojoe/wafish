@@ -155,7 +155,7 @@ internal static partial class RedirectChecks
         public required HttpClient Client { get; init; }
         public required string Directory { get; init; }
         private bool OwnsDirectory { get; init; }
-        public static async Task<Fixture> Start(Action<IServiceCollection>? configure = null, bool trustedForwarding = false, string? directory = null)
+        public static async Task<Fixture> Start(Action<IServiceCollection>? configure = null, bool trustedForwarding = false, string? directory = null, Action<WebApplication>? beforeGateway = null)
         {
             var ownsDirectory = directory is null;
             directory ??= Path.Combine(Path.GetTempPath(), "wafish-redirect-" + Guid.NewGuid().ToString("N"));
@@ -173,6 +173,7 @@ internal static partial class RedirectChecks
             var app = builder.Build();
             if (trustedForwarding) app.UseForwardedHeaders(new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions
                 { ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto });
+            beforeGateway?.Invoke(app);
             app.UseWafishGateway(); app.MapWafishAdministration();
             await app.StartAsync();
             var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = new(app.Urls.Single()) };

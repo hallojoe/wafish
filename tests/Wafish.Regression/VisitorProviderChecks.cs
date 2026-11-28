@@ -257,6 +257,13 @@ internal static class VisitorProviderChecks
                 context.Request.Scheme = "https"; context.Request.Host = new("site.test");
                 await manager.ChallengeAsync(context, "website", "github", new() { RedirectUri = "/" });
                 Check(context.Response.Headers.Location.ToString().StartsWith("https://issuer.test/authorize?"), "Live OIDC challenge failed.");
+                var linking = new DefaultHttpContext { RequestServices = requestScope.ServiceProvider };
+                linking.Request.Scheme = "https"; linking.Request.Host = new("site.test");
+                var linkingProperties = new Microsoft.AspNetCore.Authentication.AuthenticationProperties { RedirectUri = VisitorAccountLinking.Page };
+                linkingProperties.Items[VisitorAccountLinking.LinkKey] = new string('A', 64);
+                await manager.ChallengeAsync(linking, "website", "github", linkingProperties);
+                var linkingQuery = QueryHelpers.ParseQuery(new Uri(linking.Response.Headers.Location.ToString()).Query);
+                Check(linkingQuery["response_mode"] == "query" && linkingQuery["prompt"] == "login" && linkingQuery["max_age"] == "0", "OIDC linking omitted fresh GET callback proof.");
                 var logout = new DefaultHttpContext { RequestServices = requestScope.ServiceProvider }; logout.Request.Scheme = "https"; logout.Request.Host = new("site.test");
                 await manager.SignOutAsync(logout, "website", "github", new() { RedirectUri = "/" });
                 var state = QueryHelpers.ParseQuery(new Uri(logout.Response.Headers.Location.ToString()).Query)["state"].ToString();

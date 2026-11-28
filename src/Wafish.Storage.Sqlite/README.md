@@ -154,3 +154,6 @@ See [controller and gateway deployment](../../docs/managed-deployment.md) for en
 
 Migration 026 adds provider drafts and bounded audit metadata. Writes use revision checks in one transaction.
 Documents contain credential references, with a 768 KiB limit and 100 scopes.
+
+Visitor account linking stores unique identity ownership, account revisions, and bounded idempotent operation receipts.
+See [account linking](../../docs/visitor-account-linking.md).

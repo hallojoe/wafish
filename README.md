@@ -428,3 +428,6 @@ See [visitor API tokens](docs/visitor-api-tokens.md) for GitHub support APIs, ac
 
 Live visitor providers support explicit startup import, draft validation, and deployment-group activation.
 See [provider management](docs/visitor-provider-management.md) for API, console, and credential-reference configuration.
+
+Visitors can explicitly link login methods through an optional account page.
+See [account linking](docs/visitor-account-linking.md) for consent, identity ownership, and session revocation.

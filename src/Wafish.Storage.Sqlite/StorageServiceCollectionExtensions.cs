@@ -41,6 +41,7 @@ public static class StorageServiceCollectionExtensions
         services.AddSingleton<IControllerRepository, SqliteControllerRepository>();
         Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddSingleton<IVisitorProviderRepository, SqliteVisitorProviderRepository>(services);
         Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddSingleton<IVisitorAccountRepository, SqliteVisitorAccountRepository>(services);
+        Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddSingleton<IVisitorAccountLinkRepository, SqliteVisitorAccountLinkRepository>(services);
         services.AddSingleton<IWebhookSettingsRepository, SqliteWebhookSettingsRepository>();
         services.AddSingleton<IWebhookDeliveryRecordRepository, SqliteWebhookDeliveryRecordRepository>();
 

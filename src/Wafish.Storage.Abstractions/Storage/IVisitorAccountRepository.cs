@@ -13,6 +13,7 @@ public static class VisitorIdentityRules
 {
     public static void Validate(VisitorIdentity identity)
     {
+        ArgumentNullException.ThrowIfNull(identity);
         if (!Origin(identity.Site) || identity.Provider is not { Length: > 0 and <= 64 } ||
             !identity.Provider.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') ||
             !Text(identity.Issuer, 2048) || !Uri.TryCreate(identity.Issuer, UriKind.Absolute, out var issuer) || issuer.Scheme != "https" ||

@@ -125,6 +125,7 @@ internal static class GitHubLoginChecks
     internal sealed class GitHubHandler : HttpMessageHandler
     {
         public string Challenge = "";
+        internal string Callback = "https://site.test/_wafish/auth/callback/website/github";
         public string User = "{}";
         public bool Unavailable;
         private readonly HashSet<string> _codes = [];
@@ -136,7 +137,7 @@ internal static class GitHubLoginChecks
                 var form = QueryHelpers.ParseQuery(await request.Content!.ReadAsStringAsync(cancellationToken));
                 var verifier = form["code_verifier"].ToString();
                 Check(WebEncoders.Base64UrlEncode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))) == Challenge, "Wrong PKCE verifier.");
-                Check(form["redirect_uri"] == "https://site.test/_wafish/auth/callback/website/github" && form["client_secret"] == "test-secret", "Wrong token exchange.");
+                Check(form["redirect_uri"] == Callback && form["client_secret"] == "test-secret", "Wrong token exchange.");
                 if (!_codes.Add(form["code"].ToString())) return new(HttpStatusCode.BadRequest) { Content = new StringContent("{\"error\":\"invalid_grant\"}") };
                 return new(HttpStatusCode.OK) { Content = new StringContent("{\"access_token\":\"github-access\",\"refresh_token\":\"github-refresh\",\"token_type\":\"bearer\",\"expires_in\":28800}") };
             }

@@ -48,6 +48,7 @@ await registry.DefineGroupAsync("visitor-logout", VisitorLogoutChecks.RunAsync);
 await registry.DefineGroupAsync("controller", ControllerChecks.RunAsync);
 await registry.DefineGroupAsync("visitor-tokens", VisitorTokenChecks.RunAsync);
 await registry.DefineGroupAsync("visitor-providers", VisitorProviderChecks.RunAsync);
+await registry.DefineGroupAsync("visitor-accounts", VisitorAccountChecks.RunAsync);
 await registry.DefineGroupAsync("github-login", GitHubLoginChecks.RunAsync);
 await registry.DefineGroupAsync("principal-claims", PrincipalClaimChecks.RunAsync);
 await registry.DefineGroupAsync("aggregate-graphs", AggregationGraphChecks.RunAsync);

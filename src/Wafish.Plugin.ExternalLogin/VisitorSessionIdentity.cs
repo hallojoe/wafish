@@ -16,7 +16,8 @@ internal sealed record VisitorSessionIdentity(string Site, string Provider, stri
     internal string SubjectIndex => Digest("subject", Site, Provider, Issuer, Subject);
     internal string? SessionIndex => ProviderSession == null ? null : Digest("session", Site, Provider, Issuer, ProviderSession);
     internal string? CombinedIndex => ProviderSession == null ? null : Digest("subject-session", Site, Provider, Issuer, Subject, ProviderSession);
-    internal string[] Indexes => ProviderSession == null ? [SubjectIndex] : [SubjectIndex, SessionIndex!, CombinedIndex!];
+    internal string? Account { get; init; }
+    internal string[] Indexes => [SubjectIndex, .. ProviderSession == null ? Array.Empty<string>() : new[] { SessionIndex!, CombinedIndex! }, .. Account == null ? Array.Empty<string>() : new[] { Digest("account", Site, Account) }];
     internal static bool Value(string? value, int max = 256) => value is { Length: > 0 } && value.Length <= max && !value.Any(char.IsControl);
     internal static string? Single(ClaimsPrincipal principal, string type)
     {
@@ -45,6 +46,6 @@ internal sealed record VisitorSessionIdentity(string Site, string Provider, stri
         var issued = ticket.Properties.IssuedUtc?.ToUnixTimeMilliseconds() ?? clock.GetUtcNow().ToUnixTimeMilliseconds();
         if (ticket.Properties.Items.GetItem(IssuedKey) is { } raw && (!long.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out issued) || issued <= 0))
             throw new InvalidOperationException("Invalid visitor identity timestamp.");
-        return new(site.Id, provider.Id, issuer!, subject!, sid, issued);
+        return new(site.Id, provider.Id, issuer!, subject!, sid, issued) { Account = ticket.Properties.Items.GetItem(VisitorAccounts.AccountRevisionKey) == null ? null : ticket.Properties.Items.GetItem(VisitorAccounts.AccountKey) };
     }
 }

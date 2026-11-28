@@ -21,20 +21,30 @@ public sealed class VisitorApiTokenOptions
 internal static class VisitorAccounts
 {
     internal const string AccountKey = ".wafish-account";
+    internal const string AccountRevisionKey = ".wafish-account-revision";
     internal const string AccountSiteKey = ".wafish-account-site";
     internal const string AuthenticatedKey = ".wafish-authenticated-at";
-    internal static bool Required(ExternalLoginSite site) => site.ApiTargets.Any(t => t.TokenMode == VisitorApiTokenMode.WafishIssued);
+    internal static bool Required(ExternalLoginSite site) => site.EnableAccountLinking || site.ApiTargets.Any(t => t.TokenMode == VisitorApiTokenMode.WafishIssued);
     internal static async Task AssignAsync(TicketReceivedContext context, ExternalLoginCatalog catalog, ExternalLoginSite site)
     {
-        if (!Required(site)) return;
+        var linking = context.Properties?.Items.ContainsKey(VisitorAccountLinking.LinkKey) == true;
+        if (!Required(site) && !linking) return;
         try
         {
+            if (linking) { await VisitorAccountLinking.CompleteAsync(context, catalog, site); return; }
             var clock = context.HttpContext.RequestServices.GetRequiredService<TimeProvider>();
             var identity = VisitorSessionIdentity.FromTicket(new(context.Principal!, context.Properties!, context.Scheme.Name), catalog, clock);
             var account = await context.HttpContext.RequestServices.GetRequiredService<IVisitorAccountRepository>()
                 .ResolveAsync(new(site.Origin, identity.Provider, identity.Issuer, identity.Subject), context.HttpContext.RequestAborted);
-            if (!VisitorIdentityRules.AccountId(account.Id) || account.Site != site.Origin) throw new InvalidOperationException("Invalid resolved account.");
-            context.Properties!.Items[AccountKey] = account.Id;
+            if (site.EnableAccountLinking)
+            {
+                await context.HttpContext.RequestServices.GetRequiredService<VisitorAccountCoordinator>().RecoverAsync(site.Id, site.Origin, account.Id, context.HttpContext.RequestAborted);
+                account = await context.HttpContext.RequestServices.GetRequiredService<IVisitorAccountRepository>()
+                    .ResolveAsync(new(site.Origin, identity.Provider, identity.Issuer, identity.Subject), context.HttpContext.RequestAborted);
+            }
+            if (!VisitorIdentityRules.AccountId(account.Id) || account.Site != site.Origin || account.Revision is < 1 or > 9007199254740991) throw new InvalidOperationException("Invalid resolved account.");
+            context.Properties!.Items[AccountRevisionKey] = account.Revision.ToString(CultureInfo.InvariantCulture);
+            context.Properties.Items[AccountKey] = account.Id;
             context.Properties.Items[AccountSiteKey] = site.Origin;
             context.Properties.Items[AuthenticatedKey] = clock.GetUtcNow().ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
         }
