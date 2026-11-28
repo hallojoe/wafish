@@ -3,7 +3,7 @@
 Updated: 2026-11-28. Reviewed against the current checkout.
 
 This backlog contains unresolved work only. Each item identifies current behavior, remaining scope, acceptance criteria, and source entry points.
-The R36–R55 entries below remain optional proposals. R56 and IDEA-01 remain deferred by user decision.
+All remaining items are deferred. Each requires a separate decision before implementation.
 Source files establish implementation status. Branch names and previous discussions do not establish completion.
 
 Complete each task only after implementation and acceptance checks pass.
@@ -47,24 +47,6 @@ Source entry points:
 - [Package verification](scripts/verify-packages.py) — API checks and isolated consumers.
 - [Package metadata](src/Directory.Build.props) — local version defaults and package properties.
 
-<a id="r55"></a>
-
-## R55: Save operator views
-
-Status: TODO.
-
-Current: Table and log filters use component state. Named views have no authenticated persistence API.
-
-Remaining: Persist named filters and column choices through a per-user API.
-Define ownership, validation, and restoration after sign-in.
-
-Acceptance: Views restore without storing credentials or sharing private preferences between users.
-
-Source entry points:
-
-- [Workspace components](src/Wafish.ReactUi/ClientApp/src/components/workspace.tsx) — table columns, filters, and pagination.
-- [Observation pages](src/Wafish.ReactUi/ClientApp/src/pages/observe.tsx) — log and audit filters.
-- [Dashboard authorization](src/Wafish.Administration/Infrastructure/Auth/DashboardAuthorizationService.cs) — authenticated operation permissions.
 
 <a id="idea-01"></a>
 
