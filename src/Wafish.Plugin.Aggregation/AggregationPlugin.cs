@@ -36,6 +36,9 @@ public sealed class AggregationPlugin : IGatewayPlugin
           "maxChildBytes":{"type":"integer","minimum":1,"maximum":4194304,"default":1048576},
           "maxCombinedBytes":{"type":"integer","minimum":1,"maximum":16777216,"default":4194304},
           "allowPartial":{"type":"boolean","default":false},
+          "allowWrites":{"type":"boolean","default":false},
+          "stream":{"type":"boolean","default":false},
+          "maxRequestBytes":{"type":"integer","minimum":1,"maximum":1048576,"default":262144},
           "composer":{"type":"string","minLength":1,"maxLength":64},
           "composition":{"type":"object","maxProperties":32,"additionalProperties":{"type":"object","additionalProperties":false,"required":["child"],"properties":{
             "child":{"type":"string","minLength":1,"maxLength":64},"pointer":{"type":"string","maxLength":1024,"default":""}}}},
@@ -44,6 +47,10 @@ public sealed class AggregationPlugin : IGatewayPlugin
             "routeUid":{"type":"string","format":"wafish-route-uid","minLength":1,"maxLength":256},
             "path":{"type":"string","minLength":1,"maxLength":4096},
             "optional":{"type":"boolean","default":false},
+            "method":{"type":"string","enum":["GET","POST","PUT","PATCH","DELETE"],"default":"GET"},
+            "body":{"type":"object","additionalProperties":false,"required":["source"],"properties":{
+              "source":{"type":"string","enum":["parent","result"]},"child":{"type":"string","minLength":1,"maxLength":64},
+              "pointer":{"type":"string","maxLength":1024,"default":""}}},
             "dependsOn":{"type":"array","maxItems":8,"uniqueItems":true,"items":{"type":"string","minLength":1,"maxLength":64}},
             "inputs":{"type":"array","maxItems":32,"items":{"type":"object","additionalProperties":false,"required":["name","child","pointer"],"properties":{
               "name":{"type":"string","minLength":1,"maxLength":64},"child":{"type":"string","minLength":1,"maxLength":64},"pointer":{"type":"string","maxLength":1024}}}},
@@ -52,8 +59,8 @@ public sealed class AggregationPlugin : IGatewayPlugin
             "forwardHeaders":{"type":"array","maxItems":32,"uniqueItems":true,"items":{"type":"string"}}
           }}}
         }}
-        """)],"Combine bounded JSON reads with optional dependencies, partial results, and composition.")
-        {RequiredHostCapabilities=[new("wafish.request-aggregation",2)]};
+        """)],"Combine bounded JSON reads with dependencies, explicit writes, partial results, and NDJSON output.")
+        {RequiredHostCapabilities=[new("wafish.request-aggregation",3)]};
     public void ConfigureServices(IServiceCollection services,object? pluginOptions=null) { }
     public void ConfigureMiddleware(IApplicationBuilder app) { }
     public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline) { }

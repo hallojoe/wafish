@@ -17,6 +17,10 @@ public sealed record AggregateChild(string Name,string RouteUid,string Path,Aggr
     public AggregateInput[]? Inputs { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Optional { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Method { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AggregateBody? Body { get; init; }
 }
 public sealed class AggregationOptions
 {
@@ -32,6 +36,12 @@ public sealed class AggregationOptions
     public Dictionary<string, AggregateSelection>? Composition { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Composer { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AllowWrites { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Stream { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? MaxRequestBytes { get; set; }
 }
 public sealed record CompiledAggregateChild(string Name,string RouteUid,string Path,ImmutableArray<AggregateQuery> Query,ImmutableArray<string> ForwardHeaders);
 public sealed record CompiledAggregation(ImmutableArray<CompiledAggregateChild> Children,int Parallelism,int TimeoutSeconds,int MaxChildBytes,int MaxCombinedBytes)
@@ -57,11 +67,14 @@ public sealed partial class AggregationCompiler(RoutePolicyPipelineSupport? supp
     {
         support?.RequireEnabled();
         if(binding.SchemaVersion is not (1 or 2)) throw new ArgumentException("Unsupported aggregation schema.");
-        if(!string.IsNullOrEmpty(route.ClusterId) || route.Match.Methods is not {Count:1} || route.Match.Methods[0]!="GET")
-            throw new ArgumentException("Aggregate routes require GET only and no cluster.");
+        if(!string.IsNullOrEmpty(route.ClusterId) || route.Match.Methods is not {Count:1})
+            throw new ArgumentException("Aggregate routes require one method and no cluster.");
         if(route.OutputCachePolicy!=null && !route.OutputCachePolicy.Equals("disable",StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Aggregate response caching is unsupported.");
         var compiled=Compile(JsonSerializer.Deserialize<AggregationOptions>(binding.ConfigJson,Json) ?? throw new ArgumentException("Aggregation configuration is required."), binding.SchemaVersion);
+        var writes = compiled.Graph?.AllowWrites == true;
+        if (writes ? !AggregationGraphCompiler.WriteMethod(route.Match.Methods[0]) : route.Match.Methods[0] != "GET")
+            throw new ArgumentException("Write aggregates require POST, PUT, PATCH, or DELETE parents. Read aggregates require GET.");
         if (compiled.Graph?.Composer is { } composer && !_composers.Contains(composer)) throw new ArgumentException("Unknown aggregate composer.");
         var metadata=new Dictionary<string,string>(route.Metadata ?? new Dictionary<string,string>()) { [MetadataKey]=binding.ConfigJson };
         return new(binding,PluginExecutionStage.PreProxy,compiled,route with {Metadata=metadata});
@@ -80,7 +93,7 @@ public sealed partial class AggregationCompiler(RoutePolicyPipelineSupport? supp
                 throw new ArgumentException("Children require unique names and a route UID.");
             var graph = schemaVersion == 2;
             ValidateTemplate(graph ? AggregationGraphCompiler.ValidateTemplate(child.Path, child.Inputs) : child.Path,true);
-            if (!graph && (child.Optional || child.DependsOn is { Length: > 0 } || child.Inputs is { Length: > 0 }))
+            if (!graph && (child.Optional || child.DependsOn is { Length: > 0 } || child.Inputs is { Length: > 0 } || child.Method != null || child.Body != null))
                 throw new ArgumentException("Dependent and optional children require schema 2.");
             var query=child.Query ?? [];var headers=child.ForwardHeaders ?? [];
             if(query.Length>32 || headers.Length>32 || query.Any(q=>q==null || !Name(q.Name)) || query.Select(q=>q.Name).Distinct(StringComparer.Ordinal).Count()!=query.Length)
@@ -90,7 +103,7 @@ public sealed partial class AggregationCompiler(RoutePolicyPipelineSupport? supp
                 throw new ArgumentException("Invalid child header allowlist.");
             children.Add(new(child.Name,child.RouteUid,child.Path,query.ToImmutableArray(),headers.ToImmutableArray()));
         }
-        if (schemaVersion == 1 && (options.AllowPartial || options.Composition is { Count: > 0 } || options.Composer != null))
+        if (schemaVersion == 1 && (options.AllowPartial || options.Composition is { Count: > 0 } || options.Composer != null || options.AllowWrites || options.Stream || options.MaxRequestBytes != null))
             throw new ArgumentException("Custom composition and partial responses require schema 2.");
         return new(children.ToImmutable(),options.Parallelism,options.TimeoutSeconds,options.MaxChildBytes,options.MaxCombinedBytes)
         { Graph = schemaVersion == 2 ? AggregationGraphCompiler.Compile(options) : null };
@@ -104,7 +117,8 @@ public sealed partial class AggregationCompiler(RoutePolicyPipelineSupport? supp
             if(snapshot.RoutePlugins.GetValueOrDefault(plan.RouteId,[]).Any(p=>new[]{"redirect","request-retry","response-cache","claims-transform"}.Contains(p.PluginId,StringComparer.OrdinalIgnoreCase)) ||
                 plan.Plugins.Any(p=>new[]{"redirect","request-retry","response-cache","claims-transform"}.Contains(p.Binding.PluginId,StringComparer.OrdinalIgnoreCase)))
                 throw new ArgumentException("Aggregate parents cannot use redirects, retries, response caching, or claims transforms.");
-            foreach(var child in aggregate.GetRuntimeConfig<CompiledAggregation>().Children)
+            var config = aggregate.GetRuntimeConfig<CompiledAggregation>();
+            foreach(var child in config.Children)
             {
                 if(!ids.TryGetValue(child.RouteUid,out var target) || target==plan.RouteId || !snapshot.RouteExecutionPlans.TryGetValue(target,out var targetPlan))
                     throw new ArgumentException("An aggregate child route is unavailable or references itself.");
@@ -118,15 +132,22 @@ public sealed partial class AggregationCompiler(RoutePolicyPipelineSupport? supp
                     if(oldRoute!=null && !oldRoute.Match.Equals(route.Match) && oldParent!=null && previous.RouteExecutionPlans.TryGetValue(oldParent,out var oldPlan))
                     {
                         var oldAggregate=oldPlan.Plugins.FirstOrDefault(p=>CanCompile(p.Binding.PluginId));
-                        var oldChild=oldAggregate?.GetRuntimeConfig<CompiledAggregation>().Children.FirstOrDefault(c=>c.Name==child.Name && c.RouteUid==child.RouteUid);
-                        if(oldChild!=null && oldChild.Path==child.Path && oldChild.Query.SequenceEqual(child.Query) && oldChild.ForwardHeaders.SequenceEqual(child.ForwardHeaders))
+                        var oldConfig = oldAggregate?.GetRuntimeConfig<CompiledAggregation>();
+                        var oldChild=oldConfig?.Children.FirstOrDefault(c=>c.Name==child.Name && c.RouteUid==child.RouteUid);
+                        var oldMethod = oldChild == null ? null : oldConfig!.Graph?.Nodes[oldConfig.Children.IndexOf(oldChild)].Method ?? "GET";
+                        var newMethod = config.Graph?.Nodes[config.Children.IndexOf(child)].Method ?? "GET";
+                        if(oldChild!=null && oldMethod == newMethod && oldChild.Path==child.Path && oldChild.Query.SequenceEqual(child.Query) && oldChild.ForwardHeaders.SequenceEqual(child.ForwardHeaders))
                             throw new ArgumentException("A referenced route match changed. Update its aggregate child request in the same change set.");
                     }
                 }
+                var method = config.Graph?.Nodes[config.Children.IndexOf(child)].Method ?? "GET";
+                if (method != "GET" && (targetPlan.Plugins.Any(p => p.Binding.PluginId.Equals("request-retry", StringComparison.OrdinalIgnoreCase)) ||
+                    snapshot.RoutePlugins.GetValueOrDefault(target, []).Any(p => p.PluginId.Equals("request-retry", StringComparison.OrdinalIgnoreCase))))
+                    throw new ArgumentException("Write aggregate children cannot use request retries.");
                 if(string.IsNullOrEmpty(route.ClusterId) || !snapshot.Clusters.Any(c=>c.ClusterId==route.ClusterId) ||
-                    route.Match.Methods is {Count:>0} && !route.Match.Methods.Contains("GET",StringComparer.OrdinalIgnoreCase) ||
+                    route.Match.Methods is {Count:>0} && !route.Match.Methods.Contains(method,StringComparer.OrdinalIgnoreCase) ||
                     targetPlan.Plugins.Any(p=>new[]{"redirect","request-aggregation"}.Contains(p.Binding.PluginId,StringComparer.OrdinalIgnoreCase)))
-                    throw new ArgumentException("Aggregate children must be available GET proxy routes without redirects or aggregation.");
+                    throw new ArgumentException("Aggregate children must be available matching proxy routes without redirects or aggregation.");
             }
         }
     }

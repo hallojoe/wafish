@@ -17,6 +17,8 @@ public sealed class AggregationGraphHandler(IInternalRouteGraphExecutor executor
     public async Task InvokeAsync(HttpContext context, CompiledAggregation config)
     {
         var plan = config.Graph ?? throw new ArgumentException("An aggregate graph is required.");
+        if (plan.AllowWrites || plan.Stream)
+        { await new AggregationWorkflowHandler(executor, admission).InvokeAsync(context, config); return; }
         if (context.Request.ContentLength > 0 || context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true)
         { AggregationHandler.Fail(context, 400); return; }
         using var reservation = admission.TryAcquire(4L * config.Children.Length * config.MaxChildBytes + 2L * config.MaxCombinedBytes);

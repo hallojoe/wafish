@@ -107,7 +107,7 @@ Source entry points: [principal rules](../src/Wafish.Plugin.ClaimsTransform/Prin
 [acceptance checks](../tests/Wafish.Regression/PrincipalClaimChecks.cs).
 
 G01 schema 2 implements dependent reads, explicit partial results, and custom composition.
-Writes, streaming, and aggregate caching remain approved and pending.
+Explicit writes and completed-result NDJSON are implemented. Aggregate caching remains approved and pending.
 
 ## Shared completion requirements
 

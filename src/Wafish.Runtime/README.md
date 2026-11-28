@@ -206,4 +206,6 @@ See the [claims guide](../Wafish.Plugin.ClaimsTransform/README.md#schema-2-princ
 Each index can be prepared and executed once. Route identities cannot change within the captured graph.
 Disposal cancels and joins preparation and execution before releasing runtime resources.
 The additive contract preserves existing `IInternalRouteExecutor` implementations.
-Current graph requests support GET without bodies. Other methods are reserved for the next delivery.
+Graph requests support GET reads and explicit POST, PUT, PATCH, or DELETE writes.
+Writes require unsafe parent methods, bounded JSON bodies, and routes without retry bindings.
+Internal requests preserve Origin and visitor CSRF proof. Body streams remain owned until graph disposal.

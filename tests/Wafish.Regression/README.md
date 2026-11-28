@@ -261,3 +261,5 @@ These checks use a local HTTP handler for GitHub responses; they do not require 
 Run `--group principal-claims` for schema 2 validation, identity isolation, host/scheme integration, authorization order,
 configuration replacement during authentication, and internal child isolation.
 Set `WAFISH_EXTERNALLOGIN_REDIS` to isolated Redis to include visitor fallback and stored-ticket isolation.
+
+Use `--group aggregate-workflows` for bounded writes, uncertain outcomes, CSRF context, and NDJSON terminal events.
