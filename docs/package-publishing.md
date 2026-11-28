@@ -80,7 +80,7 @@ Rerunning the original failed event uses its original release payload.
 
 Existing published tags still identify their original commits and workflow implementations.
 The historical `v1.0.0` tag does not identify the current source. This change does not move that tag or republish it.
-Resolve [R56](../PLAN.md#r56) when reconciling historical releases and registry versions. Never reuse a published version for changed source.
+Resolve [R56](https://github.com/hallojoe/wafish/issues/77) when reconciling historical releases and registry versions. Never reuse a published version for changed source.
 
 ## Run a workflow manually
 

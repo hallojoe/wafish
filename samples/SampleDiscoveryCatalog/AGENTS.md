@@ -1,6 +1,6 @@
 # SampleDiscoveryCatalog: agent notes
 
-Follow the root instructions. Read [README.md](README.md) and [PLAN.md](../../PLAN.md) before changes.
+Follow the root instructions. Read [README.md](README.md) and [GitHub issues](https://github.com/hallojoe/wafish/issues) before changes.
 
 Keep this fixture loopback-only. Admit only bounded, configured backend identifiers and origins.
 Keep healthy empty discovery distinct from malformed or unavailable discovery.

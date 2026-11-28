@@ -1,6 +1,6 @@
 # Wafish.Grpc
 
-[README](README.md) · [Agent notes](AGENTS.md) · [Proposed work](../../PLAN.md) · [Project index](../../docs/projects.md)
+[README](README.md) · [Agent notes](AGENTS.md) · [GitHub issues](https://github.com/hallojoe/wafish/issues) · [Project index](../../docs/projects.md)
 
 ## Intro
 
@@ -39,7 +39,7 @@ Clients and gateways share a typed registration contract instead of duplicating 
 Source project: [Wafish.Grpc.csproj](Wafish.Grpc.csproj).
 This project has no direct solution project references. Package and framework references remain in its project file.
 
-Build and verification commands are in [AGENTS.md](AGENTS.md). Future work is in [PLAN.md](../../PLAN.md).
+Build and verification commands are in [AGENTS.md](AGENTS.md). Future work is in [GitHub issues](https://github.com/hallojoe/wafish/issues).
 
 ## Review fixes 4–7
 

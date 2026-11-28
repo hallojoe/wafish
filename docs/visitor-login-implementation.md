@@ -117,7 +117,7 @@ Test DAG cycles, partial reads, uncertain writes, cancellation, stream failures,
 Test logout replay/refresh races, controller recovery/revocation/rollouts, JWT trust/rotation, and concurrent provider/account changes.
 Use local provider fixtures in CI. Real GitHub browser checks require user-supplied credentials.
 Run scoped executable regression suites, required full suites, package compatibility, affected UI checks, and required coverage.
-Update PLAN.md and maintained documentation per delivery. Retain archive evidence and source references.
+Update [GitHub issues](https://github.com/hallojoe/wafish/issues) and maintained documentation per delivery. Retain archive evidence and source references.
 
 Publication, Google/Microsoft certification, cross-site cookies, browser token export, controller HA, certificate issuance,
 continuous child streams, and distributed transactions remain excluded.

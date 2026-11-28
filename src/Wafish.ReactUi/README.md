@@ -1,6 +1,6 @@
 # Wafish.ReactUi
 
-[README](README.md) · [Agent notes](AGENTS.md) · [Proposed work](../../PLAN.md) · [Project index](../../docs/projects.md)
+[README](README.md) · [Agent notes](AGENTS.md) · [GitHub issues](https://github.com/hallojoe/wafish/issues) · [Project index](../../docs/projects.md)
 
 ## Intro
 
@@ -44,7 +44,7 @@ Direct project references: [Wafish.Administration](../Wafish.Administration/READ
 Node.js is required for frontend builds. See [frontend instructions](ClientApp/README.md).
 Browser tests start isolated hosts on ports 5219–5224.
 
-Build and verification commands are in [AGENTS.md](AGENTS.md). Future work is in [PLAN.md](../../PLAN.md).
+Build and verification commands are in [AGENTS.md](AGENTS.md). Future work is in [GitHub issues](https://github.com/hallojoe/wafish/issues).
 
 ## Deployment prefixes and build validation
 
