@@ -57,6 +57,9 @@ public static class ControllerEndpoints
             catch (GatewayNotEnrolledException) { return Results.StatusCode(403); }
             catch (Exception error) when (error is ArgumentException or JsonException or InvalidDataException) { return Results.StatusCode(400); }
         });
+        foreach (var operation in new[] { "read", "change" })
+            endpoints.MapPost("/_wafish/management/v1/gateways/{id}/accounts/" + operation, (HttpContext context, string id, ControllerService controller) =>
+                VisitorAccountRequestAsync(context, id, controller, operation));
         endpoints.MapGet("/_wafish/management/v1/gateways/{id}/state", async (HttpContext context, string id, ControllerService controller) =>
         {
             context.Response.Headers.CacheControl = "no-store";
@@ -87,6 +90,30 @@ public static class ControllerEndpoints
             catch (Exception error) when (error is ArgumentException or JsonException or InvalidDataException) { return Results.StatusCode(400); }
         });
         return endpoints;
+    }
+    private static async Task<IResult> VisitorAccountRequestAsync(HttpContext context, string id, ControllerService controller, string operation)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        if (!context.Request.IsHttps || context.Request.Headers.ContainsKey("Origin")) return Results.StatusCode(403);
+        var certificate = await context.Connection.GetClientCertificateAsync(context.RequestAborted);
+        if (certificate == null) return Results.StatusCode(401);
+        try
+        {
+            var state = await controller.ReadAsync(context.RequestAborted);
+            var gateway = controller.Authenticate(state, id, certificate);
+            var mutation = operation == "change" ? await BodyAsync<VisitorAccountMutation>(context) : null;
+            var lookup = mutation == null ? await BodyAsync<VisitorAccountLookup>(context) : new(mutation.Site, mutation.Account);
+            if (!VisitorIdentityRules.Origin(lookup.Site) || !VisitorIdentityRules.AccountId(lookup.Account)) return Results.StatusCode(400);
+            var configuration = state.Groups.SingleOrDefault(g => g.Id == gateway.Group)?.Revisions.SingleOrDefault(r => r.Revision == gateway.Desired)?.Configuration;
+            if (configuration?.VisitorSites?.Contains(lookup.Site, StringComparer.Ordinal) != true) return Results.StatusCode(403);
+            var accounts = context.RequestServices.GetService<IVisitorAccountLinkRepository>();
+            if (accounts == null) return Results.StatusCode(503);
+            if (mutation != null) return Results.Json(await accounts.ApplyAsync(mutation, context.RequestAborted), ManagedConfigurationRules.Json);
+            var account = await accounts.ReadAsync(lookup.Site, lookup.Account, context.RequestAborted);
+            return account == null ? Results.NotFound() : Results.Json(account, ManagedConfigurationRules.Json);
+        }
+        catch (GatewayNotEnrolledException) { return Results.StatusCode(403); }
+        catch (Exception error) when (error is ArgumentException or JsonException or InvalidDataException) { return Results.StatusCode(400); }
     }
     internal static async Task<IResult> AdminAsync(HttpContext context, DashboardPermission permission, Func<Task<object>> operation)
     {

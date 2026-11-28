@@ -177,7 +177,7 @@ Run the `external-login` regression group. Set `WAFISH_EXTERNALLOGIN_REDIS` to a
 The [Aspire sample](../../samples/SampleExternalLogin/README.md) tests real Keycloak login and API permissions.
 Metrics use the `Wafish.ExternalLogin` meter and `wafish.external_login.outcomes` counter. Labels contain outcomes only.
 
-Wafish-issued API tokens, account linking, and dynamic provider management remain planned.
+Wafish-issued API tokens, explicit account linking, and opt-in live provider management are supported.
 Certificate issuance and renewal remain infrastructure responsibilities.
 
 ## Logout across sessions
@@ -251,3 +251,9 @@ See [API token configuration](../../docs/visitor-api-tokens.md) for scopes, JWT 
 Startup registration remains the default. Explicit live-provider opt-in enables immutable provider generations.
 Management APIs require separate registration and credential-management permission.
 See [provider management](../../docs/visitor-provider-management.md) for imports, deployment groups, callbacks, and revisions.
+
+## Visitor account linking
+
+Set `EnableAccountLinking: true` on a site profile to enable `/_wafish/auth/account`.
+Changes require recent login, consent, CSRF proof, and verified identity ownership.
+See [account linking](../../docs/visitor-account-linking.md) for storage, recovery, and deployment requirements.

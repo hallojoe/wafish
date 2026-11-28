@@ -29,6 +29,7 @@ public static class ExternalLoginExtensions
         var catalog = new ExternalLoginCatalog(options);
         services.AddSingleton(catalog);
         services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton(sp => new VisitorAccountCoordinator(sp.GetRequiredService<Wafish.Storage.IVisitorAccountLinkRepository>(), sp.GetRequiredService<RedisVisitorSessionStore>()));
         services.TryAddSingleton(sp => new VisitorApiTokenIssuer(configuration, sp.GetRequiredService<TimeProvider>()));
         // Use an independent provider. Administration cookies retain their existing protection configuration.
         services.AddSingleton<RedisVisitorSessionStore>(sp =>
@@ -107,6 +108,8 @@ public static class ExternalLoginExtensions
         oidc.Events.OnRedirectToIdentityProvider = context =>
         {
             context.ProtocolMessage.RedirectUri = site.Origin + oidc.CallbackPath;
+            if (context.Properties.Items.ContainsKey(VisitorAccountLinking.LinkKey))
+            { context.ProtocolMessage.ResponseMode = OpenIdConnectResponseMode.Query; context.ProtocolMessage.Prompt = "login"; context.ProtocolMessage.MaxAge = "0"; }
             context.Properties.Items[RedisVisitorSessionStore.SiteKey] = site.Id;
             context.Properties.Items[RedisVisitorSessionStore.ProviderKey] = provider.Id;
             context.Properties.Items[".wafish-profile"] = stamp ?? catalog.Stamp(site.Id, provider.Id);
@@ -169,7 +172,7 @@ public static class ExternalLoginExtensions
             if (context.Properties?.Items.GetItem(RedisVisitorSessionStore.SiteKey) != site.Id ||
                 context.Properties.Items.GetItem(RedisVisitorSessionStore.ProviderKey) != provider.Id ||
                 !catalog.Accepts(site.Id, provider.Id, context.Properties.Items.GetItem(".wafish-profile")) ||
-                !ExternalLoginRuntime.LocalReturn(context.ReturnUri)) context.Fail("Invalid authentication session.");
+                !ExternalLoginRuntime.VisitorReturn(site, context.ReturnUri)) ExternalLoginRuntime.RejectTicket(context);
             else { await VisitorAccounts.AssignAsync(context, catalog, site); if (context.Result == null) ExternalLoginRuntime.Count("login_succeeded"); }
         };
         oidc.Events.OnRemoteFailure = async context =>

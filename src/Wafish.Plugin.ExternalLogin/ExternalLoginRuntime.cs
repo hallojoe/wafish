@@ -76,12 +76,13 @@ public sealed partial class ExternalLoginRuntime : IDisposable
                         providerLogoutEnabled = site.Providers.Any(provider => provider.Id == session.Ticket.Properties.Items.GetItem(RedisVisitorSessionStore.ProviderKey) && provider.EnableProviderLogout) }, context.RequestAborted);
                 return;
             }
+            if (await HandleAccountAsync(context, site, path)) return;
             if (await HandleLogoutAsync(context, site, path)) return;
             if ((path == Prefix + "/login" || path.StartsWith(Prefix + "/login/", StringComparison.Ordinal)) && HttpMethods.IsGet(context.Request.Method))
             {
                 var returnUrl = context.Request.Query["returnUrl"].ToString();
                 if (returnUrl.Length == 0) returnUrl = "/";
-                if (!LocalReturn(returnUrl)) { context.Response.StatusCode = 400; return; }
+                if (!VisitorReturn(site, returnUrl)) { context.Response.StatusCode = 400; return; }
                 var id = path == Prefix + "/login" ? null : path[(Prefix.Length + 7)..];
                 var enabled = site.Providers.Where(p => p.Enabled != false).ToArray();
                 var provider = id == null && enabled.Length == 1 ? enabled[0] : enabled.SingleOrDefault(p => p.Id == id);
@@ -262,6 +263,12 @@ public sealed partial class ExternalLoginRuntime : IDisposable
     }
     internal static bool SafeMethod(string method) => HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method);
     internal static string Origin(HttpRequest request) => request.Scheme + "://" + request.Host.ToUriComponent();
+    internal static bool VisitorReturn(ExternalLoginSite site, string? value) => LocalReturn(value) || site.EnableAccountLinking && value == VisitorAccountLinking.Page;
+    internal static void RejectTicket(TicketReceivedContext context)
+    {
+        // TicketReceived failures must handle the response; the native handler otherwise continues to sign-in.
+        context.HandleResponse(); context.Response.StatusCode = 400; context.Response.Headers.CacheControl = "no-store"; Count("login_failed");
+    }
     internal static bool LocalReturn(string? value) => value is { Length: > 0 and <= 2048 } && value[0] == '/' &&
         (value.Length == 1 || value[1] != '/') && !value.Contains('\\') && !value.Any(char.IsControl) &&
         !Uri.UnescapeDataString(value).Contains('\\') && !Uri.UnescapeDataString(value).StartsWith("//", StringComparison.Ordinal) &&

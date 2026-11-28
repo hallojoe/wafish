@@ -14,11 +14,11 @@ internal static class VisitorSessionScripts
             return key and #key == #start + 64 and string.sub(key, 1, #start) == start and string.match(string.sub(key, #start + 1), '^[0-9A-Fa-f]+$')
         end
         local function unlink(key)
-            for i = 1, 3 do
+            for i = 1, 4 do
                 local index = redis.call('HGET', key, 'idx' .. i)
                 if owned(index, 'index:') then redis.call('ZREM', index, key) end
             end
-            redis.call('HDEL', key, 'idx1', 'idx2', 'idx3')
+            redis.call('HDEL', key, 'idx1', 'idx2', 'idx3', 'idx4')
         end
         local function remove(key)
             if not owned(key, '') then return end
@@ -42,6 +42,11 @@ internal static class VisitorSessionScripts
             end
         end
         if absolute <= now() then return 0 end
+        local accountRevision = tonumber(ARGV[9] or '0')
+        if accountRevision > 0 then
+            local account = KEYS[2 + n * 2]
+            if redis.call('HEXISTS', account, 'pending') == 1 or tonumber(redis.call('HGET', account, 'revision') or '0') > accountRevision then return -3 end
+        end
         for i = 1, n do
             local barrier = KEYS[1 + n + i]
             if (mode == 'legacy' and redis.call('EXISTS', barrier) == 1) or
@@ -57,6 +62,12 @@ internal static class VisitorSessionScripts
             if redis.call('ZCARD', index) >= 128 and not redis.call('ZSCORE', index, KEYS[1]) then return -1 end
         end
         if mode ~= 'new' then unlink(KEYS[1]) end
+        if accountRevision > 0 then
+            local account = KEYS[2 + n * 2]
+            redis.call('HSET', account, 'revision', accountRevision)
+            redis.call('EXPIRE', account, 90000)
+            redis.call('HSET', KEYS[1], 'account', account, 'accountRevision', accountRevision)
+        end
         if mode ~= 'legacy' then
             redis.call('HSET', KEYS[1], 'ticket', ARGV[2], 'absolute', absolute, 'idle', ARGV[4])
             if mode == 'new' then redis.call('HSET', KEYS[1], 'version', 0)
@@ -75,6 +86,10 @@ internal static class VisitorSessionScripts
     internal const string Read = Helpers + "\n" + """
         local absolute = redis.call('HGET', KEYS[1], 'absolute')
         if not absolute then return nil end
+        local account = redis.call('HGET', KEYS[1], 'account')
+        if owned(account, 'account:') and (redis.call('HEXISTS', account, 'pending') == 1 or redis.call('HGET', account, 'revision') ~= redis.call('HGET', KEYS[1], 'accountRevision')) then
+            remove(KEYS[1]); return nil
+        end
         local remaining = tonumber(absolute) - now()
         if remaining <= 0 then remove(KEYS[1]); return nil end
         redis.call('PEXPIRE', KEYS[1], math.min(remaining, tonumber(redis.call('HGET', KEYS[1], 'idle'))))

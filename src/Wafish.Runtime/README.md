@@ -224,3 +224,6 @@ See [controller and gateway deployment](../../docs/managed-deployment.md) for en
 
 Managed configurations can carry visitor-provider generations when live providers are explicitly enabled.
 Gateway preparation resolves local credential references before publication. Failed preparation retains the active generation.
+
+Managed gateways use authenticated controller account endpoints for optional visitor account linking.
+See [account linking](../../docs/visitor-account-linking.md) for outage and recovery behavior.

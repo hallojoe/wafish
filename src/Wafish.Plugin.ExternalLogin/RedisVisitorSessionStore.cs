@@ -8,7 +8,7 @@ using StackExchange.Redis;
 namespace Wafish.Plugin.ExternalLogin;
 
 /// <summary>Atomic session storage. An incomplete refresh requires a new login instead of token reuse.</summary>
-internal sealed class RedisVisitorSessionStore : ITicketStore, IDisposable
+internal sealed partial class RedisVisitorSessionStore : ITicketStore, IDisposable
 {
     internal const string SessionKey = ".wafish-session";
     internal const string SiteKey = ".wafish-site";
@@ -49,11 +49,17 @@ internal sealed class RedisVisitorSessionStore : ITicketStore, IDisposable
         var identity = VisitorSessionIdentity.FromTicket(ticket, _catalog, _clock);
         var site = _catalog.Site(identity.Site);
         var indices = identity.Indexes;
-        RedisKey[] keys = [_prefix + key, .. indices.Select(Index), .. indices.Select(Barrier)];
+        var account = ticket.Properties.Items.GetItem(VisitorAccounts.AccountKey);
+        var revision = ticket.Properties.Items.GetItem(VisitorAccounts.AccountRevisionKey);
+        if (revision != null && (!Wafish.Storage.VisitorIdentityRules.AccountId(account ?? "") ||
+            !long.TryParse(revision, NumberStyles.None, CultureInfo.InvariantCulture, out var numericRevision) || numericRevision is < 1 or > 9007199254740991))
+            throw new InvalidOperationException("Invalid account session revision.");
+        var accountKey = account == null || revision == null ? _prefix + "no-account" : AccountState(site.Origin, account);
+        RedisKey[] keys = [_prefix + key, .. indices.Select(Index), .. indices.Select(Barrier), accountKey];
         var expires = (_clock.GetUtcNow() + TimeSpan.FromMinutes(site.AbsoluteMinutes)).ToUnixTimeMilliseconds();
         return (long)await (await Database()).ScriptEvaluateAsync(VisitorSessionScripts.Store, keys,
             [_prefix, mode == "legacy" ? Array.Empty<byte>() : Encode(ticket), expires, site.IdleMinutes * 60000L,
-                indices.Length, identity.IssuedMilliseconds, mode, version.ToString(CultureInfo.InvariantCulture)]);
+                indices.Length, identity.IssuedMilliseconds, mode, version.ToString(CultureInfo.InvariantCulture), revision ?? "0"]);
     }
     public async Task<AuthenticationTicket?> RetrieveAsync(string key) => (await ReadAsync(key))?.Ticket;
     internal async Task<VisitorSession?> ReadAsync(string key)
@@ -70,6 +76,10 @@ internal sealed class RedisVisitorSessionStore : ITicketStore, IDisposable
             if (ticket == null) { await RemoveAsync(key); return null; }
             if (_catalog.Options.EnableLiveProviders && !_catalog.Accepts(ticket.Properties.Items.GetItem(SiteKey) ?? "",
                 ticket.Properties.Items.GetItem(ProviderKey) ?? "", ticket.Properties.Items.GetItem(".wafish-profile")))
+            { await RemoveAsync(key); return null; }
+            if (_catalog.Options.Sites.Any(s => s.Id == ticket.Properties.Items.GetItem(SiteKey) && s.EnableAccountLinking) &&
+                (!Wafish.Storage.VisitorIdentityRules.AccountId(ticket.Properties.Items.GetItem(VisitorAccounts.AccountKey) ?? "") ||
+                !long.TryParse(ticket.Properties.Items.GetItem(VisitorAccounts.AccountRevisionKey), out var accountRevision) || accountRevision < 1))
             { await RemoveAsync(key); return null; }
             var version = (long)result[1];
             if ((long)result[3] == 0)
@@ -107,6 +117,8 @@ internal sealed class RedisVisitorSessionStore : ITicketStore, IDisposable
     internal async Task<bool> BeginRefreshAsync(VisitorSession session, string owner)
     {
         return (long)await (await Database()).ScriptEvaluateAsync("""
+            local account = redis.call('HGET', KEYS[1], 'account')
+            if account and (redis.call('HEXISTS', account, 'pending') == 1 or redis.call('HGET', account, 'revision') ~= redis.call('HGET', KEYS[1], 'accountRevision')) then return 0 end
             if redis.call('HGET', KEYS[1], 'version') ~= ARGV[1] or redis.call('HEXISTS', KEYS[1], 'refresh') == 1 then return 0 end
             redis.call('HSET', KEYS[1], 'refresh', ARGV[2])
             return 1
@@ -115,6 +127,8 @@ internal sealed class RedisVisitorSessionStore : ITicketStore, IDisposable
     internal async Task<bool> CompleteRefreshAsync(VisitorSession session, string owner)
     {
         return (long)await (await Database()).ScriptEvaluateAsync("""
+            local account = redis.call('HGET', KEYS[1], 'account')
+            if account and (redis.call('HEXISTS', account, 'pending') == 1 or redis.call('HGET', account, 'revision') ~= redis.call('HGET', KEYS[1], 'accountRevision')) then return 0 end
             if redis.call('HGET', KEYS[1], 'version') ~= ARGV[1] or redis.call('HGET', KEYS[1], 'refresh') ~= ARGV[2] then return 0 end
             redis.call('HSET', KEYS[1], 'ticket', ARGV[3])
             redis.call('HINCRBY', KEYS[1], 'version', 1)

@@ -186,3 +186,6 @@ See [controller and gateway deployment](../../docs/managed-deployment.md) for en
 
 Visitor provider management is explicit through `AddWafishVisitorProviderAdministration()`.
 It supports combined hosts and dedicated controllers. See [provider management](../../docs/visitor-provider-management.md).
+
+Controller account read/change endpoints require enrolled client certificates and assigned website scope.
+See [visitor account linking](../../docs/visitor-account-linking.md).

@@ -18,6 +18,8 @@ public sealed class ExternalLoginOptions
 
 public sealed class ExternalLoginSite
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool EnableAccountLinking { get; set; }
     public string Id { get; set; } = "";
     public string Origin { get; set; } = "";
     public int IdleMinutes { get; set; } = 30;
