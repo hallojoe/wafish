@@ -77,3 +77,11 @@ Both replicas share sessions and use the primary public origin.
 Set `WAFISH_VISITOR_REPLICA_ORIGIN=https://localhost:7445` for the browser script to verify the second replica.
 The script preserves the canonical Host header when accessing that replica.
 Production replicas need an ingress preserving the same public origin.
+
+## Logout controls
+
+The protected page provides current-session and all-device sign-out actions.
+All-device sign-out affects the current website/provider identity only.
+An additional provider button appears when that provider enables OIDC provider logout.
+The default sample leaves provider logout opt-in. GitHub sign-out remains local to Wafish.
+Use the plugin guide's callback URLs when enabling OIDC provider or backchannel logout.

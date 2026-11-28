@@ -12796,3 +12796,17 @@ Six focused cache checks passed after adding identity-boundary and provenance ca
 All 24 package API checks and three isolated consumers passed.
 Changed executable coverage: 158/180 lines (87.8%) at `8cbe3ef`; partially covered lines count as uncovered.
 The scoped aggregation, workflow, graph, internal-route, and lifecycle cases also ran through the full suite.
+
+## 2026-11-28: EL01-EXT session and OIDC logout
+
+Revision `bba5608` adds website/provider identity indices, bounded atomic revocation, and legacy session migration.
+Signed OIDC backchannel messages enforce issuer, audience, identity, event, time, and replay checks.
+Refresh cannot restore deleted sessions. Optional provider logout preserves completed local logout on remote failure.
+Existing defaults and GitHub local logout remain compatible. Sample controls expose current-session and all-session logout.
+
+Verification: Release solution build passed without warnings. Core suite: 390 passed. Administration suite: 71 passed.
+Seven focused logout checks passed after expanding the two-case non-Redis full-suite selection.
+Seven existing ExternalLogin checks and two GitHub checks passed against isolated Redis.
+All 24 package API checks and three isolated consumers passed. Sample JavaScript syntax passed.
+Changed executable coverage: 192/229 lines (83.8%) at `bba5608`; partially covered lines count as uncovered.
+Real provider browser certification remains separate. Redis Cluster needs a key-layout migration before support.
