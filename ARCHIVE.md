@@ -12185,3 +12185,64 @@ Verification:
 [Retained JSON, CSV, Markdown, and decisions](tests/Wafish.Performance/results/r45-20261128/README.md) record source and environment identity.
 [Operator guidance](docs/performance-budgets.md) defines the gate and its limits.
 R45 retains only initial CI baseline qualification and environment-specific tolerance review in PLAN.md.
+
+
+## R40: Compression savings and cost measurements — 2026-11-28
+
+Added the `Wafish.Plugin.Compression` meter and a runtime-owned `CompressionMetricStore`.
+Counters record accepted input bytes, successful output bytes, response attempts, and estimated codec operation duration.
+Output includes codec headers and trailers. Expansion remains visible in raw byte totals.
+Codec duration excludes producer delays and destination writes or flushes. It does not measure CPU time.
+Completed, cancelled, and faulted attempts remain separate. The middleware records each attempt once and restores the original response stream.
+
+Dimensions contain only configured route ID, one of three encodings, and one of three outcomes.
+The store admits at most 1,024 series and retires removed routes.
+Sample telemetry subscribes to the meter. The legacy middleware constructor remains available.
+No additional response buffering was introduced.
+
+Verification:
+
+- Release solution build passed with zero warnings and errors.
+- All 327 core regression checks passed, including six new compression measurement scenarios.
+- Streaming, protocol properties, allocation-pressure, lifecycle, and sample telemetry checks passed within that suite.
+- All 61 administration checks passed.
+- All 24 package API checks, three isolated consumers, and compatibility rejection tests passed.
+- Changed executable line coverage was 99/114 (86.8%), counting partial coverage conservatively.
+- Changed Markdown links and Git whitespace checks passed. Reviewed API baselines were unchanged.
+
+Measurements describe application body writes, not HTTP framing, TLS, or confirmed network delivery.
+Failed writes can have unknown partial delivery. Use completed outcomes when calculating response savings.
+Exporter retention remains external to the bounded runtime store.
+
+Source entry points:
+
+- [Compression metric store](src/Wafish.Plugin.Compression/CompressionMetricStore.cs).
+- [Compression middleware](src/Wafish.Plugin.Compression/CompressionMiddleware.cs).
+- [Measurement regression checks](tests/Wafish.Regression/CompressionMetricChecks.cs).
+- [Sample telemetry](samples/SampleServiceDefaults/Extensions.cs).
+- [Operator guide](src/Wafish.Plugin.Compression/README.md#compression-measurements).
+
+## R41: Compression algorithm and level policy — 2026-11-28
+
+Routes can restrict compression to Brotli, Gzip, both, or neither.
+Optional per-codec levels override the existing shared level. Omitted fields preserve previous behavior.
+Compilation rejects unknown or duplicate encodings and invalid override levels before persistence.
+Negotiation retains quality values, wildcard rules, identity fallback, and Vary behavior.
+
+Verification:
+
+- Complete Release solution build: zero warnings and errors.
+- Combined R38, R40, and R41 stack: all 335 core checks passed.
+- All 61 administration checks, 24 package API checks, and three isolated consumers passed.
+- Isolated live Redis standalone and cluster checks passed after stack integration.
+- Package compatibility rejection tests passed before integration; package contracts were unchanged by integration.
+- Changed executable line coverage: 23/23 (100%).
+- Four new scenarios cover validation, 70 negotiation combinations, per-codec levels, and persistence rejection.
+
+Source entry points:
+
+- [Policy validation](src/Wafish/Models/CompressionEncodingPolicy.cs).
+- [Policy compiler](src/Wafish.Plugin.Compression/CompressionPolicyCompiler.cs).
+- [Compression middleware](src/Wafish.Plugin.Compression/CompressionMiddleware.cs).
+- [Policy checks](tests/Wafish.Regression/CompressionPolicyChecks.cs).
+- [Configuration guide](src/Wafish.Plugin.Compression/README.md).
