@@ -12810,3 +12810,17 @@ Seven existing ExternalLogin checks and two GitHub checks passed against isolate
 All 24 package API checks and three isolated consumers passed. Sample JavaScript syntax passed.
 Changed executable coverage: 192/229 lines (83.8%) at `bba5608`; partially covered lines count as uncovered.
 Real provider browser certification remains separate. Redis Cluster needs a key-layout migration before support.
+
+## 2026-11-28: IDEA-01 controller and managed gateways
+
+Revision `596bc1a` adds a dedicated controller and certificate-enrolled gateways with explicit deployment groups.
+SQLite stores controller configuration and audit atomically. Separate gateway observations preserve operator revisions.
+Managed gateways validate candidates, activate prepared runtime state, and save durable recovery files.
+Canary targets, explicit rollout, new-revision rollback, certificate rotation, revocation, and partial status are exposed through administration APIs.
+
+Verification: Release solution build passed without warnings. Core suite: 396 passed. Administration suite: 71 passed.
+Four focused deployment checks passed, including real mutual TLS, proxy traffic during controller shutdown, and disconnected restart.
+All 24 package API checks and three isolated consumers passed.
+Changed executable coverage: 366/443 lines (82.6%) at `596bc1a`; partially covered lines count as uncovered.
+An earlier full run used an invalid compression test fixture. The corrected final full suite passed.
+Controller HA, certificate issuance, central request logs, and automatic rollout promotion remain excluded.

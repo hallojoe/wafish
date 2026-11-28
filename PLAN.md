@@ -4,7 +4,8 @@ Updated: 2026-11-28. Reviewed against the current checkout.
 
 This backlog contains unresolved work only. Each item identifies current behavior, remaining scope, acceptance criteria, and source entry points.
 The [approved implementation specification](docs/visitor-login-implementation.md) records GitHub login and priorities 1–7.
-Direct GitHub login, G06-FULL, G01-EXT, and session logout are implemented and verified. Priorities 4–7 remain approved and pending.
+Direct GitHub login, G06-FULL, G01-EXT, session logout, and managed deployment are implemented and verified.
+Priorities 5–7 remain approved and pending.
 R56 and broader provider certification remain deferred.
 Source files establish implementation status. Branch names and previous discussions do not establish completion.
 
@@ -34,31 +35,6 @@ Source entry points:
 - [Package verification](scripts/verify-packages.py) — API checks and isolated consumers.
 - [Package metadata](src/Directory.Build.props) — local version defaults and package properties.
 
-
-<a id="idea-01"></a>
-
-## IDEA-01: Separate administration and gateway processes
-
-Status: APPROVED. Implement as priority 4 in the approved specification.
-
-Current: Runtime, administration, and UI have separate packages. Administration still registers the local runtime.
-`Split` separates ports within one process; it does not provide a remote gateway-management protocol.
-
-Remaining: Define gateway identity, enrollment, credential rotation, revocation, transport authentication, and operation authorization.
-Define configuration ownership, versioning, delivery, acknowledgment, conflicts, and persisted versus active revisions.
-Specify disconnection behavior, partial rollout, telemetry attribution, storage ownership, migration, and protocol compatibility.
-
-Acceptance: Enrolled gateways acknowledge authorized updates. Revoked gateways cannot access management operations.
-Disconnected gateways follow an explicit last-known-configuration policy. Partial rollout is visible and recoverable.
-Updates identify the actor, target gateway, persisted revision, and active revision.
-Administration restart does not interrupt gateway traffic.
-
-Source entry points:
-
-- [Administration registration](src/Wafish.Administration/AdministrationServiceCollectionExtensions.cs) — current local runtime dependency.
-- [Runtime registration](src/Wafish.Runtime/GatewayRuntimeExtensions.cs) — runtime services and proxy endpoints.
-- [Deployment options](src/Wafish.Runtime/Infrastructure/Deployment/DeploymentOptions.cs) — current process and endpoint roles.
-- [Configuration publication](src/Wafish/Services/DynamicConfigPublisher.cs) — local snapshot preparation and activation.
 
 ## EL01-EXT: Extend external visitor login
 
