@@ -4,7 +4,7 @@ Updated: 2026-11-28. Reviewed against the current checkout.
 
 This backlog contains unresolved work only. Each item identifies current behavior, remaining scope, acceptance criteria, and source entry points.
 The [approved implementation specification](docs/visitor-login-implementation.md) records GitHub login and priorities 1–7.
-GitHub login is in progress. Priorities 1–7 are approved and pending their preceding deliveries.
+Direct GitHub login is implemented and verified. Priorities 1–7 remain approved and pending.
 R56 and broader provider certification remain deferred.
 Source files establish implementation status. Branch names and previous discussions do not establish completion.
 
@@ -80,14 +80,13 @@ Source entry points:
 Status: APPROVED. The existing OIDC session and downstream API implementation is complete.
 GitHub login precedes priorities 1–7. Broader provider certification remains deferred.
 
-Current: Startup site profiles select OIDC providers. Route bindings enforce visitor cookies and optional API token forwarding.
+Current: Startup site profiles select OIDC or direct GitHub providers. Route bindings enforce visitor cookies and optional API token forwarding.
 Redis shares encrypted sessions and refresh ownership. The optional Aspire profile verifies Keycloak and two gateway replicas.
 
 Remaining decisions:
 
 | Extension | Rethink before implementation | Source entry point |
 | --- | --- | --- |
-| Direct GitHub and other OAuth adapters | Provider-specific identity verification, stable subject mapping, and API token compatibility. | [Scheme registration](src/Wafish.Plugin.ExternalLogin/ExternalLoginExtensions.cs) |
 | Token exchange or gateway-issued API tokens | Issuer ownership, signing keys, audiences, scope reduction, revocation, and trust between services. | [Token refresh and authorization](src/Wafish.Plugin.ExternalLogin/ExternalLoginRuntime.cs) |
 | Account linking | Verified ownership, account storage, conflict resolution, and explicit user consent. | [Provider and site profiles](src/Wafish.Plugin.ExternalLogin/ExternalLoginOptions.cs) |
 | Provider-wide and backchannel logout | Validated logout messages, subject/session indexing, race handling, and provider differences. | [Session store](src/Wafish.Plugin.ExternalLogin/RedisVisitorSessionStore.cs) |

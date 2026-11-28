@@ -12726,3 +12726,17 @@ Source entry points:
 - [Console controls](src/Wafish.ReactUi/ClientApp/src/components/saved-views.tsx).
 - [Regression checks](tests/Wafish.Regression/OperatorViewChecks.cs).
 - [Operator guide](docs/operator-views.md).
+
+## 2026-11-28: Direct GitHub visitor login
+
+Implemented the GitHub adapter inside ExternalLogin. Added explicit client ID references, PKCE, numeric subject mapping,
+server-side sessions without stored GitHub tokens, and an Aspire profile without Keycloak.
+Credential instructions are in samples/SampleExternalLogin/README.md.
+
+Verification: Release solution build passed without warnings. Core regression: 369 cases; administration: 71 cases.
+Package compatibility passed for 24 assemblies and three isolated consumers.
+Both GitHub checks and all seven ExternalLogin checks passed against isolated Redis.
+Focused checks were rerun on the final source after bounding GitHub identity response reads.
+An isolated Aspire topology became healthy. HTTPS public pages, protected-page redirects, and GitHub PKCE challenges passed.
+The owned topology was stopped. Real GitHub consent/login remains a credential-dependent manual check.
+APM frozen installation rejected existing local skill hash drift and restored prior files; instruction compilation passed.
