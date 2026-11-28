@@ -12783,3 +12783,16 @@ Four focused workflow checks passed, including real HTTP streaming and post-head
 All 24 package API checks and three isolated consumers passed.
 Changed executable coverage: 194/238 lines (81.5%) at `fa1a23e`; partially covered lines count as uncovered.
 Aggregate caching remains pending.
+
+## 2026-11-28: G01-EXT aggregate read caching
+
+Revision `8cbe3ef` completes the approved aggregation deliveries.
+Complete buffered reads can use bounded host-local caching, partitioned by revision, request inputs, and authorization identity.
+Every hit repeats child authorization and request policies. Native quotas still apply without another upstream request.
+Changed child identities invalidate entries. Upstream privacy directives and conservative freshness limits remain authoritative.
+
+Verification: Release solution build passed without warnings. Core suite: 387 passed. Administration suite: 71 passed.
+Six focused cache checks passed after adding identity-boundary and provenance cases to the five-case full-suite selection.
+All 24 package API checks and three isolated consumers passed.
+Changed executable coverage: 158/180 lines (87.8%) at `8cbe3ef`; partially covered lines count as uncovered.
+The scoped aggregation, workflow, graph, internal-route, and lifecycle cases also ran through the full suite.
