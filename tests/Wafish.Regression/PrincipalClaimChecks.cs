@@ -26,6 +26,8 @@ internal static class PrincipalClaimChecks
     {
         await run("Principal claims: cloned identities, issuer provenance, roles, and bounded rules", () =>
         {
+            var legacyJson = JsonSerializer.Serialize(new ClaimsTransformOptions { Mappings = [new("sub", ClaimTarget.Header, "X-User")] }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            Check(!legacyJson.Contains("principalRules", StringComparison.Ordinal), "Default principal options changed the schema 1 wire contract.");
             var identity = new ClaimsIdentity([new("name", "Visitor", ClaimValueTypes.String, "trusted"),
                 new("permission", "orders.read", ClaimValueTypes.String, "trusted"), new("role", "reader")], "test", "name", "role");
             var principal = new ClaimsPrincipal(identity);

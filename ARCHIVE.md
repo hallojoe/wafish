@@ -12752,5 +12752,8 @@ Verification: Release solution build passed without warnings. Core regression: 3
 All 24 package API checks and three isolated consumers passed.
 Focused checks passed for principal rules, downstream claims, internal routes, GitHub, and ExternalLogin with isolated Redis.
 The evaluator-replacement rejection case was added and passed separately after the full suite started.
-Changed executable-line coverage: 172/206 (83.5%). Partially covered lines counted as uncovered.
+Changed executable-line coverage for 27d79fd: 172/206 (83.5%). Partially covered lines counted as uncovered.
 Coverage combined reports from the same production source revision; the final extra run added only test cases.
+
+Follow-up: default ClaimsTransformOptions serialization omits principalRules to preserve schema 1 JSON.
+The Release regression project build and all five non-Redis principal cases passed after this compatibility fix.

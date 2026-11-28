@@ -14,7 +14,8 @@ public sealed class ClaimsTransformOptions
 {
     public string? PathTemplate { get; set; }
     public ClaimMapping[] Mappings { get; set; } = [];
-    public PrincipalClaimRule[] PrincipalRules { get; set; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PrincipalClaimRule[]? PrincipalRules { get; set; }
 }
 public sealed record CompiledClaimsTransform(string? PathTemplate, ImmutableArray<ClaimMapping> Mappings)
 {
@@ -35,7 +36,7 @@ public sealed partial class ClaimsTransformCompiler : IRoutePluginCompiler
         if (binding.SchemaVersion is not (1 or 2)) throw new ArgumentException("Unsupported claims transform schema.");
         if (binding.SchemaVersion == 2) _support?.RequirePrincipalTransformation();
         var options = JsonSerializer.Deserialize<ClaimsTransformOptions>(binding.ConfigJson, Json) ?? throw new ArgumentException("Claims configuration is required.");
-        if (options.PrincipalRules == null || binding.SchemaVersion == 1 && options.PrincipalRules.Length != 0 || binding.SchemaVersion == 2 && options.PrincipalRules.Length == 0)
+        if (binding.SchemaVersion == 1 && options.PrincipalRules is { Length: > 0 } || binding.SchemaVersion == 2 && options.PrincipalRules is not { Length: > 0 })
             throw new ArgumentException("Principal rules require schema 2; schema 2 requires principal rules.");
         var compiled = Compile(options);
         foreach (var transform in route.Transforms ?? [])
@@ -55,9 +56,10 @@ public sealed partial class ClaimsTransformCompiler : IRoutePluginCompiler
 
     public static CompiledClaimsTransform Compile(ClaimsTransformOptions options)
     {
-        if (options.Mappings is not { Length: <= 32 } || options.PrincipalRules is not { Length: <= 32 } || options.Mappings.Length + options.PrincipalRules.Length == 0)
+        var rules = options.PrincipalRules ?? [];
+        if (options.Mappings is not { Length: <= 32 } || rules.Length > 32 || options.Mappings.Length + rules.Length == 0)
             throw new ArgumentException("Specify up to 32 mappings and up to 32 principal rules.");
-        foreach (var rule in options.PrincipalRules) PrincipalClaimTransformer.Validate(rule);
+        foreach (var rule in rules) PrincipalClaimTransformer.Validate(rule);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var m in options.Mappings)
         {
@@ -79,7 +81,7 @@ public sealed partial class ClaimsTransformCompiler : IRoutePluginCompiler
                 throw new ArgumentException("Path placeholders must match path mappings.");
         }
         else if (pathMappings.Length > 0) throw new ArgumentException("Path mappings require a path template.");
-        return new(options.PathTemplate, options.Mappings.ToImmutableArray()) { PrincipalRules = options.PrincipalRules.ToImmutableArray() };
+        return new(options.PathTemplate, options.Mappings.ToImmutableArray()) { PrincipalRules = rules.ToImmutableArray() };
     }
     private static bool ForbiddenHeader(string name) => name.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase) ||
         new[] { "Host", "Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie", "Forwarded", "Connection", "Keep-Alive", "Proxy-Connection", "Content-Length", "Transfer-Encoding", "TE", "Trailer", "Upgrade" }.Contains(name, StringComparer.OrdinalIgnoreCase);
