@@ -263,3 +263,5 @@ configuration replacement during authentication, and internal child isolation.
 Set `WAFISH_EXTERNALLOGIN_REDIS` to isolated Redis to include visitor fallback and stored-ticket isolation.
 
 Use `--group aggregate-workflows` for bounded writes, uncertain outcomes, CSRF context, and NDJSON terminal events.
+
+Use `--group aggregate-cache` for identity isolation, freshness, capacity, live authorization, and quota replay.

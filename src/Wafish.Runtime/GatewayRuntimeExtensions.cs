@@ -153,6 +153,7 @@ public static class GatewayRuntimeExtensions
         services.AddSingleton<IGatewayPlugin, AggregationPlugin>();
         services.AddSingleton<IRoutePluginCompiler, AggregationCompiler>();
         services.AddSingleton<AggregationAdmission>();
+        services.AddSingleton<AggregateResponseCache>();
         services.AddSingleton<AggregationHandler>();
         services.AddSingleton<AggregationGraphHandler>();
         services.AddSingleton<IGatewayPlugin, ExternalLoginPlugin>();
@@ -235,6 +236,7 @@ public static class GatewayRuntimeExtensions
                     .InvokeProxyPipelineAsync(context, next));
             }
             configure?.Invoke(proxy);
+            proxy.Use((context, next) => InternalRouteExecutor.ReplayAtForwarderAsync(context, next));
         });
         if (useBuiltInPipeline)
         {

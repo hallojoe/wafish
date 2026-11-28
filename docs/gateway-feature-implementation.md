@@ -107,7 +107,7 @@ Source entry points: [principal rules](../src/Wafish.Plugin.ClaimsTransform/Prin
 [acceptance checks](../tests/Wafish.Regression/PrincipalClaimChecks.cs).
 
 G01 schema 2 implements dependent reads, explicit partial results, and custom composition.
-Explicit writes and completed-result NDJSON are implemented. Aggregate caching remains approved and pending.
+Explicit writes and completed-result NDJSON are implemented. Complete buffered reads support bounded aggregate caching with child policy replay.
 
 ## Shared completion requirements
 
@@ -155,4 +155,4 @@ React build, lint, 97 component tests, and the final 35-test browser suite pass.
 New plugin coverage exceeds 80%. Aggregation package line coverage is 85.8%.
 The browser suite includes explicit preset targets and separate editing and activation scenarios.
 
-G06-FULL is implemented. Extended aggregation remains tracked separately.
+G06-FULL and the approved G01-EXT aggregation deliveries are implemented.

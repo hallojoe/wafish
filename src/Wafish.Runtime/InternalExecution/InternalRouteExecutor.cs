@@ -175,7 +175,21 @@ internal sealed class InternalRouteExecutor(IServiceProvider services, IGatewayS
     {
         if(context.Features.Get<PinnedProxyFeature>() is { } pinned) context.Features.Set(pinned.Feature);
     }
-    private sealed class Batch : IInternalRouteBatch, IInternalRouteGraph
+    private sealed class ReplayFeature(InternalRouteResponse response)
+    {
+        public InternalRouteResponse Response { get; } = response;
+        public bool Reached { get; set; }
+    }
+    internal static async Task ReplayAtForwarderAsync(HttpContext context, RequestDelegate next)
+    {
+        if (context.Features.Get<ReplayFeature>() is not { } replay) { await next(context); return; }
+        replay.Reached = true;
+        context.Response.StatusCode = replay.Response.StatusCode;
+        context.Response.ContentType = replay.Response.ContentType;
+        context.Response.ContentLength = replay.Response.Body.Length;
+        await context.Response.Body.WriteAsync(replay.Response.Body, context.RequestAborted);
+    }
+    private sealed class Batch : IInternalRouteBatch, IInternalRouteGraph, IInternalRouteCacheReplay
     {
         private readonly InternalRouteExecutor _owner;
         private readonly Generation _generation;
@@ -304,6 +318,7 @@ internal sealed class InternalRouteExecutor(IServiceProvider services, IGatewayS
                 await ClaimsTransformProvider.InvokeAsync(context,_=> { allowed=true;return Task.CompletedTask; });
                 if(!allowed) throw new InternalRouteException(context.User.Identities.Any(i=>i.IsAuthenticated)?403:401,"child_claims");
             });
+            child.CacheIdentity = InternalResponseCachePolicy.Identity(context);
             child.Prepared = true;
         }
         public Task<InternalRouteResponse> ExecuteAsync(int index,CancellationToken cancellationToken)
@@ -313,6 +328,20 @@ internal sealed class InternalRouteExecutor(IServiceProvider services, IGatewayS
                 if(_dispose!=null || index<0 || index>=_children.Length || _children[index] is not { Prepared: true, Started: false } child) throw new InvalidOperationException("Child execution is unavailable.");
                 child.Started=true;
                 var task=ExecuteCoreAsync(child,cancellationToken);_running.Add(task);return task;
+            }
+        }
+        public Task<InternalRouteResponse> ReplayAsync(int index, InternalRouteResponse response, CancellationToken cancellationToken)
+        {
+            lock (_gate)
+            {
+                if (_dispose != null || index < 0 || index >= _children.Length || _children[index] is not { Prepared: true, Started: false } child)
+                    throw new InvalidOperationException("Child replay is unavailable.");
+                if (child.Context.Request.Method != "GET" || response.StatusCode is < 200 or >= 300 || response.Body.Length > _maxBytes ||
+                    !string.IsNullOrEmpty(response.ContentEncoding) && !response.ContentEncoding.Equals("identity", StringComparison.OrdinalIgnoreCase))
+                    throw new InternalRouteException(400, "invalid_cached_response");
+                child.Started = true;
+                child.Context.Features.Set(new ReplayFeature(response));
+                var task = ExecuteCoreAsync(child, cancellationToken); _running.Add(task); return task;
             }
         }
         private async Task<InternalRouteResponse> ExecuteCoreAsync(Child child,CancellationToken cancellationToken)
@@ -329,7 +358,10 @@ internal sealed class InternalRouteExecutor(IServiceProvider services, IGatewayS
                 if(child.Context.Features.Get<IForwarderErrorFeature>() is { Error: not ForwarderError.None }) throw new InternalRouteException(502,"forwarding_failed");
                 if(child.Response.LimitExceeded) throw new InternalRouteException(502,"response_limit");
             });
-            return new(child.Response.StatusCode,child.Response.Headers.ContentType.ToString(),child.Response.Headers.ContentEncoding.ToString(),child.Response.Headers.RetryAfter.ToString(),child.Response.ToArray());
+            if (child.Context.Features.Get<ReplayFeature>() is { Reached: false } && child.Response.StatusCode is >= 200 and < 300)
+                throw new InternalRouteException(503, "cache_policy_short_circuit");
+            return new(child.Response.StatusCode,child.Response.Headers.ContentType.ToString(),child.Response.Headers.ContentEncoding.ToString(),child.Response.Headers.RetryAfter.ToString(),child.Response.ToArray())
+            { CacheLifetime = InternalResponseCachePolicy.Lifetime(child.Response.Headers, _owner._services.GetRequiredService<TimeProvider>().GetUtcNow()), CacheIdentity = child.CacheIdentity };
         }
         private Task Isolated(HttpContext context,Func<Task> action)
         {
@@ -377,6 +409,7 @@ internal sealed class InternalRouteExecutor(IServiceProvider services, IGatewayS
             public AsyncServiceScope Scope { get; }=scope;
             public CapturedRoute Route { get; }=route;
             public MemoryStream? RequestBody { get; set; }
+            public string? CacheIdentity { get; set; }
             public bool Started { get; set; }
             public bool Prepared { get; set; }
         }

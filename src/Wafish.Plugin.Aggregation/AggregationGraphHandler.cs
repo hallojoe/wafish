@@ -28,10 +28,35 @@ public sealed class AggregationGraphHandler(IInternalRouteGraphExecutor executor
         var results = new ConcurrentDictionary<string, JsonElement>(StringComparer.Ordinal);
         var failures = new ChildFailure?[config.Children.Length];
         var total = 0;
+        var cache = plan.CacheSeconds != null ? context.RequestServices.GetRequiredService<AggregateResponseCache>() : null;
+        string? cacheKey = null;
+        var capturedCalls = new InternalRouteCall[config.Children.Length];
+        var capturedResponses = new InternalRouteResponse[config.Children.Length];
+        var cacheStart = cache?.Now;
         try
         {
             await using (var graph = await executor.PrepareGraphAsync(context, config.Children.Select(child => child.RouteUid).ToArray(), config.MaxChildBytes, deadline.Token))
             {
+                if (cache != null)
+                {
+                    if (graph is not IInternalRouteCacheReplay replay) throw new InternalRouteException(503, "cache_replay_unavailable");
+                    cacheKey = AggregateResponseCache.Key(context, config, graph.SnapshotVersion);
+                    if (cacheKey != null && cache.Get(cacheKey) is { } hit)
+                    {
+                        for (var i = 0; i < hit.Calls.Length; i++) await graph.PrepareChildAsync(i, new(hit.Calls[i]), deadline.Token);
+                        foreach (var index in plan.Levels.SelectMany(level => level))
+                        {
+                            var checkedResponse = await replay.ReplayAsync(index, hit.Responses[index], deadline.Token);
+                            if (checkedResponse.StatusCode is 401 or 403 or 429 or 504) throw new InternalRouteException(checkedResponse.StatusCode, "child_policy");
+                            if (checkedResponse.StatusCode is < 200 or >= 300 || checkedResponse.CacheIdentity != hit.Responses[index].CacheIdentity)
+                                throw new InternalRouteException(503, "cached_identity_changed");
+                        }
+                        deadline.Token.ThrowIfCancellationRequested();
+                        context.Response.ContentType = "application/json"; context.Response.ContentLength = hit.Body.Length;
+                        await context.Response.Body.WriteAsync(hit.Body, deadline.Token);
+                        AggregationHandler.Record(200); return;
+                    }
+                }
                 using var slots = new SemaphoreSlim(config.Parallelism);
                 void Failure(int index, Exception error)
                 {
@@ -53,6 +78,7 @@ public sealed class AggregationGraphHandler(IInternalRouteGraphExecutor executor
                             if (plan.Nodes[index].Dependencies.Any(dependency => failures[dependency] != null))
                                 throw new InternalRouteException(424, "dependency_failed");
                             var call = AggregationGraphCompiler.Resolve(config.Children[index], plan.Nodes[index], context, results);
+                            capturedCalls[index] = call;
                             await graph.PrepareChildAsync(index, new(call), deadline.Token);
                             ready.Add(index);
                         }
@@ -66,6 +92,7 @@ public sealed class AggregationGraphHandler(IInternalRouteGraphExecutor executor
                         {
                             await slots.WaitAsync(deadline.Token); acquired = true;
                             var response = await graph.ExecuteAsync(index, deadline.Token);
+                            capturedResponses[index] = response;
                             if (response.StatusCode is 401 or 403 or 429 or 504) throw new InternalRouteException(response.StatusCode, "child_policy");
                             if (response.StatusCode is < 200 or >= 300 || !string.IsNullOrEmpty(response.ContentEncoding) && !response.ContentEncoding.Equals("identity", StringComparison.OrdinalIgnoreCase))
                                 throw new InternalRouteException(502, "child_response");
@@ -129,15 +156,21 @@ public sealed class AggregationGraphHandler(IInternalRouteGraphExecutor executor
                 else composed.WriteTo(writer);
                 writer.Flush();
             }
+            if (cacheKey != null && capturedResponses.All(response => response is { CacheLifetime: not null, CacheIdentity: not null }))
+            {
+                var lifetime = TimeSpan.FromSeconds(plan.CacheSeconds!.Value);
+                foreach (var response in capturedResponses) if (response.CacheLifetime!.Value < lifetime) lifetime = response.CacheLifetime.Value;
+                cache!.Store(cacheKey, capturedCalls, capturedResponses, buffer.ToArray(), cacheStart!.Value + lifetime);
+            }
             context.Response.ContentType = "application/json";
             context.Response.ContentLength = buffer.Length;
             await context.Response.Body.WriteAsync(buffer.GetBuffer().AsMemory(0, (int)buffer.Length), deadline.Token);
             AggregationHandler.Record(200);
         }
-        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { throw; }
-        catch (OperationCanceledException) { AggregationHandler.Fail(context, 504); }
-        catch (InternalRouteException error) { AggregationHandler.Fail(context, error.StatusCode); }
-        catch (Exception) when (!context.Response.HasStarted) { AggregationHandler.Fail(context, 502); }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { if (cacheKey != null) cache!.Evict(cacheKey); throw; }
+        catch (OperationCanceledException) { if (cacheKey != null) cache!.Evict(cacheKey); AggregationHandler.Fail(context, 504); }
+        catch (InternalRouteException error) { if (cacheKey != null) cache!.Evict(cacheKey); AggregationHandler.Fail(context, error.StatusCode); }
+        catch (Exception) when (!context.Response.HasStarted) { if (cacheKey != null) cache!.Evict(cacheKey); AggregationHandler.Fail(context, 502); }
     }
 
     internal sealed class BoundedAggregateBuffer(int limit) : MemoryStream(Math.Min(limit, 4096))

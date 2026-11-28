@@ -20,6 +20,7 @@ public sealed record CompiledAggregateGraph(ImmutableArray<CompiledAggregateNode
 {
     public bool AllowWrites { get; init; }
     public bool Stream { get; init; }
+    public int? CacheSeconds { get; init; }
     public int MaxRequestBytes { get; init; } = 262144;
 }
 
@@ -53,6 +54,8 @@ public static partial class AggregationGraphCompiler
     internal static CompiledAggregateGraph Compile(AggregationOptions options)
     {
         var maxRequest = options.MaxRequestBytes ?? 262144;
+        if (options.CacheSeconds is { } cacheSeconds && (cacheSeconds is < 1 or > 300 || options.AllowWrites || options.Stream || options.AllowPartial))
+            throw new ArgumentException("Aggregate caching requires complete buffered reads and a lifetime of 1–300 seconds.");
         if (maxRequest is < 1 or > 1048576 || !options.AllowWrites && options.MaxRequestBytes != null ||
             (options.Stream || options.AllowWrites) && (options.Composer != null || options.Composition is { Count: > 0 }))
             throw new ArgumentException("Invalid write or streaming options.");
@@ -98,7 +101,7 @@ public static partial class AggregationGraphCompiler
                 !names.ContainsKey(p.Value.Child) || !ValidPointer(p.Value.Pointer)) ||
             options.Composer != null && (!AggregationCompiler.Name(options.Composer) || composition.Count > 0))
             throw new ArgumentException("Invalid aggregate composition.");
-        return new(nodes.ToImmutable(), levels.ToImmutable(), options.AllowPartial, composition.ToImmutableDictionary(StringComparer.Ordinal), options.Composer) { AllowWrites = options.AllowWrites, Stream = options.Stream, MaxRequestBytes = maxRequest };
+        return new(nodes.ToImmutable(), levels.ToImmutable(), options.AllowPartial, composition.ToImmutableDictionary(StringComparer.Ordinal), options.Composer) { AllowWrites = options.AllowWrites, Stream = options.Stream, MaxRequestBytes = maxRequest, CacheSeconds = options.CacheSeconds };
     }
 
     internal static InternalRouteCall Resolve(CompiledAggregateChild child, CompiledAggregateNode node, HttpContext parent, IReadOnlyDictionary<string, JsonElement> results)

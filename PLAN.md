@@ -4,27 +4,13 @@ Updated: 2026-11-28. Reviewed against the current checkout.
 
 This backlog contains unresolved work only. Each item identifies current behavior, remaining scope, acceptance criteria, and source entry points.
 The [approved implementation specification](docs/visitor-login-implementation.md) records GitHub login and priorities 1–7.
-Direct GitHub login and G06-FULL are implemented and verified. Priority 2 has completed dependent reads. Its remaining deliveries and priorities 3–7 remain approved and pending.
+Direct GitHub login, G06-FULL, and G01-EXT are implemented and verified. Priorities 3–7 remain approved and pending.
 R56 and broader provider certification remain deferred.
 Source files establish implementation status. Branch names and previous discussions do not establish completion.
 
 Complete each task only after implementation and acceptance checks pass.
 Record compatibility impact and verification with the change. Retain task IDs when priorities change.
 Publication requires a separate release decision and verification of the exact artifacts.
-
-## Approved gateway feature stack
-
-The [implementation specification](docs/gateway-feature-implementation.md) records behavior, limits, acceptance checks, and PR order.
-The [competitor findings](docs/competitor-feature-gaps.md) record the original gaps.
-
-| Item | Status | Remaining work | Source entry point |
-| --- | --- | --- | --- |
-| G01-EXT | APPROVED | Aggregate caching. Dependent reads, partial results, composition, explicit writes, and NDJSON streaming are verified. | [Aggregation handler](src/Wafish.Plugin.Aggregation/AggregationHandler.cs) |
-
-Current: G06 downstream mappings, G13 route authorization, and G01 parallel JSON reads are implemented.
-Internal child execution retains configuration and runtime ownership.
-G06-FULL now supports request-owned principal rules before authorization, host schemes, and isolated internal children.
-Acceptance: Each remaining item meets the specification and scoped checks.
 
 <a id="r56"></a>
 

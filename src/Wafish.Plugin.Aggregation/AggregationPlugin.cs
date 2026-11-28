@@ -36,6 +36,7 @@ public sealed class AggregationPlugin : IGatewayPlugin
           "maxChildBytes":{"type":"integer","minimum":1,"maximum":4194304,"default":1048576},
           "maxCombinedBytes":{"type":"integer","minimum":1,"maximum":16777216,"default":4194304},
           "allowPartial":{"type":"boolean","default":false},
+          "cacheSeconds":{"type":"integer","minimum":1,"maximum":300},
           "allowWrites":{"type":"boolean","default":false},
           "stream":{"type":"boolean","default":false},
           "maxRequestBytes":{"type":"integer","minimum":1,"maximum":1048576,"default":262144},
@@ -60,7 +61,7 @@ public sealed class AggregationPlugin : IGatewayPlugin
           }}}
         }}
         """)],"Combine bounded JSON reads with dependencies, explicit writes, partial results, and NDJSON output.")
-        {RequiredHostCapabilities=[new("wafish.request-aggregation",3)]};
+        {RequiredHostCapabilities=[new("wafish.request-aggregation",4)]};
     public void ConfigureServices(IServiceCollection services,object? pluginOptions=null) { }
     public void ConfigureMiddleware(IApplicationBuilder app) { }
     public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline) { }
