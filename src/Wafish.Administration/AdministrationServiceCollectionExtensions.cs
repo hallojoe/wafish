@@ -24,7 +24,7 @@ using DashboardInfrastructure = Wafish.Dashboard.Infrastructure;
 namespace Wafish.Administration;
 
 /// <summary>Administration registration without Razor presentation.</summary>
-public static class AdministrationServiceCollectionExtensions
+public static partial class AdministrationServiceCollectionExtensions
 {
     /// <summary>
     /// Register administration services with configurable authentication and route prefix.

@@ -147,3 +147,7 @@ Migration 023 adds private named operator views, separate from gateway configura
 The repository enforces owner/workspace scope, optimistic revisions, unique names, one default per workspace, and capacity.
 Default changes and writes commit atomically. Failures preserve existing preferences.
 See [bounds and optional provider contracts](../../docs/operator-views.md).
+
+## Managed deployment
+
+See [controller and gateway deployment](../../docs/managed-deployment.md) for enrollment, rollout, recovery, and storage boundaries.

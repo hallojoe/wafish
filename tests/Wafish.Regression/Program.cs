@@ -45,6 +45,7 @@ if (args is ["--migration-crash", var database, var ready])
 var registry = new RegressionCaseRegistry(report);
 await registry.DefineGroupAsync("external-login", ExternalLoginChecks.RunAsync);
 await registry.DefineGroupAsync("visitor-logout", VisitorLogoutChecks.RunAsync);
+await registry.DefineGroupAsync("controller", ControllerChecks.RunAsync);
 await registry.DefineGroupAsync("github-login", GitHubLoginChecks.RunAsync);
 await registry.DefineGroupAsync("principal-claims", PrincipalClaimChecks.RunAsync);
 await registry.DefineGroupAsync("aggregate-graphs", AggregationGraphChecks.RunAsync);

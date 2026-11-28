@@ -179,3 +179,7 @@ Authenticated account owners can save named filters and columns through `/api/op
 Read permission allows personal preference writes. Shared API keys and anonymous access have no private preference owner.
 Writes require an explicit request header and enforce supplied origins. Ownership never comes from client input.
 See [ownership, storage, API examples, and limits](../../docs/operator-views.md).
+
+## Managed deployment
+
+See [controller and gateway deployment](../../docs/managed-deployment.md) for enrollment, rollout, recovery, and storage boundaries.

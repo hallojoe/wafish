@@ -38,6 +38,7 @@ public static class StorageServiceCollectionExtensions
         services.AddSingleton<IPluginRuntimeStateRepository, SqlitePluginRuntimeStateRepository>();
         services.AddSingleton<ILogSettingsRepository, SqliteLogSettingsRepository>();
         services.AddSingleton<IOperatorViewRepository, SqliteOperatorViewRepository>();
+        services.AddSingleton<IControllerRepository, SqliteControllerRepository>();
         services.AddSingleton<IWebhookSettingsRepository, SqliteWebhookSettingsRepository>();
         services.AddSingleton<IWebhookDeliveryRecordRepository, SqliteWebhookDeliveryRecordRepository>();
 

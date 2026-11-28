@@ -1,0 +1,97 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Wafish.Dashboard.Infrastructure;
+using Wafish.Dashboard.Infrastructure.Auth;
+using Wafish.Runtime.Management;
+using Wafish.Storage;
+
+namespace Wafish.Administration.Management;
+
+public static class ControllerEndpoints
+{
+    public static IEndpointRouteBuilder MapWafishController(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapControllers();
+        var prefix = "/" + endpoints.ServiceProvider.GetRequiredService<IOptions<DashboardOptions>>().Value.RoutePrefix.Trim('/') + "/api/fleet";
+        endpoints.MapGet(prefix, (HttpContext context, ControllerService controller) => AdminAsync(context, DashboardPermission.Read,
+            async () => await controller.ReadAsync(context.RequestAborted)));
+        endpoints.MapGet(prefix + "/status", (HttpContext context, ControllerService controller, TimeProvider clock) => AdminAsync(context, DashboardPermission.Read,
+            async () =>
+            {
+                var state = await controller.ReadAsync(context.RequestAborted);
+                return new { state.Revision, gateways = state.Gateways.Select(g => new { g.Id, g.Group, g.Revoked, g.Desired, g.Downloaded, g.Active, g.Seen, g.Outcome,
+                    connected = g.Seen > clock.GetUtcNow().AddMinutes(-15), pending = g.Desired != g.Active }),
+                    groups = state.Groups.Select(g => new { g.Id, g.Revision, partial = state.Gateways.Any(n => n.Group == g.Id && !n.Revoked && n.Active != g.Revision) }) };
+            }));
+        endpoints.MapGet(prefix + "/audit", (HttpContext context, IControllerRepository repository) => AdminAsync(context, DashboardPermission.Read,
+            async () => await repository.AuditAsync(context.RequestAborted)));
+        endpoints.MapPost(prefix + "/enroll", (HttpContext context, ControllerService controller) => AdminAsync(context, DashboardPermission.CredentialManagement,
+            async () => await controller.EnrollAsync(await BodyAsync<ControllerEnrollment>(context), DashboardPermissionService.Actor(context), context.RequestAborted)));
+        endpoints.MapPost(prefix + "/publish", (HttpContext context, ControllerService controller) => AdminAsync(context, DashboardPermission.ConfigurationWrite,
+            async () => await controller.PublishAsync(await BodyAsync<ControllerPublish>(context), DashboardPermissionService.Actor(context), context.RequestAborted)));
+        endpoints.MapPost(prefix + "/rollout", (HttpContext context, ControllerService controller) => AdminAsync(context, DashboardPermission.ConfigurationWrite,
+            async () => await controller.RolloutAsync(await BodyAsync<ControllerRollout>(context), DashboardPermissionService.Actor(context), context.RequestAborted)));
+        endpoints.MapGet("/_wafish/management/v1/gateways/{id}/state", async (HttpContext context, string id, ControllerService controller) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            if (!context.Request.IsHttps || context.Request.Headers.ContainsKey("Origin")) return Results.StatusCode(403);
+            var certificate = await context.Connection.GetClientCertificateAsync(context.RequestAborted);
+            if (certificate == null) return Results.StatusCode(401);
+            try
+            {
+                var gateway = controller.Authenticate(await controller.ReadAsync(context.RequestAborted), id, certificate);
+                return Results.Json(new GatewayPoll(1, gateway.Desired, null, gateway.Observation), ManagedConfigurationRules.Json);
+            }
+            catch (GatewayNotEnrolledException) { return Results.StatusCode(403); }
+        });
+        endpoints.MapPost("/_wafish/management/v1/gateways/{id}/poll", async (HttpContext context, string id, ControllerService controller) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            if (!context.Request.IsHttps || context.Request.Headers.ContainsKey("Origin")) return Results.StatusCode(403);
+            var certificate = await context.Connection.GetClientCertificateAsync(context.RequestAborted);
+            if (certificate == null) return Results.StatusCode(401);
+            try
+            {
+                // Require enrollment before reading attacker-controlled bodies. TLS must validate the certificate chain.
+                controller.Authenticate(await controller.ReadAsync(context.RequestAborted), id, certificate);
+                return Results.Json(await controller.PollAsync(id, certificate, await BodyAsync<GatewayReport>(context), context.RequestAborted), ManagedConfigurationRules.Json);
+            }
+            catch (GatewayNotEnrolledException) { return Results.StatusCode(403); }
+            catch (ControllerConflictException) { return Results.StatusCode(409); }
+            catch (Exception error) when (error is ArgumentException or JsonException or InvalidDataException) { return Results.StatusCode(400); }
+        });
+        return endpoints;
+    }
+    private static async Task<IResult> AdminAsync(HttpContext context, DashboardPermission permission, Func<Task<object>> operation)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        var authorization = context.RequestServices.GetRequiredService<IDashboardAuthorizationService>();
+        if (!await authorization.IsAuthorizedAsync(context)) return Results.StatusCode(context.Response.StatusCode == 429 ? 429 : 401);
+        if (!await context.RequestServices.GetRequiredService<IDashboardPermissionService>().IsAllowedAsync(context, permission, "Fleet" + context.Request.Path, context.RequestAborted))
+            return Results.StatusCode(403);
+        if (!HttpMethods.IsGet(context.Request.Method) && context.Request.Headers.Origin.Count > 0 &&
+            (context.Request.Headers.Origin.Count != 1 || context.Request.Headers.Origin[0] != context.Request.Scheme + "://" + context.Request.Host)) return Results.StatusCode(403);
+        try { return Results.Json(await operation(), ManagedConfigurationRules.Json); }
+        catch (ControllerConflictException) { return Results.Json(new { status = 409, outcome = "Conflict" }, statusCode: 409); }
+        catch (Exception error) when (error is ArgumentException or JsonException or InvalidDataException) { return Results.Json(new { status = 400, outcome = "ValidationRejected" }, statusCode: 400); }
+    }
+    private static async Task<T> BodyAsync<T>(HttpContext context)
+    {
+        if (!context.Request.HasJsonContentType()) throw new InvalidDataException("JSON required.");
+        const int maximum = ManagedConfigurationRules.MaximumBytes + 4096;
+        if (context.Request.ContentLength > maximum) throw new InvalidDataException("Body exceeds limit.");
+        using var buffer = new MemoryStream();
+        var bytes = new byte[8192];
+        int count;
+        while ((count = await context.Request.Body.ReadAsync(bytes, context.RequestAborted)) > 0)
+        {
+            if (buffer.Length + count > maximum) throw new InvalidDataException("Body exceeds limit.");
+            buffer.Write(bytes, 0, count);
+        }
+        return JsonSerializer.Deserialize<T>(buffer.ToArray(), ManagedConfigurationRules.Json) ?? throw new InvalidDataException("Missing body.");
+    }
+}

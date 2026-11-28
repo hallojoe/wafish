@@ -417,3 +417,8 @@ Run `apm audit --ci` and `apm compile --validate` before committing updates.
 ## License
 
 [MIT](LICENSE)
+
+### Managed deployment
+
+Run one controller with multiple certificate-enrolled gateways and deployment groups.
+See [managed deployment](docs/managed-deployment.md) for canaries, revision tracking, rollback, and offline recovery.

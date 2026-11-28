@@ -268,3 +268,6 @@ Use `--group aggregate-cache` for identity isolation, freshness, capacity, live 
 
 Use `--group visitor-logout` for signed logout validation, revocation races, bounded indices, legacy tickets, and provider fallback.
 Set `WAFISH_EXTERNALLOGIN_REDIS` to an isolated Redis instance for its live session and HTTP cases.
+
+`--group controller` checks certificate enrollment, revision conflicts, rollout, reference-only payloads, and managed recovery.
+It uses isolated SQLite databases, a private test CA, and owned HTTPS hosts.
