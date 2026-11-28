@@ -4,7 +4,7 @@ Updated: 2026-11-28. Reviewed against the current checkout.
 
 This backlog contains unresolved work only. Each item identifies current behavior, remaining scope, acceptance criteria, and source entry points.
 The [approved implementation specification](docs/visitor-login-implementation.md) records GitHub login and priorities 1–7.
-Direct GitHub login and G06-FULL are implemented and verified. Priorities 2–7 remain approved and pending.
+Direct GitHub login and G06-FULL are implemented and verified. Priority 2 has completed dependent reads. Its remaining deliveries and priorities 3–7 remain approved and pending.
 R56 and broader provider certification remain deferred.
 Source files establish implementation status. Branch names and previous discussions do not establish completion.
 
@@ -19,7 +19,7 @@ The [competitor findings](docs/competitor-feature-gaps.md) record the original g
 
 | Item | Status | Remaining work | Source entry point |
 | --- | --- | --- | --- |
-| G01-EXT | APPROVED | Dependent calls, partial responses, custom composition, writes, streaming, and aggregate caching. | [Aggregation handler](src/Wafish.Plugin.Aggregation/AggregationHandler.cs) |
+| G01-EXT | APPROVED | Writes, NDJSON streaming, and aggregate caching. Dependent reads, partial results, and custom composition are verified. | [Aggregation handler](src/Wafish.Plugin.Aggregation/AggregationHandler.cs) |
 
 Current: G06 downstream mappings, G13 route authorization, and G01 parallel JSON reads are implemented.
 Internal child execution retains configuration and runtime ownership.

@@ -19,7 +19,7 @@ using Yarp.ReverseProxy.Forwarder;
 namespace Wafish.Runtime.InternalExecution;
 
 internal sealed class InternalRouteExecutor(IServiceProvider services, IGatewaySnapshotPublisher snapshots,
-    PluginRuntimeDomainManager domains) : IInternalRouteExecutor, IHostedService, IAsyncDisposable
+    PluginRuntimeDomainManager domains) : IInternalRouteExecutor, IInternalRouteGraphExecutor, IHostedService, IAsyncDisposable
 {
     private readonly IServiceProvider _services=services;
     private readonly PluginRuntimeDomainManager _domains=domains;
@@ -32,12 +32,26 @@ internal sealed class InternalRouteExecutor(IServiceProvider services, IGatewayS
     public Task StopAsync(CancellationToken cancellationToken)=>DisposeAsync().AsTask().WaitAsync(cancellationToken);
     public async Task<IInternalRouteBatch> PrepareAsync(HttpContext parent,IReadOnlyList<InternalRouteCall> calls,int maxResponseBytes,CancellationToken cancellationToken)
     {
+        var batch = await CreateBatchAsync(parent, calls, maxResponseBytes, cancellationToken);
+        try { await batch.PrepareAsync(); return batch; }
+        catch { await batch.DisposeAsync(); throw; }
+    }
+    public async Task<IInternalRouteGraph> PrepareGraphAsync(HttpContext parent, IReadOnlyList<string> routeUids, int maxResponseBytes, CancellationToken cancellationToken) =>
+        await CreateBatchAsync(parent, routeUids.Select(uid => new InternalRouteCall(uid, "/")).ToArray(), maxResponseBytes, cancellationToken);
+
+    private static void ValidateCall(InternalRouteCall call)
+    {
+        if(string.IsNullOrEmpty(call.RouteUid) || call.RouteUid.Length > 256 || string.IsNullOrEmpty(call.Path) || call.Path.Length>8192 || !call.Path.StartsWith('/') || call.Path.StartsWith("//") ||
+            call.Path.IndexOfAny(['\\','?','#'])>=0 || call.Path.Any(char.IsControl) || call.QueryString == null || call.QueryString.Length>8192 ||
+            call.QueryString.Length>0 && !call.QueryString.StartsWith('?') || call.QueryString.Any(char.IsControl) || call.ForwardHeaders?.Count>32 ||
+            call.ForwardHeaders?.Any(header => string.IsNullOrWhiteSpace(header) || header.Length > 256 || header.Any(char.IsControl)) == true)
+            throw new InternalRouteException(400,"invalid_child_request");
+    }
+
+    private async Task<Batch> CreateBatchAsync(HttpContext parent,IReadOnlyList<InternalRouteCall> calls,int maxResponseBytes,CancellationToken cancellationToken)
+    {
         if(calls.Count is <1 or >8 || maxResponseBytes is <1 or >4*1024*1024) throw new InternalRouteException(400,"invalid_batch");
-        foreach(var call in calls)
-            if(string.IsNullOrEmpty(call.RouteUid) || call.Path.Length>8192 || !call.Path.StartsWith('/') || call.Path.StartsWith("//") ||
-                call.Path.IndexOfAny(['\\','?','#'])>=0 || call.Path.Any(char.IsControl) || call.QueryString.Length>8192 ||
-                call.QueryString.Length>0 && !call.QueryString.StartsWith('?') || call.QueryString.Any(char.IsControl) || call.ForwardHeaders?.Count>32)
-                throw new InternalRouteException(400,"invalid_child_request");
+        foreach(var call in calls) ValidateCall(call);
         calls=calls.Select(c=>c with { ForwardHeaders=c.ForwardHeaders?.ToArray() }).ToArray();
         var publication=GatewayPublicationCoordinator.For(snapshots).Gate;
         if(!await publication.WaitAsync(0,cancellationToken)) throw new InternalRouteException(503,"configuration_transition");
@@ -79,8 +93,7 @@ internal sealed class InternalRouteExecutor(IServiceProvider services, IGatewayS
             }
         }
         finally { publication.Release(); }
-        try { await batch.PrepareAsync(); return batch; }
-        catch { await batch.DisposeAsync(); throw; }
+        return batch;
     }
     public ValueTask DisposeAsync()
     {
@@ -162,7 +175,7 @@ internal sealed class InternalRouteExecutor(IServiceProvider services, IGatewayS
     {
         if(context.Features.Get<PinnedProxyFeature>() is { } pinned) context.Features.Set(pinned.Feature);
     }
-    private sealed class Batch : IInternalRouteBatch
+    private sealed class Batch : IInternalRouteBatch, IInternalRouteGraph
     {
         private readonly InternalRouteExecutor _owner;
         private readonly Generation _generation;
@@ -172,7 +185,8 @@ internal sealed class InternalRouteExecutor(IServiceProvider services, IGatewayS
         private readonly IReadOnlyList<InternalRouteCall> _calls;
         private readonly int _maxBytes;
         private readonly CancellationTokenSource _cancel;
-        private readonly List<Child> _children=[];
+        private readonly Child?[] _children;
+        private readonly bool[] _preparing;
         private readonly object _gate=new();
         private readonly List<Task> _running=[];
         private Task? _dispose;
@@ -182,6 +196,7 @@ internal sealed class InternalRouteExecutor(IServiceProvider services, IGatewayS
         public Batch(InternalRouteExecutor owner,Generation generation,PluginRuntimeDomain domain,PluginRuntimeDomainLease lease,HttpContext parent,IReadOnlyList<InternalRouteCall> calls,int maxBytes,CancellationToken cancellationToken)
         {
             _owner=owner;_generation=generation;_domain=domain;_lease=lease;_parent=parent;_calls=calls;_maxBytes=maxBytes;
+            _children = new Child?[calls.Count]; _preparing = new bool[calls.Count];
             _cancel=CancellationTokenSource.CreateLinkedTokenSource(parent.RequestAborted,cancellationToken,owner._shutdown.Token);
             _activity=Activity.Current?.Context ?? default;
         }
@@ -196,69 +211,89 @@ internal sealed class InternalRouteExecutor(IServiceProvider services, IGatewayS
         private async Task PrepareCoreAsync()
         {
             await Task.Yield();
-            foreach(var call in _calls)
+            for (var i = 0; i < _calls.Count; i++)
+                await PrepareChildAsync(i, new(_calls[i]), _cancel.Token);
+        }
+        public Task PrepareChildAsync(int index, InternalRouteRequest request, CancellationToken cancellationToken)
+        {
+            lock (_gate)
             {
-                _cancel.Token.ThrowIfCancellationRequested();
-                if(!_generation.Routes.TryGetValue(call.RouteUid,out var route) || route.Route.Config.Metadata?.ContainsKey("wafish:request-aggregation")==true ||
-                    _generation.Snapshot.RouteExecutionPlans[route.Route.Config.RouteId].TryGet("redirect",out _)) throw new InternalRouteException(400,"invalid_child_route");
-                var scope=_owner._services.CreateAsyncScope();
-                var response=new BoundedInternalResponse(_maxBytes);
-                var context=new DefaultHttpContext { RequestServices=scope.ServiceProvider, User=PrincipalClaimTransformer.CloneAuthenticatedPrincipal(_parent), RequestAborted=_cancel.Token };
-                context.Features.Set(_parent.Features.Get<Wafish.Plugins.GatewayVisitorIdentityFeature>());
-                context.Features.Set<IHttpResponseFeature>(response); context.Features.Set<IHttpResponseBodyFeature>(response);
-                context.Request.Method="GET";context.Request.Scheme=_parent.Request.Scheme;context.Request.Host=_parent.Request.Host;
-                context.Request.Path=PathString.FromUriComponent(call.Path);context.Request.PathBase=_parent.Request.PathBase;context.Request.QueryString=new(call.QueryString);
-                context.Request.Protocol=_parent.Request.Protocol;
-                context.Features.Get<IHttpRequestFeature>()!.RawTarget=call.Path+call.QueryString;
-                context.Connection.RemoteIpAddress=_parent.Connection.RemoteIpAddress;context.Connection.LocalIpAddress=_parent.Connection.LocalIpAddress;
-                context.Connection.LocalPort=_parent.Connection.LocalPort;context.Connection.RemotePort=_parent.Connection.RemotePort;
-                context.TraceIdentifier=_parent.TraceIdentifier+":"+_children.Count;
-                foreach(var header in new[]{"Authorization","Cookie"}.Concat(call.ForwardHeaders ?? []))
-                {
-                    if(header.Equals("Host",StringComparison.OrdinalIgnoreCase) || header.StartsWith("X-Forwarded-",StringComparison.OrdinalIgnoreCase) ||
-                        new[]{"Connection","Content-Length","Transfer-Encoding","Forwarded","Accept-Encoding","Range","If-Range","If-Match","If-None-Match","If-Modified-Since","If-Unmodified-Since"}.Contains(header,StringComparer.OrdinalIgnoreCase)) continue;
-                    if(_parent.Request.Headers.TryGetValue(header,out var value)) context.Request.Headers[header]=value;
-                }
-                context.Request.Headers.Accept="application/json";context.Request.Headers.AcceptEncoding="identity";
-                PluginRuntimeDomainManager.AttachInternalDomain(context,_domain);
-                var child=new Child(context,response,scope,route);_children.Add(child);
-                await Isolated(context,async()=>
-                {
-                    await _generation.Matcher.MatchAsync(context);
-                    if(!ReferenceEquals(context.GetEndpoint(),route.Endpoint)) throw new InternalRouteException(400,"child_route_mismatch");
-                    if (route.Route.Config.Metadata?.ContainsKey(ExternalLoginCompiler.MetadataKey) == true)
-                    {
-                        var visitor = context.RequestServices.GetService<ExternalLoginRuntime>();
-                        var visitorAllowed = false;
-                        if (visitor != null) await visitor.AuthorizeAsync(context, _ => { visitorAllowed = true; return Task.CompletedTask; }, internalRequest: true);
-                        if (!visitorAllowed) throw new InternalRouteException(context.Response.StatusCode == 200 ? 403 : context.Response.StatusCode, "child_external_login");
-                    }
-                    var policyProvider=context.RequestServices.GetRequiredService<IAuthorizationPolicyProvider>();
-                    var policy=await AuthorizationPolicy.CombineAsync(policyProvider,route.Endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>(),route.Endpoint.Metadata.GetOrderedMetadata<AuthorizationPolicy>());
-                    if(policy!=null && route.Endpoint.Metadata.GetMetadata<IAllowAnonymous>()==null)
-                    {
-                        var evaluator=context.RequestServices.GetRequiredService<IPolicyEvaluator>();
-                        var authentication=await evaluator.AuthenticateAsync(policy,context);
-                        var result=await evaluator.AuthorizeAsync(policy,authentication,context,context);
-                        if(!result.Succeeded) throw new InternalRouteException(result.Challenged?401:403,"child_authorization");
-                    }
-                    var principalError = context.RequestServices.GetRequiredService<Wafish.Plugins.IGatewayPrincipalTransformer>().Transform(context);
-                    if (principalError != null) throw new InternalRouteException(principalError.Value, "child_principal");
-                    var allowed=false;
-                    await RouteAuthorizationMiddleware.InvokeAsync(context,_=> { allowed=true;return Task.CompletedTask; });
-                    if(!allowed) throw new InternalRouteException(context.User.Identities.Any(i=>i.IsAuthenticated)?403:401,"child_authorization");
-                    allowed=false;
-                    await ClaimsTransformProvider.InvokeAsync(context,_=> { allowed=true;return Task.CompletedTask; });
-                    if(!allowed) throw new InternalRouteException(context.User.Identities.Any(i=>i.IsAuthenticated)?403:401,"child_claims");
-                });
+                if (_dispose != null || index < 0 || index >= _children.Length || _preparing[index]) throw new InvalidOperationException("Child preparation is unavailable.");
+                if (request.Call.RouteUid != _calls[index].RouteUid || request.Method != "GET" || !request.Body.IsEmpty || request.ContentType != null)
+                    throw new InternalRouteException(400, "invalid_graph_request");
+                ValidateCall(request.Call);
+                var call = request.Call with { ForwardHeaders = request.Call.ForwardHeaders?.ToArray() };
+                _preparing[index] = true;
+                var task = PrepareChildCoreAsync(index, call, cancellationToken);
+                _running.Add(task);
+                return task;
             }
+        }
+        private async Task PrepareChildCoreAsync(int index, InternalRouteCall call, CancellationToken cancellationToken)
+        {
+            await Task.Yield();
+            using var preparationCancellation = CancellationTokenSource.CreateLinkedTokenSource(_cancel.Token, cancellationToken);
+            _cancel.Token.ThrowIfCancellationRequested();
+            if(!_generation.Routes.TryGetValue(call.RouteUid,out var route) || route.Route.Config.Metadata?.ContainsKey("wafish:request-aggregation")==true ||
+                _generation.Snapshot.RouteExecutionPlans[route.Route.Config.RouteId].TryGet("redirect",out _)) throw new InternalRouteException(400,"invalid_child_route");
+            var scope=_owner._services.CreateAsyncScope();
+            var response=new BoundedInternalResponse(_maxBytes);
+            var context=new DefaultHttpContext { RequestServices=scope.ServiceProvider, User=PrincipalClaimTransformer.CloneAuthenticatedPrincipal(_parent), RequestAborted=preparationCancellation.Token };
+            var child=new Child(context,response,scope,route);_children[index]=child;
+            context.Features.Set(_parent.Features.Get<Wafish.Plugins.GatewayVisitorIdentityFeature>());
+            context.Features.Set<IHttpResponseFeature>(response); context.Features.Set<IHttpResponseBodyFeature>(response);
+            context.Request.Method="GET";context.Request.Scheme=_parent.Request.Scheme;context.Request.Host=_parent.Request.Host;
+            context.Request.Path=PathString.FromUriComponent(call.Path);context.Request.PathBase=_parent.Request.PathBase;context.Request.QueryString=new(call.QueryString);
+            context.Request.Protocol=_parent.Request.Protocol;
+            context.Features.Get<IHttpRequestFeature>()!.RawTarget=call.Path+call.QueryString;
+            context.Connection.RemoteIpAddress=_parent.Connection.RemoteIpAddress;context.Connection.LocalIpAddress=_parent.Connection.LocalIpAddress;
+            context.Connection.LocalPort=_parent.Connection.LocalPort;context.Connection.RemotePort=_parent.Connection.RemotePort;
+            context.TraceIdentifier=_parent.TraceIdentifier+":"+index;
+            foreach(var header in new[]{"Authorization","Cookie"}.Concat(call.ForwardHeaders ?? []))
+            {
+                if(header.Equals("Host",StringComparison.OrdinalIgnoreCase) || header.StartsWith("X-Forwarded-",StringComparison.OrdinalIgnoreCase) ||
+                    new[]{"Connection","Content-Length","Transfer-Encoding","Forwarded","Accept-Encoding","Range","If-Range","If-Match","If-None-Match","If-Modified-Since","If-Unmodified-Since"}.Contains(header,StringComparer.OrdinalIgnoreCase)) continue;
+                if(_parent.Request.Headers.TryGetValue(header,out var value)) context.Request.Headers[header]=value;
+            }
+            context.Request.Headers.Accept="application/json";context.Request.Headers.AcceptEncoding="identity";
+            PluginRuntimeDomainManager.AttachInternalDomain(context,_domain);
+            await Isolated(context,async()=>
+            {
+                await _generation.Matcher.MatchAsync(context);
+                if(!ReferenceEquals(context.GetEndpoint(),route.Endpoint)) throw new InternalRouteException(400,"child_route_mismatch");
+                if (route.Route.Config.Metadata?.ContainsKey(ExternalLoginCompiler.MetadataKey) == true)
+                {
+                    var visitor = context.RequestServices.GetService<ExternalLoginRuntime>();
+                    var visitorAllowed = false;
+                    if (visitor != null) await visitor.AuthorizeAsync(context, _ => { visitorAllowed = true; return Task.CompletedTask; }, internalRequest: true);
+                    if (!visitorAllowed) throw new InternalRouteException(context.Response.StatusCode == 200 ? 403 : context.Response.StatusCode, "child_external_login");
+                }
+                var policyProvider=context.RequestServices.GetRequiredService<IAuthorizationPolicyProvider>();
+                var policy=await AuthorizationPolicy.CombineAsync(policyProvider,route.Endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>(),route.Endpoint.Metadata.GetOrderedMetadata<AuthorizationPolicy>());
+                if(policy!=null && route.Endpoint.Metadata.GetMetadata<IAllowAnonymous>()==null)
+                {
+                    var evaluator=context.RequestServices.GetRequiredService<IPolicyEvaluator>();
+                    var authentication=await evaluator.AuthenticateAsync(policy,context);
+                    var result=await evaluator.AuthorizeAsync(policy,authentication,context,context);
+                    if(!result.Succeeded) throw new InternalRouteException(result.Challenged?401:403,"child_authorization");
+                }
+                var principalError = context.RequestServices.GetRequiredService<Wafish.Plugins.IGatewayPrincipalTransformer>().Transform(context);
+                if (principalError != null) throw new InternalRouteException(principalError.Value, "child_principal");
+                var allowed=false;
+                await RouteAuthorizationMiddleware.InvokeAsync(context,_=> { allowed=true;return Task.CompletedTask; });
+                if(!allowed) throw new InternalRouteException(context.User.Identities.Any(i=>i.IsAuthenticated)?403:401,"child_authorization");
+                allowed=false;
+                await ClaimsTransformProvider.InvokeAsync(context,_=> { allowed=true;return Task.CompletedTask; });
+                if(!allowed) throw new InternalRouteException(context.User.Identities.Any(i=>i.IsAuthenticated)?403:401,"child_claims");
+            });
+            child.Prepared = true;
         }
         public Task<InternalRouteResponse> ExecuteAsync(int index,CancellationToken cancellationToken)
         {
             lock(_gate)
             {
-                if(_dispose!=null || index<0 || index>=_children.Count || _children[index].Started) throw new InvalidOperationException("Child execution is unavailable.");
-                var child=_children[index];child.Started=true;
+                if(_dispose!=null || index<0 || index>=_children.Length || _children[index] is not { Prepared: true, Started: false } child) throw new InvalidOperationException("Child execution is unavailable.");
+                child.Started=true;
                 var task=ExecuteCoreAsync(child,cancellationToken);_running.Add(task);return task;
             }
         }
@@ -305,7 +340,7 @@ internal sealed class InternalRouteExecutor(IServiceProvider services, IGatewayS
             try { await Task.WhenAll(pending); } catch { /* Each returned execution task retains its original failure. */ }
             try
             {
-                foreach(var child in _children)
+                foreach(var child in _children.OfType<Child>())
                 {
                     try { await child.Response.CompleteAsync(); } catch(Exception error) { errors.Add(error); }
                     try { child.Response.Dispose(); } catch(Exception error) { errors.Add(error); }
@@ -322,6 +357,7 @@ internal sealed class InternalRouteExecutor(IServiceProvider services, IGatewayS
             public AsyncServiceScope Scope { get; }=scope;
             public CapturedRoute Route { get; }=route;
             public bool Started { get; set; }
+            public bool Prepared { get; set; }
         }
     }
 }

@@ -12757,3 +12757,16 @@ Coverage combined reports from the same production source revision; the final ex
 
 Follow-up: default ClaimsTransformOptions serialization omits principalRules to preserve schema 1 JSON.
 The Release regression project build and all five non-Redis principal cases passed after this compatibility fix.
+
+## 2026-11-28: G01-EXT dependent reads
+
+Revision `027fdc7` implements schema 2 dependency graphs, JSON Pointer inputs, partial results, and named composition.
+New graph contracts retain one routing generation through dependent calls, authorization, cancellation, and disposal.
+Schema 1 remains compatible. Writes, NDJSON streaming, and caching remain pending.
+
+Verification: Release solution build passed without warnings. Core suite: 378 passed. Administration suite: 71 passed.
+Four graph checks, three aggregation checks, two internal-route checks, and nine lifetime checks passed.
+The focused graph rerun also covered invalid requests, duplicate execution, and invalid child responses.
+All 24 package API checks and three isolated consumers passed.
+Changed executable coverage: 272/314 lines (86.6%). Partially covered lines count as uncovered.
+Coverage combined the full suite and focused graph runs against unchanged executable source at `027fdc7`.

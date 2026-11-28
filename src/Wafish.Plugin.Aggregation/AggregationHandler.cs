@@ -1,6 +1,7 @@
 using System.Diagnostics.Metrics;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Wafish.Services;
 
 namespace Wafish.Plugin.Aggregation;
@@ -12,6 +13,8 @@ public sealed class AggregationHandler(IInternalRouteExecutor executor,Aggregati
     public async Task InvokeAsync(HttpContext context,CompiledAggregation config)
     {
         context.Response.Headers.CacheControl="no-store";
+        if (config.Graph != null)
+        { await context.RequestServices.GetRequiredService<AggregationGraphHandler>().InvokeAsync(context, config); return; }
         if(context.Request.ContentLength>0 || context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpRequestBodyDetectionFeature>()?.CanHaveBody==true) {Fail(context,400);return;}
         using var reservation=admission.TryAcquire(2L*config.Children.Length*config.MaxChildBytes);
         if(reservation==null) {Fail(context,503);return;}
@@ -73,7 +76,7 @@ public sealed class AggregationHandler(IInternalRouteExecutor executor,Aggregati
         catch(InternalRouteException error) {Fail(context,error.StatusCode);}
         catch(Exception) when(!context.Response.HasStarted) {Fail(context,502);}
     }
-    private static bool ValidJsonType(string? contentType)
+    internal static bool ValidJsonType(string? contentType)
     {
         if(!System.Net.Http.Headers.MediaTypeHeaderValue.TryParse(contentType,out var parsed)) return false;
         var charset=parsed.CharSet?.Trim('"');
@@ -81,7 +84,8 @@ public sealed class AggregationHandler(IInternalRouteExecutor executor,Aggregati
         var type=parsed.MediaType;
         return type!=null && (type.Equals("application/json",StringComparison.OrdinalIgnoreCase) || type.StartsWith("application/",StringComparison.OrdinalIgnoreCase) && type.EndsWith("+json",StringComparison.OrdinalIgnoreCase));
     }
-    private static void Fail(HttpContext context,int status)
+    internal static void Record(int status) => Results.Add(1,new KeyValuePair<string,object?>("status",status));
+    internal static void Fail(HttpContext context,int status)
     {
         if(context.Response.HasStarted) {context.Abort();return;}
         context.Response.StatusCode=status;context.Response.ContentType=null;context.Response.ContentLength=0;
