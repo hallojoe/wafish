@@ -80,6 +80,9 @@ public static class ExternalLoginExtensions
                     oidc.Authority = provider.Authority; oidc.ClientId = clientId;
                     oidc.ClientSecret = clientSecret;
                     oidc.SignInScheme = scheme; oidc.CallbackPath = ExternalLoginCatalog.Callback(site.Id, provider.Id);
+                    oidc.RemoteSignOutPath = PathString.Empty;
+                    oidc.SignedOutCallbackPath = ExternalLoginCatalog.SignedOut(site.Id, provider.Id);
+                    oidc.SignedOutRedirectUri = site.Origin + "/";
                     oidc.ResponseType = OpenIdConnectResponseType.Code; oidc.UsePkce = true; oidc.SaveTokens = true;
                     oidc.TokenValidationParameters.NameClaimType = "name";
                     oidc.MapInboundClaims = false; oidc.GetClaimsFromUserInfoEndpoint = false;
@@ -96,6 +99,41 @@ public static class ExternalLoginExtensions
                     oidc.Events.OnPushAuthorization = context =>
                     {
                         context.ProtocolMessage.RedirectUri = site.Origin + oidc.CallbackPath;
+                        return Task.CompletedTask;
+                    };
+                    oidc.Events.OnTokenValidated = context =>
+                    {
+                        var principal = context.Principal!;
+                        var subject = VisitorSessionIdentity.Single(principal, "sub");
+                        var sid = VisitorSessionIdentity.Single(principal, "sid");
+                        var issuer = context.SecurityToken.Issuer;
+                        var issued = VisitorSessionIdentity.Single(principal, "iat");
+                        var now = context.HttpContext.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow().ToUnixTimeSeconds();
+                        if (!VisitorSessionIdentity.Value(subject) || !VisitorSessionIdentity.Value(issuer, 2048) || sid != null && !VisitorSessionIdentity.Value(sid) ||
+                            !long.TryParse(issued, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var seconds) || seconds <= 0 || seconds > now + 60)
+                            context.Fail("Invalid visitor identity.");
+                        else
+                        {
+                            context.Properties!.Items[VisitorSessionIdentity.IssuerKey] = issuer;
+                            context.Properties.Items[VisitorSessionIdentity.SubjectKey] = subject;
+                            context.Properties.Items[VisitorSessionIdentity.ProviderSessionKey] = sid;
+                            context.Properties.Items[VisitorSessionIdentity.IssuedKey] = checked(seconds * 1000).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        }
+                        return Task.CompletedTask;
+                    };
+                    oidc.Events.OnRedirectToIdentityProviderForSignOut = context =>
+                    {
+                        if (!provider.EnableProviderLogout || !Uri.TryCreate(context.ProtocolMessage.IssuerAddress, UriKind.Absolute, out var endpoint) ||
+                            endpoint.Scheme != "https" || endpoint.UserInfo.Length != 0 || endpoint.Fragment.Length != 0)
+                        { context.HandleResponse(); context.Response.StatusCode = 204; return Task.CompletedTask; }
+                        context.ProtocolMessage.PostLogoutRedirectUri = site.Origin + oidc.SignedOutCallbackPath;
+                        if (context.Properties.Items.Remove(".wafish-logout-hint", out var hint)) context.ProtocolMessage.IdTokenHint = hint;
+                        return Task.CompletedTask;
+                    };
+                    oidc.Events.OnSignedOutCallbackRedirect = context =>
+                    {
+                        if (ExternalLoginRuntime.Origin(context.Request) != site.Origin)
+                        { context.HandleResponse(); context.Response.StatusCode = 400; }
                         return Task.CompletedTask;
                     };
                     oidc.Events.OnTokenResponseReceived = context =>

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace Wafish.Plugin.ExternalLogin;
@@ -34,6 +35,10 @@ public sealed class ExternalLoginProvider
     public string? ClientIdReference { get; set; }
     public string ClientSecretReference { get; set; } = "";
     public string[] Scopes { get; set; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool EnableBackchannelLogout { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool EnableProviderLogout { get; set; }
 }
 
 public sealed class ExternalLoginApiTarget
@@ -66,6 +71,8 @@ public sealed class ExternalLoginCatalog
     internal static string CookieScheme(string site) => "Wafish.Visitor." + site;
     internal static string OidcScheme(string site, string provider) => CookieScheme(site) + "." + provider;
     internal static string Callback(string site, string provider) => $"/_wafish/auth/callback/{site}/{provider}";
+    internal static string Backchannel(string site, string provider) => $"/_wafish/auth/backchannel/{site}/{provider}";
+    internal static string SignedOut(string site, string provider) => $"/_wafish/auth/signed-out/{site}/{provider}";
     internal static bool Identifier(string value) => value is { Length: > 0 and <= 64 } && Regex.IsMatch(value, "^[a-z][a-z0-9-]*$", RegexOptions.CultureInvariant);
     internal static bool HttpsOrigin(string value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
         uri.Scheme == "https" && uri.UserInfo.Length == 0 && value == uri.GetLeftPart(UriPartial.Authority);
@@ -93,7 +100,7 @@ public sealed class ExternalLoginCatalog
                 if (provider.Type == "Oidc" && (!Uri.TryCreate(provider.Authority, UriKind.Absolute, out var authority) || authority.Scheme != "https" ||
                     authority.UserInfo.Length != 0 || authority.Query.Length != 0 || authority.Fragment.Length != 0 || !provider.Scopes.Contains("openid")))
                     throw new ArgumentException("Invalid OIDC provider settings.");
-                if (provider.Type == "GitHub" && (provider.Authority.Length != 0 || provider.Scopes.Length != 0))
+                if (provider.Type == "GitHub" && (provider.Authority.Length != 0 || provider.Scopes.Length != 0 || provider.EnableBackchannelLogout || provider.EnableProviderLogout))
                     throw new ArgumentException("GitHub login uses fixed endpoints and no additional OAuth scopes.");
             }
             if (site.ApiTargets == null || site.ApiTargets.Length > 32 || site.ApiTargets.Select(t => t.Id).Distinct().Count() != site.ApiTargets.Length)

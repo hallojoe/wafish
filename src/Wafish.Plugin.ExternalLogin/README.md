@@ -129,7 +129,10 @@ The dashboard schema lists configured site and API identifiers. It cannot change
 | `GET /_wafish/auth/login` | Provider selector; one provider redirects immediately |
 | `GET /_wafish/auth/login/{provider}` | Starts login with a local `returnUrl` |
 | `GET /_wafish/auth/session` | Authentication state, display name, and CSRF token |
-| `POST /_wafish/auth/logout` | Deletes the local session |
+| `POST /_wafish/auth/logout` | Deletes the current Wafish session |
+| `POST /_wafish/auth/logout/all` | Deletes this website's sessions for the current provider identity |
+| `POST /_wafish/auth/logout/provider` | Deletes the current session and requests supported OIDC provider logout |
+| `POST /_wafish/auth/backchannel/{site}/{provider}` | Accepts an enabled provider's signed logout token |
 
 The prefix is reserved. Authentication endpoint requests have a bounded per-instance rate limit.
 Sessions use Secure, HttpOnly, host-only cookies. Access and refresh tokens remain encrypted in Redis.
@@ -174,5 +177,65 @@ Run the `external-login` regression group. Set `WAFISH_EXTERNALLOGIN_REDIS` to a
 The [Aspire sample](../../samples/SampleExternalLogin/README.md) tests real Keycloak login and API permissions.
 Metrics use the `Wafish.ExternalLogin` meter and `wafish.external_login.outcomes` counter. Labels contain outcomes only.
 
-Direct OAuth adapters, token exchange, account linking, backchannel logout, and dynamic provider management are deferred.
+Wafish-issued API tokens, account linking, and dynamic provider management remain planned.
 Certificate issuance and renewal remain infrastructure responsibilities.
+
+## Logout across sessions
+
+`POST /_wafish/auth/logout/all` requires the current visitor cookie, matching Origin, and CSRF proof.
+It revokes every session matching website, provider, validated issuer, and subject.
+Other websites, providers, issuers, and users retain their sessions. A subsequent login can create a new session.
+Refresh and cookie renewal cannot recreate deleted sessions.
+
+Redis indices contain opaque handles and identity hashes. Tickets and provider tokens remain encrypted.
+Each provider identity and provider-session index permits at most 128 active sessions.
+Expired members are pruned during registration. Revocation deletes the bounded set atomically across gateway replicas.
+Existing tickets acquire indices when used. Revocation barriers prevent unseen legacy tickets from escaping a logout.
+Upgrade every gateway replica before enabling provider callbacks. Mixed old and new runtimes cannot guarantee indexed revocation.
+Session indexing uses atomic multi-key Lua scripts in one Redis logical database.
+Redis Cluster hash-slot routing requires a separate key-layout and migration design; it is not supported by these indices.
+
+## OIDC backchannel logout
+
+Enable `EnableBackchannelLogout: true` on the provider profile. Register this URL at the provider:
+
+```text
+https://example.com/_wafish/auth/backchannel/website/provider-id
+```
+
+The endpoint accepts one URL-encoded `logout_token` field. It does not use browser cookies or CSRF tokens.
+Wafish validates the signature, exact discovery issuer, client audience, event, timestamp, and unique token identifier.
+Tokens require a subject, provider session ID, or both. A combined subject/session token revokes their intersection.
+Nonce-bearing login tokens, duplicate claims, unsupported algorithms, and replayed messages are rejected.
+RSA, RSA-PSS, and ECDSA signatures are supported. Configured algorithm restrictions also apply.
+Messages must be at most five minutes old and no more than sixty seconds ahead.
+Optional expiry is checked. Replay identifiers remain reserved for ten minutes.
+Key-discovery failures return 503. Invalid or replayed tokens return 400. Accepted tokens return 200, including unknown sessions.
+
+Revocation and replay registration are atomic. A signed cutoff also rejects late callbacks carrying older identity proof.
+Issued access tokens are not revoked by deleting a Wafish session. APIs must enforce their own token expiry and revocation policy.
+The implementation follows [OIDC backchannel logout](https://openid.net/specs/openid-connect-backchannel-1_0.html).
+GitHub does not use these OIDC endpoints; its logout remains local to Wafish.
+
+## Provider logout
+
+Enable `EnableProviderLogout: true` only for an OIDC provider supporting its discovered `end_session_endpoint`.
+Register this post-logout redirect URI:
+
+```text
+https://example.com/_wafish/auth/signed-out/website/provider-id
+```
+
+`POST /_wafish/auth/logout/provider` removes the local session first.
+It then redirects the browser using the provider's logout endpoint and stored ID-token hint.
+The callback returns to the fixed website root. Arbitrary return URLs are not accepted.
+If discovery fails, provider logout is disabled, or no ID-token hint exists, local logout still returns 204.
+The unsigned default `/signout-oidc` endpoint is disabled. Backchannel messages use the dedicated signed endpoint.
+See [OIDC RP-initiated logout](https://openid.net/specs/openid-connect-rpinitiated-1_0.html).
+
+The session endpoint exposes `providerLogoutEnabled` for browser controls. It never exposes stored tokens.
+For browser navigation, submit a same-origin form containing one hidden `csrfToken` field to the provider logout endpoint.
+Origin must still match. The existing `X-Wafish-CSRF` header remains supported for API-style logout requests.
+The sample includes separate current-session, all-device, and enabled-provider logout controls.
+
+Run the `visitor-logout`, `external-login`, and `github-login` regression groups with isolated Redis.

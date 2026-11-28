@@ -265,3 +265,6 @@ Set `WAFISH_EXTERNALLOGIN_REDIS` to isolated Redis to include visitor fallback a
 Use `--group aggregate-workflows` for bounded writes, uncertain outcomes, CSRF context, and NDJSON terminal events.
 
 Use `--group aggregate-cache` for identity isolation, freshness, capacity, live authorization, and quota replay.
+
+Use `--group visitor-logout` for signed logout validation, revocation races, bounded indices, legacy tickets, and provider fallback.
+Set `WAFISH_EXTERNALLOGIN_REDIS` to an isolated Redis instance for its live session and HTTP cases.

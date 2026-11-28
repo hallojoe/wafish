@@ -16,7 +16,7 @@ using Yarp.ReverseProxy.Model;
 
 namespace Wafish.Plugin.ExternalLogin;
 
-public sealed class ExternalLoginRuntime : IDisposable
+public sealed partial class ExternalLoginRuntime : IDisposable
 {
     internal const string Prefix = "/_wafish/auth";
     internal const string CsrfHeader = "X-Wafish-CSRF";
@@ -55,24 +55,18 @@ public sealed class ExternalLoginRuntime : IDisposable
             using var lease = limiter.AttemptAcquire();
             if (!lease.IsAcquired) { context.Response.StatusCode = 429; context.Response.Headers.RetryAfter = "60"; return; }
             var path = context.Request.Path.Value!;
-            if (site.Providers.Any(p => path == ExternalLoginCatalog.Callback(site.Id, p.Id)))
+            if (site.Providers.Any(p => path == ExternalLoginCatalog.Callback(site.Id, p.Id) ||
+                p.EnableProviderLogout && path == ExternalLoginCatalog.SignedOut(site.Id, p.Id)))
             { await next(context); return; }
             if (path == Prefix + "/session" && HttpMethods.IsGet(context.Request.Method))
             {
                 var session = await AuthenticateAsync(context, site);
-                await context.Response.WriteAsJsonAsync(session == null ? new { authenticated = false, name = (string?)null, csrfToken = (string?)null } :
-                    new { authenticated = true, name = session.Ticket.Principal.FindFirst("name")?.Value, csrfToken = session.Ticket.Properties.Items.GetItem(CsrfKey) }, context.RequestAborted);
+                await context.Response.WriteAsJsonAsync(session == null ? new { authenticated = false, name = (string?)null, csrfToken = (string?)null, providerLogoutEnabled = false } :
+                    new { authenticated = true, name = session.Ticket.Principal.FindFirst("name")?.Value, csrfToken = session.Ticket.Properties.Items.GetItem(CsrfKey),
+                        providerLogoutEnabled = site.Providers.Any(provider => provider.Id == session.Ticket.Properties.Items.GetItem(RedisVisitorSessionStore.ProviderKey) && provider.EnableProviderLogout) }, context.RequestAborted);
                 return;
             }
-            if (path == Prefix + "/logout" && HttpMethods.IsPost(context.Request.Method))
-            {
-                var session = await AuthenticateAsync(context, site);
-                if (session == null) { context.Response.StatusCode = 401; return; }
-                if (!CsrfValid(context, site, session)) { context.Response.StatusCode = 403; return; }
-                await _sessions.RemoveAsync(session.Key);
-                await context.SignOutAsync(ExternalLoginCatalog.CookieScheme(site.Id));
-                context.Response.StatusCode = 204; Count("logout"); return;
-            }
+            if (await HandleLogoutAsync(context, site, path)) return;
             if ((path == Prefix + "/login" || path.StartsWith(Prefix + "/login/", StringComparison.Ordinal)) && HttpMethods.IsGet(context.Request.Method))
             {
                 var returnUrl = context.Request.Query["returnUrl"].ToString();
