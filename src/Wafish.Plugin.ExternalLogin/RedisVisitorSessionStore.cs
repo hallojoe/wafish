@@ -68,6 +68,9 @@ internal sealed class RedisVisitorSessionStore : ITicketStore, IDisposable
             try { ticket = TicketSerializer.Default.Deserialize(_protector.Unprotect((byte[])result[0]!)); }
             catch (CryptographicException) { await RemoveAsync(key); return null; }
             if (ticket == null) { await RemoveAsync(key); return null; }
+            if (_catalog.Options.EnableLiveProviders && !_catalog.Accepts(ticket.Properties.Items.GetItem(SiteKey) ?? "",
+                ticket.Properties.Items.GetItem(ProviderKey) ?? "", ticket.Properties.Items.GetItem(".wafish-profile")))
+            { await RemoveAsync(key); return null; }
             var version = (long)result[1];
             if ((long)result[3] == 0)
             {

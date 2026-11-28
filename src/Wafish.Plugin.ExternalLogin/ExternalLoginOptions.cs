@@ -12,6 +12,8 @@ public sealed class ExternalLoginOptions
     public string? KeyCertificatePath { get; set; }
     public string? KeyCertificatePasswordReference { get; set; }
     public ExternalLoginSite[] Sites { get; set; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool EnableLiveProviders { get; set; }
 }
 
 public sealed class ExternalLoginSite
@@ -28,6 +30,8 @@ public sealed class ExternalLoginSite
 
 public sealed class ExternalLoginProvider
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Enabled { get; set; }
     /// <summary>Oidc (default) or GitHub. GitHub uses fixed public GitHub endpoints.</summary>
     public string Type { get; set; } = "Oidc";
     public string Id { get; set; } = "";
@@ -59,12 +63,32 @@ public sealed class ExternalLoginApiTarget
 /// <summary>A private startup copy. Configuration reloads never alter authentication schemes.</summary>
 public sealed class ExternalLoginCatalog
 {
-    internal ExternalLoginOptions Options { get; }
+    private readonly ExternalLoginOptions _options;
+    private ExternalLoginCatalog? _active;
+    internal Dictionary<string, string> SessionEpochs { get; set; } = [];
+    private readonly Dictionary<string, string> _clients = new(StringComparer.Ordinal);
+    internal ExternalLoginOptions Options => Volatile.Read(ref _active)?.Options ?? _options;
     private readonly Dictionary<string, string> _stamps;
-    internal string Stamp(string site) => _stamps[site];
+    internal string Stamp(string site) => Volatile.Read(ref _active)?.Stamp(site) ?? _stamps[site];
+    internal string Stamp(string site, string provider)
+    {
+        if (Volatile.Read(ref _active) is { } active) return active.Stamp(site, provider);
+        if (!Options.EnableLiveProviders) return Stamp(site);
+        var profile = Site(site); var identity = profile.Providers.Single(p => p.Id == provider);
+        var id = _clients.GetValueOrDefault(OidcScheme(site, provider), identity.ClientId);
+        return VisitorSessionIdentity.Digest(profile.Id, profile.Origin, provider, identity.Type, identity.Authority, id, string.Join(' ', identity.Scopes), SessionEpochs.GetValueOrDefault(OidcScheme(site, provider), "startup"));
+    }
+    internal void ResolveClient(string site, string provider, string client) => _clients[OidcScheme(site, provider)] = client;
+    internal void Activate(ExternalLoginCatalog catalog) => Volatile.Write(ref _active, catalog);
+    internal bool Accepts(string site, string provider, string? stamp)
+    {
+        if (Volatile.Read(ref _active) is { } active) return active.Accepts(site, provider, stamp);
+        var profile = _options.Sites.SingleOrDefault(s => s.Id == site);
+        return profile?.Providers.Any(p => p.Id == provider && p.Enabled != false) == true && Stamp(site, provider) == stamp;
+    }
     public ExternalLoginCatalog(ExternalLoginOptions options)
     {
-        Options = JsonSerializer.Deserialize<ExternalLoginOptions>(JsonSerializer.Serialize(options))!;
+        _options = JsonSerializer.Deserialize<ExternalLoginOptions>(JsonSerializer.Serialize(options))!;
         // ConfigurationBinder appends to initialized arrays. Apply defaults only after binding and cloning.
         foreach (var provider in Options.Sites?.Where(s => s != null).SelectMany(s => s.Providers ?? []) ?? [])
             if (provider?.Scopes is { Length: 0 } && provider.Type == "Oidc") provider.Scopes = ["openid", "profile"];
@@ -103,7 +127,7 @@ public sealed class ExternalLoginCatalog
                 throw new ArgumentException("Invalid external login site or session lifetime.");
             if (options.Sites.Any(s => s != site && new Uri(s.Origin).Host == new Uri(site.Origin).Host))
                 throw new ArgumentException("Site cookie hosts must be unique, including across ports.");
-            if (site.Providers is not { Length: >= 1 and <= 16 } || site.Providers.Select(p => p.Id).Distinct().Count() != site.Providers.Length)
+            if (site.Providers == null || site.Providers.Length > 16 || !options.EnableLiveProviders && site.Providers.Length == 0 || site.Providers.Select(p => p.Id).Distinct().Count() != site.Providers.Length)
                 throw new ArgumentException("Specify unique login providers.");
             foreach (var provider in site.Providers)
             {

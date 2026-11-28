@@ -12,6 +12,8 @@ public sealed record ManagedConfiguration(int Protocol, int Schema, RouteConfig[
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string[]? VisitorSites { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Wafish.Plugin.ExternalLogin.VisitorProviderProfiles? VisitorProviders { get; init; }
     public Dictionary<string, string> RouteUids { get; init; } = [];
     public Dictionary<string, string> ClusterUids { get; init; } = [];
 }
@@ -34,6 +36,13 @@ public static class ManagedConfigurationRules
             throw new ArgumentException("Unsupported or oversized managed configuration.");
         if (config.VisitorSites is { } sites && (sites.Length > 32 || sites.Distinct().Count() != sites.Length || sites.Any(s => !Wafish.Storage.VisitorIdentityRules.Origin(s))))
             throw new ArgumentException("Invalid managed visitor websites.");
+        if (config.VisitorProviders is { } providers)
+        {
+            Wafish.Plugin.ExternalLogin.VisitorProviderProfileRules.Validate(providers.Draft);
+            if (providers.Revision < 1 || providers.Generations is not { Length: >= 1 and <= 8 } || providers.Generations.Any(g => g == null) || !providers.Generations.Any(g => g.Id == providers.DesiredGeneration))
+                throw new ArgumentException("Invalid managed providers.");
+            foreach (var generation in providers.Generations) Wafish.Plugin.ExternalLogin.VisitorProviderProfileRules.Validate(generation.Sites);
+        }
         var bytes = JsonSerializer.SerializeToUtf8Bytes(config, Json);
         if (bytes.Length > MaximumBytes) throw new ArgumentException("Managed configuration exceeds one MiB.");
         var routes = config.Routes.Select(r => r.RouteId).ToHashSet(StringComparer.Ordinal);

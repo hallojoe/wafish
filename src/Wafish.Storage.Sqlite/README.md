@@ -151,3 +151,6 @@ See [bounds and optional provider contracts](../../docs/operator-views.md).
 ## Managed deployment
 
 See [controller and gateway deployment](../../docs/managed-deployment.md) for enrollment, rollout, recovery, and storage boundaries.
+
+Migration 026 adds provider drafts and bounded audit metadata. Writes use revision checks in one transaction.
+Documents contain credential references, with a 768 KiB limit and 100 scopes.

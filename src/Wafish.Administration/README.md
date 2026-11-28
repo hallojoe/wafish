@@ -183,3 +183,6 @@ See [ownership, storage, API examples, and limits](../../docs/operator-views.md)
 ## Managed deployment
 
 See [controller and gateway deployment](../../docs/managed-deployment.md) for enrollment, rollout, recovery, and storage boundaries.
+
+Visitor provider management is explicit through `AddWafishVisitorProviderAdministration()`.
+It supports combined hosts and dedicated controllers. See [provider management](../../docs/visitor-provider-management.md).

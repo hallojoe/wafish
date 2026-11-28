@@ -84,13 +84,15 @@ public static class ReactUiExtensions
 
             await using var stream = assembly.GetManifestResourceStream(index)!;
             using var reader = new StreamReader(stream, Encoding.UTF8);
-            var features = context.RequestServices.GetRequiredService<AdministrationFeatures>();
+            var features = context.RequestServices.GetService<AdministrationFeatures>();
             var configuration = JsonSerializer.Serialize(new
             {
                 uiBase = context.Request.PathBase.Add(new PathString(uiBase)).ToUriComponent(),
                 apiBase = context.Request.PathBase.Add(new PathString(apiBase)).ToUriComponent(), authMode = dashboard.Auth.AuthMode.ToString(),
                 apiKeyHeader = dashboard.Auth.ApiKeyHeaderName, locale = "en-US",
-                ai = features.Ai, mcp = features.Mcp, webAuthn = dashboard.Auth.WebAuthn.Enabled, build = ReactUiBuildInfo.Current
+                ai = features?.Ai ?? false, mcp = features?.Mcp ?? false,
+                visitorProviders = context.RequestServices.GetService<Wafish.Administration.Management.VisitorProviderAdministrationOptions>() != null,
+                controller = context.RequestServices.GetService<Wafish.Runtime.Management.ControllerProcessRole>() != null, webAuthn = dashboard.Auth.WebAuthn.Enabled, build = ReactUiBuildInfo.Current
             });
             var html = (await reader.ReadToEndAsync(context.RequestAborted))
                 .Replace("<!--APP_CONFIG-->", $"<base href=\"{HtmlEncoder.Default.Encode(context.Request.PathBase.Add(new PathString(uiBase)).ToUriComponent())}/\"><script type=\"application/json\" id=\"app-config\">{configuration}</script>");

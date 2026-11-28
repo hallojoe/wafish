@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -50,7 +51,9 @@ public sealed partial class ExternalLoginRuntime
         {
             var properties = new AuthenticationProperties { RedirectUri = site.Origin + "/" };
             properties.Items[".wafish-logout-hint"] = hint;
-            await context.SignOutAsync(ExternalLoginCatalog.OidcScheme(site.Id, provider.Id), properties);
+            if (context.RequestServices.GetService<VisitorProviderManager>() is { } providers)
+                await providers.SignOutAsync(context, site.Id, provider.Id, properties);
+            else await context.SignOutAsync(ExternalLoginCatalog.OidcScheme(site.Id, provider.Id), properties);
         }
         catch (Exception error) when (error is not OperationCanceledException || !context.RequestAborted.IsCancellationRequested)
         {

@@ -41,6 +41,8 @@ public sealed partial class ExternalLoginRuntime : IDisposable
         try
         {
             if (!reserved) { await next(context); return; }
+            var providers = context.RequestServices.GetService<VisitorProviderManager>();
+            using var providerLease = providers?.Lease(context);
             NoStore(context);
             if (context.Request.ContentLength > 65536) { context.Response.StatusCode = 413; return; }
             var bodyLimit = context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
@@ -48,13 +50,14 @@ public sealed partial class ExternalLoginRuntime : IDisposable
             context.Response.Headers.ContentSecurityPolicy = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
             context.Response.Headers.XContentTypeOptions = "nosniff";
             context.Response.OnStarting(() => { context.Response.Headers.Remove("Access-Control-Allow-Origin"); context.Response.Headers.Remove("Access-Control-Allow-Credentials"); return Task.CompletedTask; });
-            var site = _catalog.ForOrigin(Origin(context.Request));
+            var site = (providers?.CatalogFor(context) ?? _catalog).ForOrigin(Origin(context.Request));
             if (site == null || context.Request.PathBase.HasValue) { context.Response.StatusCode = 404; return; }
             var limiter = _limits[(context.Connection.RemoteIpAddress?.GetHashCode() ?? 0) & 255];
             limiter.TryReplenish();
             using var lease = limiter.AttemptAcquire();
             if (!lease.IsAcquired) { context.Response.StatusCode = 429; context.Response.Headers.RetryAfter = "60"; return; }
             var path = context.Request.Path.Value!;
+            if (providers != null && await providers.CallbackAsync(context, site)) return;
             if (site.Providers.Any(p => path == ExternalLoginCatalog.Callback(site.Id, p.Id) ||
                 p.EnableProviderLogout && path == ExternalLoginCatalog.SignedOut(site.Id, p.Id)))
             { await next(context); return; }
@@ -80,7 +83,8 @@ public sealed partial class ExternalLoginRuntime : IDisposable
                 if (returnUrl.Length == 0) returnUrl = "/";
                 if (!LocalReturn(returnUrl)) { context.Response.StatusCode = 400; return; }
                 var id = path == Prefix + "/login" ? null : path[(Prefix.Length + 7)..];
-                var provider = id == null && site.Providers.Length == 1 ? site.Providers[0] : site.Providers.SingleOrDefault(p => p.Id == id);
+                var enabled = site.Providers.Where(p => p.Enabled != false).ToArray();
+                var provider = id == null && enabled.Length == 1 ? enabled[0] : enabled.SingleOrDefault(p => p.Id == id);
                 if (provider != null)
                 {
                     Count("challenge");
@@ -88,13 +92,14 @@ public sealed partial class ExternalLoginRuntime : IDisposable
                     properties.Items[CsrfKey] = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
                     properties.Items[RedisVisitorSessionStore.SiteKey] = site.Id;
                     properties.Items[RedisVisitorSessionStore.ProviderKey] = provider.Id;
-                    properties.Items[".wafish-profile"] = _catalog.Stamp(site.Id);
-                    await context.ChallengeAsync(ExternalLoginCatalog.OidcScheme(site.Id, provider.Id), properties);
+                    properties.Items[".wafish-profile"] = _catalog.Stamp(site.Id, provider.Id);
+                    if (providers != null) await providers.ChallengeAsync(context, site.Id, provider.Id, properties);
+                    else await context.ChallengeAsync(ExternalLoginCatalog.OidcScheme(site.Id, provider.Id), properties);
                     return;
                 }
                 if (id != null) { context.Response.StatusCode = 404; return; }
                 context.Response.ContentType = "text/html; charset=utf-8";
-                var links = site.Providers.Select(p => $"<li><a href=\"{Prefix}/login/{p.Id}?returnUrl={WebUtility.HtmlEncode(Uri.EscapeDataString(returnUrl))}\">{WebUtility.HtmlEncode(string.IsNullOrEmpty(p.DisplayName) ? p.Id : p.DisplayName)}</a></li>");
+                var links = enabled.Select(p => $"<li><a href=\"{Prefix}/login/{p.Id}?returnUrl={WebUtility.HtmlEncode(Uri.EscapeDataString(returnUrl))}\">{WebUtility.HtmlEncode(string.IsNullOrEmpty(p.DisplayName) ? p.Id : p.DisplayName)}</a></li>");
                 await context.Response.WriteAsync("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Sign in</title><h1>Sign in</h1><ul>" + string.Join("", links) + "</ul></html>");
                 return;
             }
@@ -110,10 +115,12 @@ public sealed partial class ExternalLoginRuntime : IDisposable
 
     public async Task AuthorizeAsync(HttpContext context, RequestDelegate next, bool internalRequest = false)
     {
+        var providers = context.RequestServices.GetService<VisitorProviderManager>();
+        using var providerLease = providers?.Lease(context);
         var binding = ExternalLoginCompiler.Read(context.GetEndpoint()?.Metadata.GetMetadata<RouteModel>()?.Config);
         if (binding == null) { await next(context); return; }
         NoStore(context);
-        var site = _catalog.Site(binding.Site);
+        var site = (providers?.CatalogFor(context) ?? _catalog).Site(binding.Site);
         if (Origin(context.Request) != site.Origin || context.Request.PathBase.HasValue) { context.Response.StatusCode = 403; return; }
         var session = await AuthenticateAsync(context, site);
         if (session == null)
@@ -180,8 +187,9 @@ public sealed partial class ExternalLoginRuntime : IDisposable
         if (!auth.Succeeded || auth.Properties?.Items.GetItem(RedisVisitorSessionStore.SessionKey) is not { } key) return null;
         var session = await _sessions.ReadAsync(key);
         if (session?.Ticket.Properties.Items.GetItem(RedisVisitorSessionStore.SiteKey) != site.Id) return null;
-        if (session.Ticket.Properties.Items.GetItem(".wafish-profile") != _catalog.Stamp(site.Id)) return null;
-        if (!site.Providers.Any(p => p.Id == session.Ticket.Properties.Items.GetItem(RedisVisitorSessionStore.ProviderKey))) return null;
+        var provider = session.Ticket.Properties.Items.GetItem(RedisVisitorSessionStore.ProviderKey) ?? "";
+        var stamp = session.Ticket.Properties.Items.GetItem(".wafish-profile");
+        if (!_catalog.Accepts(site.Id, provider, stamp) || context.RequestServices.GetService<VisitorProviderManager>()?.CatalogFor(context).Accepts(site.Id, provider, stamp) == false) return null;
         return session;
     }
     internal async Task<(int Status, VisitorSession? Session)> AccessTokenAsync(VisitorSession original, ExternalLoginSite site, CancellationToken cancellation)

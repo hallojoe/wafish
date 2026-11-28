@@ -47,6 +47,7 @@ public sealed class SqliteSchemaMigrator : IHostedService
         new Migration023_OperatorViews(),
         new Migration024_Controller(),
         new Migration025_VisitorAccounts(),
+        new Migration026_VisitorProviders(),
     ];
 
     /// <summary>

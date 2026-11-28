@@ -16,6 +16,7 @@ public static class ControllerEndpoints
     public static IEndpointRouteBuilder MapWafishController(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapControllers();
+        endpoints.MapWafishVisitorProviders();
         var prefix = "/" + endpoints.ServiceProvider.GetRequiredService<IOptions<DashboardOptions>>().Value.RoutePrefix.Trim('/') + "/api/fleet";
         endpoints.MapGet(prefix, (HttpContext context, ControllerService controller) => AdminAsync(context, DashboardPermission.Read,
             async () => await controller.ReadAsync(context.RequestAborted)));
@@ -87,7 +88,7 @@ public static class ControllerEndpoints
         });
         return endpoints;
     }
-    private static async Task<IResult> AdminAsync(HttpContext context, DashboardPermission permission, Func<Task<object>> operation)
+    internal static async Task<IResult> AdminAsync(HttpContext context, DashboardPermission permission, Func<Task<object>> operation)
     {
         context.Response.Headers.CacheControl = "no-store";
         var authorization = context.RequestServices.GetRequiredService<IDashboardAuthorizationService>();
@@ -100,7 +101,7 @@ public static class ControllerEndpoints
         catch (ControllerConflictException) { return Results.Json(new { status = 409, outcome = "Conflict" }, statusCode: 409); }
         catch (Exception error) when (error is ArgumentException or JsonException or InvalidDataException) { return Results.Json(new { status = 400, outcome = "ValidationRejected" }, statusCode: 400); }
     }
-    private static async Task<T> BodyAsync<T>(HttpContext context)
+    internal static async Task<T> BodyAsync<T>(HttpContext context)
     {
         if (!context.Request.HasJsonContentType()) throw new InvalidDataException("JSON required.");
         const int maximum = ManagedConfigurationRules.MaximumBytes + 4096;

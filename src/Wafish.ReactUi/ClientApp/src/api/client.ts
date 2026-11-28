@@ -8,6 +8,8 @@ export interface AppConfig {
   ai: boolean;
   mcp: boolean;
   webAuthn?: boolean;
+  visitorProviders?: boolean;
+  controller?: boolean;
 }
 export const config: AppConfig = JSON.parse(
   document.getElementById("app-config")?.textContent ??

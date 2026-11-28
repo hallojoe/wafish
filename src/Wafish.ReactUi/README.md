@@ -132,3 +132,7 @@ Tables support named searches and visible columns. Logs and audit views also res
 The last saved selection restores after sign-in. Failed writes preserve drafts; conflicts require refreshed revisions.
 The feature stores no preferences in browser storage. Authentication changes cancel pending preference requests.
 See [operator views](../../docs/operator-views.md) for account support and limits.
+
+The visitor-provider workspace appears after explicit provider-management registration.
+It preserves rejected drafts and separates persisted configuration from active gateway observations.
+Dedicated controllers can use the same console for provider deployment groups.

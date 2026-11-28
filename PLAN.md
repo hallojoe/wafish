@@ -41,7 +41,9 @@ Source entry points:
 Status: APPROVED. The existing OIDC session and downstream API implementation is complete.
 GitHub login precedes priorities 1–7. Broader provider certification remains deferred.
 
-Current: Startup site profiles select OIDC or direct GitHub providers. Route bindings enforce visitor cookies and optional API token forwarding.
+Current: Site profiles select OIDC or direct GitHub providers. Route bindings enforce visitor cookies, provider tokens, or Wafish-issued API tokens.
+Explicit live-provider management supports drafts, deployment groups, leased callbacks, and session invalidation.
+See [provider management](src/Wafish.Plugin.ExternalLogin/VisitorProviderManager.cs) and [administration](src/Wafish.Administration/Management/VisitorProviderAdministration.cs).
 Redis shares encrypted sessions and refresh ownership. The optional Aspire profile verifies Keycloak and two gateway replicas.
 
 Remaining decisions:
@@ -49,7 +51,6 @@ Remaining decisions:
 | Extension | Rethink before implementation | Source entry point |
 | --- | --- | --- |
 | Account linking | Verified ownership, account storage, conflict resolution, and explicit user consent. | [Provider and site profiles](src/Wafish.Plugin.ExternalLogin/ExternalLoginOptions.cs) |
-| Live provider management | Secret storage, atomic scheme replacement, pending callback ownership, and session invalidation. | [Scheme registration](src/Wafish.Plugin.ExternalLogin/ExternalLoginExtensions.cs) |
 | Broader provider certification | Real Google and Microsoft tenant tests, consent behavior, resource scopes, and refresh requirements. | [Browser checks](scripts/check-external-login.mjs) |
 
 Acceptance: Each extension defines its identity and token trust boundaries before adding implementation.

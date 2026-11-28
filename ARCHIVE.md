@@ -12840,3 +12840,28 @@ The owned topology was stopped. Real GitHub browser consent remains a credential
 Changed executable coverage: 207/241 lines (85.9%) at `b76f105`, including changed AppHost and sample code.
 Coverage uses matching Debug builds from focused checks and the real Aspire run. Partial lines count as uncovered.
 A signature-provider cache lifetime issue found during tests was fixed before these final checks.
+
+## 2026-11-28: Live visitor provider management
+
+Implementation: `0d39342` on `feat/live-visitor-providers`.
+Explicit opt-in and startup import retain static configuration defaults.
+Protected administration APIs and React UI manage drafts, validation, creation, disabling, deletion, and deployment-group activation.
+Credential references resolve on gateways. Immutable generations retain callback leases for twenty minutes.
+Disabled callbacks fail. Credential-secret rotation preserves identity; identity changes and re-enabling invalidate old sessions.
+Managed preparation, offline restoration, persisted restart fallback, and desired/active observations are covered.
+The optional storage contract preserves existing repository implementations. Migration 026 adds scoped CAS and bounded audit storage.
+
+Verification:
+- Release solution: zero warnings and errors.
+- Core regression: 399 passed. Administration: 71 passed.
+- Isolated Redis: five provider checks, two GitHub checks, seven external-login checks, and seven logout checks passed.
+- Controller group: four passed. Package checks: 24 API surfaces and three isolated consumers passed.
+- React: build and lint passed; 118 component tests passed. All 39 browser checks passed.
+- Changed C# executable lines: 563/694 fully covered (81.1%). Partially covered lines count as uncovered.
+- Provider workspace: 48/50 executable lines covered (96%).
+- Coverage uses matching Debug builds and final provider, GitHub, OIDC, logout, and controller reports.
+
+The first broad run exceeded temporary storage quota. Core, administration, and package checks failed during writes.
+Completed-task build outputs were removed; complete reruns passed. Browser-owned hosts completed cleanup.
+No real provider consent, certificate issuance, deployment, or package publication was attempted.
+Account linking remains the next approved delivery.

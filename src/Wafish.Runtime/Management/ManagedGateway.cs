@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Wafish.Dashboard.Infrastructure.Plugin;
 using Wafish.Models;
+using Wafish.Plugin.ExternalLogin;
 using Wafish.Plugins;
 using Wafish.Services;
 using Yarp.ReverseProxy.Configuration;
@@ -49,6 +50,9 @@ public sealed class ManagedGatewayActivator(IServiceProvider services, ManagedGa
             var config = JsonSerializer.Deserialize<ManagedConfiguration>(JsonSerializer.Serialize(revision.Configuration, ManagedConfigurationRules.Json), ManagedConfigurationRules.Json)!;
             var runtime = services.GetRequiredService<IConfigurationChangeSetRuntime>();
             runtime.Validate(config.Bindings);
+            var providerManager = services.GetService<VisitorProviderManager>();
+            if (config.VisitorProviders != null) await (providerManager ?? throw new ArgumentException("Live providers are not enabled.")).StartAsync(cancellationToken);
+            await using var providers = config.VisitorProviders == null ? null : providerManager!.Prepare(config.VisitorProviders);
             var publisher = services.GetRequiredService<IGatewaySnapshotPublisher>();
             var coordinator = GatewayPublicationCoordinator.For(publisher);
             await coordinator.Gate.WaitAsync(cancellationToken);
@@ -66,6 +70,7 @@ public sealed class ManagedGatewayActivator(IServiceProvider services, ManagedGa
                 await using var preparation = await runtime.PrepareAsync(config.Bindings, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 await preparation.CommitAsync(CancellationToken.None);
+                providers?.Commit();
                 publisher.Publish(snapshot); coordinator.Published(snapshot);
                 services.GetRequiredService<WafishProxyConfigProvider>().ApplyFromDynamic(
                     snapshot.Routes.Select(r => new DynamicRouteConfig { Config = r, RouteUid = snapshot.RouteUidsById[r.RouteId], Source = "controller" }).ToArray(),
@@ -198,6 +203,8 @@ public static class ManagedGatewayExtensions
         services.AddHostedService<ManagedGatewayWorker>();
         Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.Replace(services,
             ServiceDescriptor.Singleton<Wafish.Storage.IVisitorAccountRepository, ManagedVisitorAccountRepository>());
+        Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.Replace(services,
+            ServiceDescriptor.Singleton<IVisitorProviderSource, ManagedVisitorProviderSource>());
         services.AddHealthChecks().AddCheck<ManagedReadiness>("managed-configuration", tags: ["ready"]);
         return services;
     }
@@ -207,4 +214,9 @@ internal sealed class ManagedReadiness(ManagedGatewayState state) : Microsoft.Ex
 {
     public Task<Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult> CheckHealthAsync(Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckContext context, CancellationToken cancellationToken = default)
         => Task.FromResult(state.Ready ? Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy() : Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Unhealthy("No active managed configuration."));
+}
+
+internal sealed class ManagedVisitorProviderSource : IVisitorProviderSource
+{
+    public Task<VisitorProviderProfiles> ReadAsync(CancellationToken cancellationToken) => Task.FromResult(VisitorProviderProfiles.Empty);
 }

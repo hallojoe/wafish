@@ -221,3 +221,6 @@ The digest covers the isolated authenticated principal and prepared headers. It 
 ## Managed deployment
 
 See [controller and gateway deployment](../../docs/managed-deployment.md) for enrollment, rollout, recovery, and storage boundaries.
+
+Managed configurations can carry visitor-provider generations when live providers are explicitly enabled.
+Gateway preparation resolves local credential references before publication. Failed preparation retains the active generation.

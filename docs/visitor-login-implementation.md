@@ -87,6 +87,8 @@ Logout stops issuance; existing tokens expire normally. Update the support API s
 
 ## 6. Live provider management
 
+Implemented and accepted on 2026-11-28. See [configuration](visitor-provider-management.md).
+
 Require explicit opt-in and startup-profile import. Add protected administration APIs and UI.
 Support validation, creation, activation, disabling, and deletion; store secret references only.
 Activate immutable generations atomically through deployment groups; retain leased generations for pending callbacks.

@@ -27,7 +27,7 @@ internal sealed record VisitorSessionIdentity(string Site, string Provider, stri
     internal static VisitorSessionIdentity FromTicket(AuthenticationTicket ticket, ExternalLoginCatalog catalog, TimeProvider clock)
     {
         var site = catalog.Site(ticket.Properties.Items.GetItem(RedisVisitorSessionStore.SiteKey) ?? "");
-        var provider = site.Providers.SingleOrDefault(provider => provider.Id == ticket.Properties.Items.GetItem(RedisVisitorSessionStore.ProviderKey))
+        var provider = site.Providers.SingleOrDefault(provider => provider.Id == ticket.Properties.Items.GetItem(RedisVisitorSessionStore.ProviderKey) && provider.Enabled != false)
             ?? throw new InvalidOperationException("Unknown visitor provider.");
         var subject = Single(ticket.Principal, "sub");
         var issuer = ticket.Properties.Items.GetItem(IssuerKey) ?? Single(ticket.Principal, "iss");

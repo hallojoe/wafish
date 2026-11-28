@@ -74,7 +74,8 @@ const Integrations = lazy(() =>
 const Assistant = lazy(() =>
   import("@/pages/assistant").then((m) => ({ default: m.AssistantPage })),
 );
-const navigation = [
+const VisitorProviders = lazy(() => import("@/pages/visitor-providers").then(m => ({ default: m.VisitorProvidersPage })));
+const navigation = config.controller ? [{ label: "Visitor providers", path: "/", items: [] }] : [
   { label: "Overview", path: "/", items: [] },
   {
     label: "Configuration",
@@ -113,6 +114,7 @@ const navigation = [
       ["System", "system"],
       ["Notifications", "notifications"],
       ["Account", "account"],
+      ...(config.visitorProviders ? [["Visitor providers", "visitor-providers"]] : []),
       ...(config.ai ? [["AI configuration", "integrations"]] : []),
     ],
   },
@@ -237,7 +239,8 @@ function Shell() {
         <main id="main" tabIndex={-1} ref={main} className="main-content">
           <Suspense fallback={<div role="status">{t("Loading")}</div>}>
             <Routes>
-              <Route path="/" element={<Overview />} />
+              <Route path="/" element={config.controller ? <VisitorProviders /> : <Overview />} />
+              {config.visitorProviders && <Route path="/settings/visitor-providers" element={<VisitorProviders />} />}
               <Route
                 path="/configuration/routes"
                 element={<Configuration key="routes" kind="routes" />}
