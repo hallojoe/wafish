@@ -245,3 +245,9 @@ Run the `visitor-logout`, `external-login`, and `github-login` regression groups
 `WafishIssued` targets use durable website account IDs and gateway-local RS256 signing.
 Provider forwarding remains the default. GitHub tokens remain discarded.
 See [API token configuration](../../docs/visitor-api-tokens.md) for scopes, JWT validation, replicas, and rotation.
+
+## Live provider management
+
+Startup registration remains the default. Explicit live-provider opt-in enables immutable provider generations.
+Management APIs require separate registration and credential-management permission.
+See [provider management](../../docs/visitor-provider-management.md) for imports, deployment groups, callbacks, and revisions.

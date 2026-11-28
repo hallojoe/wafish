@@ -425,3 +425,6 @@ See [managed deployment](docs/managed-deployment.md) for canaries, revision trac
 
 ExternalLogin can issue audience-specific application JWTs for protected API destinations.
 See [visitor API tokens](docs/visitor-api-tokens.md) for GitHub support APIs, account storage, and signing keys.
+
+Live visitor providers support explicit startup import, draft validation, and deployment-group activation.
+See [provider management](docs/visitor-provider-management.md) for API, console, and credential-reference configuration.

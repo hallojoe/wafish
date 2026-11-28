@@ -101,3 +101,6 @@ See [operator-view semantics](../../docs/operator-views.md).
 ## Managed deployment
 
 See [controller and gateway deployment](../../docs/managed-deployment.md) for enrollment, rollout, recovery, and storage boundaries.
+
+`IVisitorProviderRepository` is an optional contract for scoped, revision-checked provider documents.
+It does not change existing storage-provider interfaces.

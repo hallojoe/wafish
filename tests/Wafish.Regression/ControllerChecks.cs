@@ -179,7 +179,7 @@ internal static class ControllerChecks
         public const string Key = "controller-regression-secret-key";
         public WebApplication App => app;
         public Uri Address => new(app.Urls.Single());
-        public static async Task<Fixture> Controller(Certificates certificates)
+        public static async Task<Fixture> Controller(Certificates certificates, Action<IServiceCollection>? configure = null)
         {
             var directory = Path.Combine(Path.GetTempPath(), "wafish-controller-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
             var builder = Builder(directory);
@@ -187,15 +187,17 @@ internal static class ControllerChecks
             { https.ServerCertificate = certificates.Server; https.ClientCertificateMode = ClientCertificateMode.AllowCertificate;
                 https.ClientCertificateValidation = (certificate, _, _) => certificates.Trusted(certificate); })));
             builder.Services.AddWafishController(options => { options.RoutePrefix = "ops"; options.Auth.AuthMode = DashboardAuthMode.ApiKey; options.Auth.ApiKey = Key; });
+            configure?.Invoke(builder.Services);
             var app = builder.Build(); app.MapWafishController(); await app.StartAsync(); return new(app, directory);
         }
-        public static async Task<Fixture> Gateway(Certificates certificates, Uri controller, string stateDirectory)
+        public static async Task<Fixture> Gateway(Certificates certificates, Uri controller, string stateDirectory, Action<IServiceCollection>? configure = null)
         {
             var directory = Path.Combine(Path.GetTempPath(), "wafish-gateway-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
             var builder = Builder(directory); builder.WebHost.UseUrls("http://127.0.0.1:0");
             builder.Services.AddWafishManagedGateway(new() { Controller = controller, GatewayId = "one", Group = "production", StateDirectory = stateDirectory,
                 PollInterval = TimeSpan.FromSeconds(1), ClientCertificate = () => X509CertificateLoader.LoadPkcs12(certificates.Client.Export(X509ContentType.Pfx), null),
                 ControllerTrustRoots = [certificates.Root], RevocationMode = X509RevocationMode.NoCheck });
+            configure?.Invoke(builder.Services);
             var app = builder.Build(); app.UseWafishRuntime(); app.MapWafishProxy(); app.MapHealthChecks("/ready"); await app.StartAsync(); return new(app, directory);
         }
         private static WebApplicationBuilder Builder(string directory)

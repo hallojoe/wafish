@@ -52,6 +52,7 @@ public static class ExternalLoginExtensions
                     options.KeyCertificatePasswordReference == null ? null : configuration[options.KeyCertificatePasswordReference]));
             else if (!environment.IsDevelopment()) throw new InvalidOperationException("Production visitor keys require an encryption certificate.");
         });
+        services.AddSingleton(new VisitorAuthenticationProtection(authenticationProtection));
         var authentication = services.AddAuthentication();
         foreach (var site in catalog.Options.Sites)
         {
@@ -67,111 +68,118 @@ public static class ExternalLoginExtensions
                 cookie.Events.OnRedirectToAccessDenied = context => { context.Response.StatusCode = 403; return Task.CompletedTask; };
             });
             services.AddOptions<CookieAuthenticationOptions>(scheme).Configure<RedisVisitorSessionStore, TimeProvider>((cookie, store, clock) => { cookie.SessionStore = store; cookie.TimeProvider = clock; });
-            foreach (var provider in site.Providers)
+            foreach (var provider in options.EnableLiveProviders ? [] : site.Providers)
             {
                 var clientId = string.IsNullOrWhiteSpace(provider.ClientIdReference) ? provider.ClientId : Required(configuration, provider.ClientIdReference);
                 var clientSecret = Required(configuration, provider.ClientSecretReference);
+                catalog.ResolveClient(site.Id, provider.Id, clientId);
                 if (provider.Type == "GitHub")
                 {
                     GitHubLoginAdapter.Register(authentication, site, provider, catalog, authenticationProtection, clientId, clientSecret);
                     continue;
                 }
-                authentication.AddOpenIdConnect(ExternalLoginCatalog.OidcScheme(site.Id, provider.Id), oidc =>
-                {
-                    oidc.Authority = provider.Authority; oidc.ClientId = clientId;
-                    oidc.ClientSecret = clientSecret;
-                    oidc.SignInScheme = scheme; oidc.CallbackPath = ExternalLoginCatalog.Callback(site.Id, provider.Id);
-                    oidc.RemoteSignOutPath = PathString.Empty;
-                    oidc.SignedOutCallbackPath = ExternalLoginCatalog.SignedOut(site.Id, provider.Id);
-                    oidc.SignedOutRedirectUri = site.Origin + "/";
-                    oidc.ResponseType = OpenIdConnectResponseType.Code; oidc.UsePkce = true; oidc.SaveTokens = true;
-                    oidc.TokenValidationParameters.NameClaimType = "name";
-                    oidc.MapInboundClaims = false; oidc.GetClaimsFromUserInfoEndpoint = false;
-                    oidc.DataProtectionProvider = authenticationProtection;
-                    oidc.Scope.Clear(); foreach (var scope in provider.Scopes) oidc.Scope.Add(scope);
-                    oidc.Events.OnRedirectToIdentityProvider = context =>
-                    {
-                        context.ProtocolMessage.RedirectUri = site.Origin + oidc.CallbackPath;
-                        context.Properties.Items[RedisVisitorSessionStore.SiteKey] = site.Id;
-                        context.Properties.Items[RedisVisitorSessionStore.ProviderKey] = provider.Id;
-                        context.Properties.Items[".wafish-profile"] = catalog.Stamp(site.Id);
-                        return Task.CompletedTask;
-                    };
-                    oidc.Events.OnPushAuthorization = context =>
-                    {
-                        context.ProtocolMessage.RedirectUri = site.Origin + oidc.CallbackPath;
-                        return Task.CompletedTask;
-                    };
-                    oidc.Events.OnTokenValidated = context =>
-                    {
-                        var principal = context.Principal!;
-                        var subject = VisitorSessionIdentity.Single(principal, "sub");
-                        var sid = VisitorSessionIdentity.Single(principal, "sid");
-                        var issuer = context.SecurityToken.Issuer;
-                        var issued = VisitorSessionIdentity.Single(principal, "iat");
-                        var now = context.HttpContext.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow().ToUnixTimeSeconds();
-                        if (!VisitorSessionIdentity.Value(subject) || !VisitorSessionIdentity.Value(issuer, 2048) || sid != null && !VisitorSessionIdentity.Value(sid) ||
-                            !long.TryParse(issued, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var seconds) || seconds <= 0 || seconds > now + 60)
-                            context.Fail("Invalid visitor identity.");
-                        else
-                        {
-                            context.Properties!.Items[VisitorSessionIdentity.IssuerKey] = issuer;
-                            context.Properties.Items[VisitorSessionIdentity.SubjectKey] = subject;
-                            context.Properties.Items[VisitorSessionIdentity.ProviderSessionKey] = sid;
-                            context.Properties.Items[VisitorSessionIdentity.IssuedKey] = checked(seconds * 1000).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                        }
-                        return Task.CompletedTask;
-                    };
-                    oidc.Events.OnRedirectToIdentityProviderForSignOut = context =>
-                    {
-                        if (!provider.EnableProviderLogout || !Uri.TryCreate(context.ProtocolMessage.IssuerAddress, UriKind.Absolute, out var endpoint) ||
-                            endpoint.Scheme != "https" || endpoint.UserInfo.Length != 0 || endpoint.Fragment.Length != 0)
-                        { context.HandleResponse(); context.Response.StatusCode = 204; return Task.CompletedTask; }
-                        context.ProtocolMessage.PostLogoutRedirectUri = site.Origin + oidc.SignedOutCallbackPath;
-                        if (context.Properties.Items.Remove(".wafish-logout-hint", out var hint)) context.ProtocolMessage.IdTokenHint = hint;
-                        return Task.CompletedTask;
-                    };
-                    oidc.Events.OnSignedOutCallbackRedirect = context =>
-                    {
-                        if (ExternalLoginRuntime.Origin(context.Request) != site.Origin)
-                        { context.HandleResponse(); context.Response.StatusCode = 400; }
-                        return Task.CompletedTask;
-                    };
-                    oidc.Events.OnTokenResponseReceived = context =>
-                    {
-                        context.Properties!.Items[".wafish-granted-scopes"] = context.TokenEndpointResponse.Scope ?? string.Join(' ', provider.Scopes);
-                        if (!string.IsNullOrEmpty(context.TokenEndpointResponse.AccessToken) && !string.Equals(context.TokenEndpointResponse.TokenType, "Bearer", StringComparison.OrdinalIgnoreCase))
-                            context.Fail("Unsupported access token type.");
-                        return Task.CompletedTask;
-                    };
-                    oidc.Events.OnMessageReceived = context =>
-                    {
-                        if (ExternalLoginRuntime.Origin(context.Request) != site.Origin) context.Fail("Invalid authentication origin.");
-                        return Task.CompletedTask;
-                    };
-                    oidc.Events.OnTicketReceived = async context =>
-                    {
-                        if (context.Properties?.Items.GetItem(RedisVisitorSessionStore.SiteKey) != site.Id ||
-                            context.Properties.Items.GetItem(RedisVisitorSessionStore.ProviderKey) != provider.Id ||
-                            context.Properties.Items.GetItem(".wafish-profile") != catalog.Stamp(site.Id) ||
-                            !ExternalLoginRuntime.LocalReturn(context.ReturnUri)) context.Fail("Invalid authentication session.");
-                        else { await VisitorAccounts.AssignAsync(context, catalog, site); if (context.Result == null) ExternalLoginRuntime.Count("login_succeeded"); }
-                    };
-                    oidc.Events.OnRemoteFailure = async context =>
-                    {
-                        ExternalLoginRuntime.Count("login_failed");
-                        context.HandleResponse(); context.Response.StatusCode = 400;
-                        context.Response.Headers.CacheControl = "no-store";
-                        await context.Response.WriteAsync("Authentication failed. Start a new login.");
-                    };
-                });
+                authentication.AddOpenIdConnect(ExternalLoginCatalog.OidcScheme(site.Id, provider.Id), _ => { });
+                services.AddSingleton<Microsoft.Extensions.Options.IConfigureOptions<OpenIdConnectOptions>>(new VisitorProviderOptionsSetup<OpenIdConnectOptions>(
+                    ExternalLoginCatalog.OidcScheme(site.Id, provider.Id), oidc => ConfigureOidc(oidc, site, provider, catalog, authenticationProtection, clientId, clientSecret)));
             }
         }
         services.AddHttpClient("Wafish.ExternalLogin.Tokens", client => client.Timeout = TimeSpan.FromSeconds(10))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         services.AddSingleton(sp => new ExternalLoginRuntime(catalog, sp.GetRequiredService<RedisVisitorSessionStore>(), sp.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<OpenIdConnectOptions>>(), sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<TimeProvider>()));
+        if (options.EnableLiveProviders) VisitorProviderRegistration.Add(services, configuration);
         return services;
     }
-    private static string Required(IConfiguration configuration, string reference) => !string.IsNullOrWhiteSpace(configuration[reference])
+    internal static void ConfigureOidc(OpenIdConnectOptions oidc, ExternalLoginSite site, ExternalLoginProvider provider,
+        ExternalLoginCatalog catalog, IDataProtectionProvider authenticationProtection, string clientId, string clientSecret, string? stamp = null)
+    {
+        var scheme = ExternalLoginCatalog.CookieScheme(site.Id);
+        oidc.Authority = provider.Authority; oidc.ClientId = clientId;
+        oidc.ClientSecret = clientSecret;
+        oidc.SignInScheme = scheme; oidc.CallbackPath = ExternalLoginCatalog.Callback(site.Id, provider.Id);
+        oidc.RemoteSignOutPath = PathString.Empty;
+        oidc.SignedOutCallbackPath = ExternalLoginCatalog.SignedOut(site.Id, provider.Id);
+        oidc.SignedOutRedirectUri = site.Origin + "/";
+        oidc.ResponseType = OpenIdConnectResponseType.Code; oidc.UsePkce = true; oidc.SaveTokens = true;
+        oidc.TokenValidationParameters.NameClaimType = "name";
+        oidc.MapInboundClaims = false; oidc.GetClaimsFromUserInfoEndpoint = false;
+        oidc.DataProtectionProvider = authenticationProtection;
+        oidc.Scope.Clear(); foreach (var scope in provider.Scopes) oidc.Scope.Add(scope);
+        oidc.Events.OnRedirectToIdentityProvider = context =>
+        {
+            context.ProtocolMessage.RedirectUri = site.Origin + oidc.CallbackPath;
+            context.Properties.Items[RedisVisitorSessionStore.SiteKey] = site.Id;
+            context.Properties.Items[RedisVisitorSessionStore.ProviderKey] = provider.Id;
+            context.Properties.Items[".wafish-profile"] = stamp ?? catalog.Stamp(site.Id, provider.Id);
+            return Task.CompletedTask;
+        };
+        oidc.Events.OnPushAuthorization = context =>
+        {
+            context.ProtocolMessage.RedirectUri = site.Origin + oidc.CallbackPath;
+            return Task.CompletedTask;
+        };
+        oidc.Events.OnTokenValidated = context =>
+        {
+            var principal = context.Principal!;
+            var subject = VisitorSessionIdentity.Single(principal, "sub");
+            var sid = VisitorSessionIdentity.Single(principal, "sid");
+            var issuer = context.SecurityToken.Issuer;
+            var issued = VisitorSessionIdentity.Single(principal, "iat");
+            var now = context.HttpContext.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow().ToUnixTimeSeconds();
+            if (!VisitorSessionIdentity.Value(subject) || !VisitorSessionIdentity.Value(issuer, 2048) || sid != null && !VisitorSessionIdentity.Value(sid) ||
+                !long.TryParse(issued, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var seconds) || seconds <= 0 || seconds > now + 60)
+                context.Fail("Invalid visitor identity.");
+            else
+            {
+                context.Properties!.Items[VisitorSessionIdentity.IssuerKey] = issuer;
+                context.Properties.Items[VisitorSessionIdentity.SubjectKey] = subject;
+                context.Properties.Items[VisitorSessionIdentity.ProviderSessionKey] = sid;
+                context.Properties.Items[VisitorSessionIdentity.IssuedKey] = checked(seconds * 1000).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+            return Task.CompletedTask;
+        };
+        oidc.Events.OnRedirectToIdentityProviderForSignOut = context =>
+        {
+            if (!provider.EnableProviderLogout || !Uri.TryCreate(context.ProtocolMessage.IssuerAddress, UriKind.Absolute, out var endpoint) ||
+                endpoint.Scheme != "https" || endpoint.UserInfo.Length != 0 || endpoint.Fragment.Length != 0)
+            { context.HandleResponse(); context.Response.StatusCode = 204; return Task.CompletedTask; }
+            context.ProtocolMessage.PostLogoutRedirectUri = site.Origin + oidc.SignedOutCallbackPath;
+            if (context.Properties.Items.Remove(".wafish-logout-hint", out var hint)) context.ProtocolMessage.IdTokenHint = hint;
+            return Task.CompletedTask;
+        };
+        oidc.Events.OnSignedOutCallbackRedirect = context =>
+        {
+            if (ExternalLoginRuntime.Origin(context.Request) != site.Origin)
+            { context.HandleResponse(); context.Response.StatusCode = 400; }
+            return Task.CompletedTask;
+        };
+        oidc.Events.OnTokenResponseReceived = context =>
+        {
+            context.Properties!.Items[".wafish-granted-scopes"] = context.TokenEndpointResponse.Scope ?? string.Join(' ', provider.Scopes);
+            if (!string.IsNullOrEmpty(context.TokenEndpointResponse.AccessToken) && !string.Equals(context.TokenEndpointResponse.TokenType, "Bearer", StringComparison.OrdinalIgnoreCase))
+                context.Fail("Unsupported access token type.");
+            return Task.CompletedTask;
+        };
+        oidc.Events.OnMessageReceived = context =>
+        {
+            if (ExternalLoginRuntime.Origin(context.Request) != site.Origin) context.Fail("Invalid authentication origin.");
+            return Task.CompletedTask;
+        };
+        oidc.Events.OnTicketReceived = async context =>
+        {
+            if (context.Properties?.Items.GetItem(RedisVisitorSessionStore.SiteKey) != site.Id ||
+                context.Properties.Items.GetItem(RedisVisitorSessionStore.ProviderKey) != provider.Id ||
+                !catalog.Accepts(site.Id, provider.Id, context.Properties.Items.GetItem(".wafish-profile")) ||
+                !ExternalLoginRuntime.LocalReturn(context.ReturnUri)) context.Fail("Invalid authentication session.");
+            else { await VisitorAccounts.AssignAsync(context, catalog, site); if (context.Result == null) ExternalLoginRuntime.Count("login_succeeded"); }
+        };
+        oidc.Events.OnRemoteFailure = async context =>
+        {
+            ExternalLoginRuntime.Count("login_failed");
+            context.HandleResponse(); context.Response.StatusCode = 400;
+            context.Response.Headers.CacheControl = "no-store";
+            await context.Response.WriteAsync("Authentication failed. Start a new login.");
+        };
+    }
+    internal static string Required(IConfiguration configuration, string reference) => !string.IsNullOrWhiteSpace(configuration[reference])
         ? configuration[reference]! : throw new ArgumentException("Missing external login secret configuration.");
 }
