@@ -109,7 +109,10 @@ public static class ExternalLoginExtensions
         {
             context.ProtocolMessage.RedirectUri = site.Origin + oidc.CallbackPath;
             if (context.Properties.Items.ContainsKey(VisitorAccountLinking.LinkKey))
-            { context.ProtocolMessage.ResponseMode = OpenIdConnectResponseMode.Query; context.ProtocolMessage.Prompt = "login"; context.ProtocolMessage.MaxAge = "0"; }
+            {
+                if (!VisitorAccountLinking.Supported(provider)) { context.HandleResponse(); context.Response.StatusCode = 403; return Task.CompletedTask; }
+                context.ProtocolMessage.ResponseMode = OpenIdConnectResponseMode.Query; context.ProtocolMessage.Prompt = "login"; context.ProtocolMessage.MaxAge = "0";
+            }
             context.Properties.Items[RedisVisitorSessionStore.SiteKey] = site.Id;
             context.Properties.Items[RedisVisitorSessionStore.ProviderKey] = provider.Id;
             context.Properties.Items[".wafish-profile"] = stamp ?? catalog.Stamp(site.Id, provider.Id);
@@ -135,7 +138,8 @@ public static class ExternalLoginExtensions
             {
                 context.Properties!.Items[VisitorSessionIdentity.IssuerKey] = issuer;
                 context.Properties.Items[VisitorSessionIdentity.SubjectKey] = subject;
-                context.Properties.Items[VisitorSessionIdentity.ProviderSessionKey] = sid;
+                if (sid != null) context.Properties.Items[VisitorSessionIdentity.ProviderSessionKey] = sid;
+                else context.Properties.Items.Remove(VisitorSessionIdentity.ProviderSessionKey);
                 context.Properties.Items[VisitorSessionIdentity.IssuedKey] = checked(seconds * 1000).ToString(System.Globalization.CultureInfo.InvariantCulture);
             }
             return Task.CompletedTask;

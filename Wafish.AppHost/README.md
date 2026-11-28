@@ -78,6 +78,13 @@ Set `EnableSecondVisitorGateway=true` to verify shared visitor sessions across t
 This profile requires a container runtime and trusted development certificates.
 See the [sample guide](../samples/SampleExternalLogin/README.md) for ports, generated credentials, and browser verification.
 
+Set `EnableGoogleLogin=true` for direct Google OIDC login without Keycloak or GitHub credentials.
+Enable both Google and GitHub flags for one shared visitor gateway and login selector.
+Direct-provider profiles cannot run with `EnableExternalLogin=true`.
+Combined mode retains GitHub resource names and persistent state. Google-only mode uses separate `google-*` state.
+See [Google credentials and startup](../samples/SampleExternalLogin/README.md#direct-google-profile).
+Source: [direct-provider resources](DirectLoginResources.cs).
+
 ## Optional network faults
 
 Set `EnableNetworkFaults=true` to add the container-free `fault-backend` resource.

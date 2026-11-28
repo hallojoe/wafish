@@ -12892,3 +12892,35 @@ An initial Debug build lost MSBuild worker processes. A clean retry and subseque
 The first browser fixture could not intercept complete redirect chains. The final fixture uses an isolated HTTPS proxy.
 No real provider consent, deployment, or package publication was attempted. All task-owned validation resources completed cleanup.
 PRs 65–74 complete the approved GitHub and priority 1–7 implementation stack. They remain unmerged.
+
+## 2026-11-28: Direct Google visitor login
+
+Implementation: `feat/google-login`, based on `f41b8ff`.
+The existing OIDC plugin now has Google-only and combined Google/GitHub Aspire profiles.
+Only enabled providers require credentials. Combined mode preserves GitHub resource names and persistent paths.
+Google linking targets and account changes from Google sessions are rejected until authentication freshness is verified.
+Absent OIDC session IDs are omitted from ticket properties. This fixes all-device logout after ticket serialization.
+The sample refreshes stored backend destinations before activation when Aspire changes backend ports.
+It preserves account records and signing keys without weakening token-origin validation.
+
+Verification:
+
+- Release AppHost and complete solution: zero warnings and errors.
+- Core regression: 402 passed. Administration: 71 passed.
+- Isolated Redis: three Google, six account, two GitHub, seven OIDC, seven logout, three token, and five provider checks passed.
+- The account checks include real Chromium consent, redirects, secure cookies, linking, unlinking, and accessibility.
+- Package compatibility: 24 public API surfaces and three isolated consumers passed.
+- The full suites and package checks preceded the final sample-only restart fix.
+- After that fix, the Release builds, three sample-deployment checks, and two sample-contract checks passed.
+- Owned Aspire profiles passed Google-only, GitHub-only, combined restart, and conflicting-profile checks with trusted HTTPS and Podman.
+- Combined restart retained GitHub's public signing keys. Optional provider credential resources remained absent.
+- The retained `scripts/check-direct-login.py` uses dummy credentials and never opens provider consent.
+- Its final run passed all four profiles with 95.4% Python line coverage. All task-owned AppHosts completed cleanup.
+- Changed C# executable coverage: 54/62 fully covered lines (87.1%), including AppHost and sample startup code.
+- Coverage uses matching Debug binaries, focused Google/account/OIDC/logout checks, and the final owned Aspire run.
+- Partially covered lines count as uncovered. Maintained Markdown local links passed.
+
+Initial checks found the absent-session-ID defect and stale backend addresses during profile restart. Both were fixed.
+Coverage instrumentation disrupted one repeated MSBuild invocation. Final builds and no-build Aspire runs passed.
+Credentialed Google consent and browser cancellation remain manual acceptance work. Google linking and Microsoft setup remain deferred.
+No real provider consent, deployment, merge, or package publication was performed.

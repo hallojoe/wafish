@@ -70,6 +70,17 @@ else if (role == "api")
 }
 else if (role == "gateway") app.UseWafishGateway();
 else throw new InvalidOperationException("Unknown external login sample role.");
+if (role == "gateway")
+{
+    // Aspire assigns new backend ports on restart. Reconcile sample-owned destinations before persisted routes are validated.
+    var clusters = app.Services.GetRequiredService<IClusterRepository>();
+    foreach (var (id, address) in new[] { ("static", builder.Configuration["Sample:StaticOrigin"]!), ("support", builder.Configuration["Sample:ApiOrigin"]!) })
+    {
+        if (id == "support" && !supportEnabled) continue;
+        if (await clusters.GetClusterAsync(id) != null)
+            await clusters.SaveDestinationsAsync(id, [new() { DestinationId = id, ClusterId = id, Address = address }]);
+    }
+}
 await app.StartAsync();
 if (role == "gateway")
 {

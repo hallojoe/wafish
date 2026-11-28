@@ -3,6 +3,9 @@
 Approved: 2026-11-28. Deliver each item on a feature branch with its own PR.
 Do not mark items complete before implementation and acceptance checks pass.
 
+Status: COMPLETE. GitHub login and priorities 1–7 are implemented and accepted.
+PRs #65–#74 were merged into `main` on 2026-11-28. The sections below retain the approved implementation requirements.
+
 | Order | Item | Source entry point |
 | --- | --- | --- |
 | First | Direct GitHub login | [Provider registration](../src/Wafish.Plugin.ExternalLogin/ExternalLoginExtensions.cs) |
@@ -119,9 +122,9 @@ Update PLAN.md and maintained documentation per delivery. Retain archive evidenc
 Publication, Google/Microsoft certification, cross-site cookies, browser token export, controller HA, certificate issuance,
 continuous child streams, and distributed transactions remain excluded.
 
-## Delivery review order
+## Completed delivery order
 
-All approved deliveries passed their recorded acceptance checks. Review the stacked PRs in this order.
+All approved deliveries passed their recorded acceptance checks. The PRs were merged in this order.
 
 | PR | Delivery |
 | --- | --- |
@@ -136,4 +139,4 @@ All approved deliveries passed their recorded acceptance checks. Review the stac
 | [73](https://github.com/hallojoe/wafish/pull/73) | Live provider management |
 | [74](https://github.com/hallojoe/wafish/pull/74) | Visitor account linking |
 
-PRs remain unmerged. Provider certification and the documented infrastructure exclusions remain separate work.
+All listed PRs are merged. Provider certification and the documented infrastructure exclusions remain separate work.
