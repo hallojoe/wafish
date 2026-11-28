@@ -10,7 +10,7 @@
 ---
 
 **Wafish** is a .NET 10 API gateway built on [Microsoft YARP](https://microsoft.github.io/reverse-proxy/) 2.3.0.
-It includes 16 built-in plugins, a management dashboard, an AI assistant, service discovery, and client registration.
+It includes 16 built-in plugins, a management dashboard, an optional AI assistant, service discovery, and client registration.
 
 - [Website](https://hallojoe.github.io/wafish/)
 - [Documentation](https://hallojoe.github.io/wafish/docs/)
@@ -29,13 +29,13 @@ Its additions provide management, persistence, and operational policies.
 
 | Need | Bare YARP | Wafish |
 |:-----|:----------|:-------------|
-| Management UI | Build your own | ✅ Included |
+| Management UI | Build your own | ✅ Included, with private saved filters and column choices |
 | Edit config at runtime | File reload and programmatic updates through configuration providers | ✅ Management API and UI, persistent revisions, previews, rollback, and audit |
 | Security (WAF) | None | ✅ WAF plugin (IP allow/deny, SQLi, XSS, path traversal) |
 | Microservice registration | None | ✅ One-line REST/gRPC + heartbeat recovery |
 | Observability | Logging, distributed tracing, and .NET/ASP.NET Core metrics | ✅ Stored request logs, gateway metrics, health views, and circuit-breaker controls |
 | Service discovery | Destinations supplied through configuration providers | ✅ Consul / Nacos / Eureka / K8s / HTTP-JSON / Static |
-| AI assistant | None | ✅ Chat-based management (40 tools, read/write split) |
+| AI assistant | None | ✅ Optional chat-based management with separate read and write permissions |
 | Extensibility | Middleware, transforms, configuration providers, and policy extension points | ✅ Managed `IGatewayPlugin` lifecycle, bindings, ordering, and compatibility checks |
 
 See Microsoft’s documentation for [configuration providers](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/servers/yarp/config-providers),
@@ -90,21 +90,24 @@ See [package boundaries and hosting APIs](docs/architecture.md).
 
 ## Highlights
 
-- **Plugin architecture** — 15 first-party plugins provide request policies, redirects, metrics, logs, and service discovery.
+- **Plugin architecture** — 16 first-party plugins provide request policies, redirects, metrics, logs, and service discovery.
+- **Visitor login** — OIDC sessions protect website paths and support controlled downstream API token forwarding.
+- **Administration login** — JWT, Basic authentication, API keys, TOTP, and optional WebAuthn authenticators for JWT accounts.
+- **Traffic limits** — named local quotas, weighted request costs, Redis burst/sustained quotas, and trusted tenant partitions.
+- **Compression** — allowed encodings, codec levels, savings metrics, and optional incremental streaming flushes.
 - **Redirects** — fixed URLs, route templates, HTTPS enforcement, host allowlists, and request preview. Redirect routes can omit backends.
-- **Visual dashboard** — clusters, routes, plugins, WAF, health, circuit breakers, logs, notifications, audit trail and config history in one place.
+- **Visual dashboard** — routes, clusters, policies, health, logs, audit history, and private saved views for authenticated accounts.
 - **Runtime dynamic routing** — create / edit clusters & routes without restarting; auto-persists and auto-recovers on restart.
 - **Native YARP config editing** — dual-mode **form + JSON** editor that works directly on the standard YARP schema.
 - **Multi-provider service discovery** — Consul, Nacos, Eureka, Kubernetes, HTTP-JSON, Static.
 - **One-line client registration** — microservices register on startup and unregister on shutdown over REST or gRPC, with heartbeat self-healing.
-- **AI assistant** — manage the gateway by chat; 40 Function-Calling tools with a strict read/write permission split.
+- **AI assistant** — optional chat-based management with permission checks and confirmation for write tools.
 - **Flexible deployment** — `Auto` / `AllInOne` / `Split` / `ProxyOnly` / `DashboardOnly` with role-based endpoints.
 
 ---
 
 The sample serves the [React workspace](docs/react-ui.md) at `/console`. The old Razor interface has been removed.
 Use the [Aspire guide](docs/aspire.md) to start the gateway with two backend instances.
-Use the [blue-green walkthrough](docs/blue-green.md) to verify a health-checked cutover and targeted rollback.
 Use the [SonarQube guide](docs/sonarqube.md) for local analysis, .NET coverage, and CI quality gates.
 
 ## Quick Start
@@ -143,6 +146,9 @@ app.Run();
 ```
 
 Dashboard: `http://localhost:5000/console`
+
+To enable the AI assistant, call `builder.Services.AddWafishAI()` before `builder.Build()`.
+Enable and configure the `AI` section using the [AI options](src/Wafish.Administration/Infrastructure/AIOptions.cs).
 
 **Microservice** — auto-registers on startup, no extra code:
 
@@ -200,7 +206,7 @@ See the [solution project guide](docs/projects.md) for project READMEs, architec
 | **Wafish.Storage.Abstractions** | Storage interfaces & entities | ❌ |
 | **Wafish.Grpc** | gRPC registration protocol | ❌ |
 | **Wafish.Plugin.Abstractions** | Plugin contract (`IGatewayPlugin`) | ❌ |
-| **Wafish.Plugin.\*** | 15 first-party plugins across 14 packages; see the catalog below | via core |
+| **Wafish.Plugin.\*** | 16 first-party plugins across 15 implementation packages; see the catalog below | via core |
 
 **.NET 10.0**.
 
@@ -216,12 +222,16 @@ Install the .NET 10 SDK to build this repository. Use the .NET 10 ASP.NET Core r
 | **Routing** | Dynamic clusters & routes, drag-sort priority, dual form/JSON editor, import/export, snapshot & rollback, audit log | [Guide](src/Wafish/README.md) |
 | **External login** | OIDC visitor sessions, protected pages, CSRF protection, and controlled API token forwarding | [Guide](src/Wafish.Plugin.ExternalLogin/README.md) |
 | **Redirects** | Fixed and template targets, HTTPS enforcement, host allowlists, and preview; routes can omit backends | [Guide](src/Wafish.Plugin.Redirect/README.md) |
-| **Authentication** | `None` / `DefaultJwt` / `CustomJwt` / `ApiKey` / custom delegate; TOTP **2FA** | [Guide](docs/security.md) |
+| **Administration authentication** | `None`, `DefaultJwt`, `CustomJwt`, `BasicAuth`, `ApiKey`, or a custom delegate; TOTP and optional JWT WebAuthn | [Security](docs/security.md) · [Authenticators](docs/administration-webauthn.md) |
+| **Saved operator views** | Private named filters and column choices; account-owned persistence and restoration after sign-in | [Guide](docs/operator-views.md) |
+| **Local quotas** | Named quotas across routes, weighted request costs, and bounded limiter partitions | [Guide](src/Wafish.Plugin.RateLimit/README.md) |
+| **Distributed quotas** | Redis burst/sustained limits, trusted tenant partitions, rejection headers, and configured outage behavior | [Guide](src/Wafish.Plugin.RateLimit.Redis/README.md) |
+| **Compression** | Gzip/Brotli selection and levels, savings metrics, and optional streaming flushes | [Guide](src/Wafish.Plugin.Compression/README.md) |
 | **Security** | WAF: IP allow/deny, SQLi / XSS / path-traversal detection, request limits, security headers | [Guide](src/Wafish.Plugin.Waf/README.md) |
 | **Observability** | Request logs (TraceID pairing, sanitization, sampling), real-time WebSocket stream | [Guide](src/Wafish.Plugin.ProxyLog/README.md) |
 | **Monitoring** | Request / latency / status metrics (P50/P90/P99), health checks, circuit-breaker panel | [Guide](src/Wafish.Plugin.Metrics/README.md) |
 | **Notification** | Webhook channels (DingTalk / HTTP), event rules with cooldown, delivery history | [Guide](src/Wafish.Administration/README.md) |
-| **AI Assistant** | Chat-based management, 40 tools, read/write permission split, streaming, multi-provider | [Guide](src/Wafish.Administration/README.md) |
+| **AI Assistant** | Optional chat-based management, permission-checked tools, write confirmation, streaming, and multiple providers | [Guide](src/Wafish.Administration/README.md) |
 | **IP Isolation** | Route requests to a specific developer's instance by client IP for collaborative debugging | [Guide](src/Wafish/README.md) |
 | **Client SDK** | Auto-register / unregister, heartbeat recovery, `GetServicesAsync` / `UpdateDestinationsAsync` | [Guide](src/Wafish.Client/README.md) |
 | **Extensibility** | `IGatewayPlugin` contract, plugin-center management, hot-reconfigured bindings | [Guide](src/Wafish.Plugin.Abstractions/README.md) |
@@ -248,7 +258,8 @@ Config: `Mode` (default `Static`), `Endpoint`, `ServiceName`, `Namespace` (`defa
 
 ## Built-in Plugins
 
-Runtime registers all 16 plugins. Configure bindings through the plugin editor or administration API.
+Runtime registers all 16 plugins across 15 implementation packages.
+Configure bindings through the plugin editor or administration API.
 The Metrics package supplies both metric plugins. Each package link opens its configuration guide.
 
 | ID | Scope | Package and guide | What it does |
@@ -272,19 +283,48 @@ The Metrics package supplies both metric plugins. Each package link opens its co
 
 ---
 
+## Administration workspace
+
+Optional passkeys and FIDO2 security keys support JWT administration login. Configured TOTP remains required.
+See [WebAuthn setup and recovery](docs/administration-webauthn.md).
+
+Authenticated accounts can save named filters and visible columns. The selected view restores after sign-in or reload.
+Log and audit views also retain server filters. Failed writes preserve current drafts.
+API-key and anonymous access do not identify individual users and cannot save private views.
+See [saved-view ownership, persistence, and limits](docs/operator-views.md).
+
+## Samples and operational walkthroughs
+
+| Scenario | What it demonstrates |
+|:---------|:---------------------|
+| [Aspire topology](docs/aspire.md) | Gateway and two backend instances, with optional development profiles |
+| [External login](samples/SampleExternalLogin/README.md) | Keycloak login, protected static pages, scoped support API access, and shared Redis sessions |
+| [Blue-green deployment](docs/blue-green.md) | Health-checked cutover and targeted rollback |
+| [Cancellable streaming](docs/cancellable-streaming.md) | Early delivery, cancellation, cache exclusion, compression, and retry deadlines |
+| [Network faults](docs/network-faults.md) | Optional fault injection, retries, circuit recovery, stalled responses, and disconnects |
+| [HTTP JSON discovery](docs/service-discovery-sample.md) | Membership changes, stale rejection, and recovery |
+| [Telemetry configuration](docs/telemetry-configuration.md) | Optional redacted report of registered exporters and instrumentation |
+| [Idempotent orders](docs/idempotent-sample-orders.md) | Bounded duplicate handling within one backend process; state is not shared across backends |
+| [Multiple-destination benchmarks](tests/Wafish.Performance/Runner/README.md#multiple-destinations-r48) | Matched Native YARP and Wafish workloads, balancing policies, and destination request counts |
+
+The [performance budget guide](docs/performance-budgets.md) covers baseline selection, compatibility, regression limits, and noise rejection.
+The [initial CI baseline record](docs/performance-baseline-2026-11.md) includes qualification results and the rejected noisy repeat.
+
+---
+
 ## Documentation
 
 Documentation is maintained in this repository.
 
 - **Getting started** — [Sample gateway](samples/SampleGateway/README.md) · [HTTPS setup](docs/sample-https.md) · [Aspire topology](docs/aspire.md)
 - **Architecture** — [Package boundaries](docs/architecture.md) · [Project guide](docs/projects.md)
-- **Dashboard** — [React workspace](docs/react-ui.md)
-- **Security** — [Authentication and deployment](docs/security.md) · [WAF](src/Wafish.Plugin.Waf/README.md)
+- **Dashboard** — [React workspace](docs/react-ui.md) · [Private saved views](docs/operator-views.md)
+- **Security** — [Authentication and deployment](docs/security.md) · [WebAuthn](docs/administration-webauthn.md) · [Visitor login](src/Wafish.Plugin.ExternalLogin/README.md) · [WAF](src/Wafish.Plugin.Waf/README.md)
 - **Plugins** — [Configuration guide](docs/guide/plugins.md) · [Plugin catalog](#built-in-plugins) · [Plugin contracts](src/Wafish.Plugin.Abstractions/README.md) · [Lifecycle](docs/plugin-lifecycle-contract.md)
 - **Operations** — [Leases, readiness, policy controls, and diagnostics](docs/registration-operations-contracts.md)
 - **Client SDK** — [Registration](src/Wafish.Client/README.md) · [Mutation outcomes](docs/mutation-contracts.md)
 - **Storage** — [SQLite](src/Wafish.Storage.Sqlite/README.md) · [Offline inspection](tools/Wafish.Storage.Tool/README.md)
-- **Development** — [SonarQube](docs/sonarqube.md) · [Regression checks](tests/Wafish.Regression/README.md)
+- **Development** — [SonarQube](docs/sonarqube.md) · [Regression checks](tests/Wafish.Regression/README.md) · [Benchmarks](tests/Wafish.Performance/Runner/README.md) · [Performance budgets](docs/performance-budgets.md)
 
 ---
 
@@ -319,6 +359,7 @@ Report bugs and feature requests via GitHub Issues. All first-party packages are
 | **Wafish.Plugin.RouteAuthorization** | Source package; publication is separate. |
 | **Wafish.Plugin.Aggregation** | Source package; publication is separate. |
 | **Wafish.Plugin.ClaimsTransform** | Source package; publication is separate. |
+| **Wafish.Plugin.ExternalLogin** | Source package; publication is separate. |
 | **Wafish.Plugin.Cache** | [![NuGet](https://img.shields.io/nuget/v/Wafish.Plugin.Cache.svg)](https://www.nuget.org/packages/Wafish.Plugin.Cache) |
 | **Wafish.Plugin.CircuitBreaker** | [![NuGet](https://img.shields.io/nuget/v/Wafish.Plugin.CircuitBreaker.svg)](https://www.nuget.org/packages/Wafish.Plugin.CircuitBreaker) |
 | **Wafish.Plugin.Compression** | [![NuGet](https://img.shields.io/nuget/v/Wafish.Plugin.Compression.svg)](https://www.nuget.org/packages/Wafish.Plugin.Compression) |
@@ -376,22 +417,3 @@ Run `apm audit --ci` and `apm compile --validate` before committing updates.
 ## License
 
 [MIT](LICENSE)
-
-### Cancellable streaming
-
-The [cancellable streaming sample](docs/cancellable-streaming.md) demonstrates early delivery, cancellation, cache exclusion, compression, and retry deadlines.
-
-The optional [network fault scenario](docs/network-faults.md) demonstrates retries, circuit recovery, stalled responses, and disconnects.
-
-The optional [HTTP JSON discovery sample](docs/service-discovery-sample.md) demonstrates membership changes, stale rejection, and recovery.
-
-See the [local telemetry configuration report](docs/telemetry-configuration.md) to inspect sample exporter and instrumentation registration.
-
-The [idempotent order sample](docs/idempotent-sample-orders.md) demonstrates bounded duplicate handling within one backend process.
-
-### Administration authenticators
-
-Optional passkeys and FIDO2 security keys support JWT administration login. Configured TOTP remains required.
-See [WebAuthn setup and recovery](docs/administration-webauthn.md).
-
-The console supports [private saved operator views](docs/operator-views.md) for named filters, visible columns, and restoration after sign-in.
