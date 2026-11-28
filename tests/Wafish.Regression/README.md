@@ -172,6 +172,19 @@ Run `dotnet run --project tests/Wafish.Regression -c Release --no-build -- --gro
 [NamedQuotaChecks.cs](NamedQuotaChecks.cs) verifies shared permits, client isolation, policy conflicts, route changes, cancellation, and bounded ownership.
 Real HTTP and SQLite checks verify rejection before persistence and counter retention after binding recreation.
 
+## Compression measurements
+
+Run `dotnet run --project tests/Wafish.Regression -c Release --no-build -- --group compression-metrics`.
+[CompressionMetricChecks.cs](CompressionMetricChecks.cs) verifies byte totals, trailers, exclusions, failures, timing, cardinality, and runtime registration.
+`--sample-contracts` verifies that sample telemetry exports the compression meter.
+The full regression includes negotiation properties, streaming checks, and allocation-pressure limits.
+
+## Compression encoding policies
+
+Run `dotnet run --project tests/Wafish.Regression -c Release --no-build -- --group compression-policy`.
+[CompressionPolicyChecks.cs](CompressionPolicyChecks.cs) verifies allowed encoding subsets, quality negotiation, independent levels, and validation before persistence.
+The full suite also retains compression measurement, protocol-property, and streaming coverage.
+
 ## Combined Redis quotas
 
 Run `dotnet run --project tests/Wafish.Regression -c Release --no-build -- --group dual-quotas`.
@@ -179,3 +192,59 @@ Run `dotnet run --project tests/Wafish.Regression -c Release --no-build -- --gro
 The existing `--redis` selection also verifies combined windows with real Redis counters and a single-primary Redis Cluster.
 It covers concurrent replicas, rejected-request accounting, independent rollover, natural expiry, deployment prefixes, and cluster key placement.
 Set `WAFISH_REDIS_SERVER` to a Redis 7 or later executable. The runner owns isolated processes, ports, and temporary data.
+
+### Blue-green walkthrough
+
+Run `--group blue-green` for isolated administration API cutover and rollback checks.
+The check preserves route UID, transforms, metadata, and unrelated routes across backend version switches.
+It also checks failed candidate health gating and active/persisted version agreement.
+See the [operator walkthrough](../../docs/blue-green.md).
+
+### Multiple benchmark destinations
+
+The `--benchmarks` group checks bounded destination lists, rejected topologies, and matching native/Wafish balancing policies.
+It verifies measured distribution across two backends for all four supported transports.
+Single-backend managed and external comparisons retain their existing checks.
+
+Use `--group tenant-quotas` for trusted Redis tenant identity, immutable key compilation, bounds, and configuration rejection.
+The `--redis` checks also verify tenant sharing, cardinality, isolation, and expiry against isolated standalone and cluster instances.
+
+Use `--group weighted-quotas` for atomic request costs, mixed-cost groups, native queue cancellation, and large retry values.
+Run `--lifetime-stress` after changes to limiter ownership, queues, or partition capacity.
+
+### Sample streaming
+
+Run `dotnet run --project tests/Wafish.Regression -c Release -- --group sample-streaming`.
+This group verifies bounded sample records through real HTTP and active cache, compression, and retry bindings.
+It checks early delivery, disconnect cancellation, no-transform enforcement, cache exclusion, and no replay after deadline interruption.
+
+### Streaming compression
+
+Run `dotnet run --project tests/Wafish.Regression -c Release -- --group streaming-compression`.
+Checks cover flush-policy validation, real Gzip/Brotli delivery, no-transform, cancellation, deadlines, ownership, and unchanged defaults.
+The local diagnostic reports output size, throughput, and managed allocation without buffering its output.
+Its timing is illustrative and does not qualify a performance baseline.
+
+### Discovery catalog
+
+Run `dotnet run --project tests/Wafish.Regression -c Release -- --group discovery-catalog`.
+Checks cover bounded loopback origins, atomic membership, invalid controls, synthetic failures, empty responses, and OpenAPI.
+Use `python3 scripts/check-service-discovery.py` for the isolated Aspire scenario, with the target AppHost stopped.
+
+## Telemetry configuration report
+
+`--group telemetry-configuration` verifies opt-in startup output, environment restrictions, secret redaction, and registration snapshots.
+It checks that diagnostics add no HTTP route. Existing `--sample-contracts` checks verify actual instrumentation behavior.
+The [live script](../../scripts/check-telemetry-configuration.py) verifies enabled and disabled Aspire resource reports.
+
+## Idempotent sample orders
+
+`--group sample-orders` verifies atomic duplicates, conflicts, bounded capacity, expiry, cancellation, HTTP validation, and OpenAPI.
+A real gateway fixture retries a committed order after a bodyless failure and checks its original result.
+The sample scope is one backend process. Independent stores deliberately create independent results.
+
+## Private operator views
+
+`--group operator-views` checks bounded SQLite persistence, atomic defaults, conflicts, rollback, and cancellation.
+HTTP checks verify account and issuer isolation, shared-credential rejection, JWT renewal, origin checks, and optional providers.
+The administration authorization matrix includes every new route.

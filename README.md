@@ -104,6 +104,7 @@ See [package boundaries and hosting APIs](docs/architecture.md).
 
 The sample serves the [React workspace](docs/react-ui.md) at `/console`. The old Razor interface has been removed.
 Use the [Aspire guide](docs/aspire.md) to start the gateway with two backend instances.
+Use the [blue-green walkthrough](docs/blue-green.md) to verify a health-checked cutover and targeted rollback.
 Use the [SonarQube guide](docs/sonarqube.md) for local analysis, .NET coverage, and CI quality gates.
 
 ## Quick Start
@@ -258,11 +259,11 @@ The Metrics package supplies both metric plugins. Each package link opens its co
 | `external-login` | Route | [Wafish.Plugin.ExternalLogin](src/Wafish.Plugin.ExternalLogin/README.md) | OIDC visitor sessions and controlled API token forwarding; providers require host registration |
 | `redirect` | Route | [Wafish.Plugin.Redirect](src/Wafish.Plugin.Redirect/README.md) | Fixed and template redirects, HTTPS enforcement, host allowlists, and preview |
 | `waf` | Route | [Wafish.Plugin.Waf](src/Wafish.Plugin.Waf/README.md) | IP allow/deny, SQLi, XSS, path traversal, request limits, and security headers |
-| `rate-limit` | Route | [Wafish.Plugin.RateLimit](src/Wafish.Plugin.RateLimit/README.md) | Fixed window, sliding window, token bucket, concurrency limits, and named shared quotas |
-| `rate-limit-redis` | Route | [Wafish.Plugin.RateLimit.Redis](src/Wafish.Plugin.RateLimit.Redis/README.md) | Distributed Redis limits, combined burst/sustained quotas, rejection headers, and configured outage behavior |
+| `rate-limit` | Route | [Wafish.Plugin.RateLimit](src/Wafish.Plugin.RateLimit/README.md) | Fixed window, sliding window, token bucket, concurrency limits, weighted request costs, and named shared quotas |
+| `rate-limit-redis` | Route | [Wafish.Plugin.RateLimit.Redis](src/Wafish.Plugin.RateLimit.Redis/README.md) | Distributed Redis limits, trusted tenant partitions, combined burst/sustained quotas, rejection headers, and configured outage behavior |
 | `request-retry` | Route | [Wafish.Plugin.Retry](src/Wafish.Plugin.Retry/README.md) | Bounded retries, backoff, jitter, replay checks, deadlines, and shared retry budgets |
 | `circuit-breaker` | Cluster | [Wafish.Plugin.CircuitBreaker](src/Wafish.Plugin.CircuitBreaker/README.md) | Destination failure tracking, recovery delays, and limited recovery probes |
-| `compression` | Route | [Wafish.Plugin.Compression](src/Wafish.Plugin.Compression/README.md) | Gzip and Brotli compression with content-type and size rules |
+| `compression` | Route | [Wafish.Plugin.Compression](src/Wafish.Plugin.Compression/README.md) | Configurable Gzip/Brotli encodings and levels, size rules, and savings metrics; optional streaming flushes |
 | `response-cache` | Route | [Wafish.Plugin.Cache](src/Wafish.Plugin.Cache/README.md) | Bounded response caching, expiry, vary keys, shared fills, tags, and purge |
 | `traffic-metrics` | Route | [Wafish.Plugin.Metrics](src/Wafish.Plugin.Metrics/README.md) | Request, error, latency, and byte measurements; OpenTelemetry export |
 | `cluster-metrics` | Cluster | [Wafish.Plugin.Metrics](src/Wafish.Plugin.Metrics/README.md) | Cluster and destination measurements; OpenTelemetry export |
@@ -375,3 +376,22 @@ Run `apm audit --ci` and `apm compile --validate` before committing updates.
 ## License
 
 [MIT](LICENSE)
+
+### Cancellable streaming
+
+The [cancellable streaming sample](docs/cancellable-streaming.md) demonstrates early delivery, cancellation, cache exclusion, compression, and retry deadlines.
+
+The optional [network fault scenario](docs/network-faults.md) demonstrates retries, circuit recovery, stalled responses, and disconnects.
+
+The optional [HTTP JSON discovery sample](docs/service-discovery-sample.md) demonstrates membership changes, stale rejection, and recovery.
+
+See the [local telemetry configuration report](docs/telemetry-configuration.md) to inspect sample exporter and instrumentation registration.
+
+The [idempotent order sample](docs/idempotent-sample-orders.md) demonstrates bounded duplicate handling within one backend process.
+
+### Administration authenticators
+
+Optional passkeys and FIDO2 security keys support JWT administration login. Configured TOTP remains required.
+See [WebAuthn setup and recovery](docs/administration-webauthn.md).
+
+The console supports [private saved operator views](docs/operator-views.md) for named filters, visible columns, and restoration after sign-in.

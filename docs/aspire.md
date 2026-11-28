@@ -21,6 +21,7 @@ Do not assume fixed service ports. Root paths have no page and return HTTP 404.
 The gRPC URL appears only in resource details. It requires an HTTP/2 client, not a browser.
 `/api/local-service/instance` identifies the selected backend and trace.
 The two instances share one service cluster and the same route definitions.
+The [blue-green walkthrough](blue-green.md) uses a separate route to demonstrate cutover and rollback.
 HTTP and gRPC use separate dynamically assigned loopback endpoints.
 The gRPC endpoint uses HTTP/2 cleartext. Production remote administration requires HTTPS.
 The Aspire dashboard itself uses the generated HTTPS launch profile.
@@ -164,3 +165,20 @@ The visitor gateway uses a fixed HTTPS endpoint for registered OIDC callbacks.
 Set `EnableSecondVisitorGateway=true` to verify shared sessions with a second gateway.
 The default topology remains container-free.
 See the [external login sample](../samples/SampleExternalLogin/README.md) for configuration and browser checks.
+
+## Optional network faults
+
+`EnableNetworkFaults=true` adds a local HTTP fault fixture without requiring containers.
+The [network fault guide](network-faults.md) covers retries, circuit recovery, stalls, interrupted bodies, and cleanup.
+The isolated verification script refuses an already running AppHost and preserves existing topology data.
+
+## Optional HTTP JSON discovery
+
+`EnableServiceDiscovery=true` starts a local catalog for the existing sample backends.
+Use the [discovery walkthrough](service-discovery-sample.md) to configure a separate cluster and verify membership, stale handling, and recovery.
+The default gRPC registration remains unchanged.
+
+## Inspect sample telemetry registration
+
+Set `EnableTelemetryDiagnostics=true` for a redacted startup report in sample resource console logs.
+The default remains disabled. See [telemetry configuration](telemetry-configuration.md) for scope and verification.

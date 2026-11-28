@@ -59,6 +59,7 @@ public static class Extensions
                     .AddHttpClientInstrumentation()
                     .AddMeter("Yarp.ReverseProxy")
                     .AddMeter("Wafish.Plugin.Metrics")
+                    .AddMeter("Wafish.Plugin.Compression")
                     .AddRuntimeInstrumentation();
             })
             .WithTracing(tracing =>
@@ -85,6 +86,12 @@ public static class Extensions
         if (useOtlpExporter)
         {
             builder.Services.AddOpenTelemetry().UseOtlpExporter();
+        }
+
+        if (builder.Configuration.GetValue<bool>("Sample:TelemetryDiagnostics") &&
+            (builder.Environment.IsDevelopment() || builder.Configuration.GetValue<bool>("Sample:Orchestrated")))
+        {
+            builder.Services.AddSingleton<IHostedService>(new TelemetryConfigurationReport(useOtlpExporter));
         }
 
         // Uncomment the following lines to enable the Azure Monitor exporter (requires the Azure.Monitor.OpenTelemetry.AspNetCore package)

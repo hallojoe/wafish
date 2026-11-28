@@ -47,6 +47,8 @@ public sealed class RequestRetryBindingOptions
 
 public sealed record RateLimitExecutionConfig
 {
+    /// <summary>Trusted route cost per request. Unit cost preserves existing behavior.</summary>
+    public int RequestCost { get; init; } = 1;
     public bool Enabled { get; init; }
     public RateLimitAlgorithm Algorithm { get; init; } = RateLimitAlgorithm.FixedWindow;
     public int PermitLimit { get; init; } = 100;
@@ -76,6 +78,11 @@ public sealed record RedisRateLimitExecutionConfig
     public int BurstBalance { get; init; }
     public int? BurstLimit { get; init; }
     public int? BurstWindowSeconds { get; init; }
+    /// <summary>Optional authenticated tenant partition. Omission preserves client-IP quotas.</summary>
+    public RedisTenantPartitionOptions? TenantPartition { get; init; }
+    /// <summary>Derived during compilation. Serialized input cannot provide trusted keys.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public RedisTenantPartitionPolicy? CompiledTenantPartition { get; init; }
 }
 
 public sealed record ProxyLogBindingExecutionConfig
@@ -128,7 +135,12 @@ public sealed record CompressionExecutionConfig
 {
     public bool Enabled { get; init; } = true;
     public int MinResponseSize { get; init; } = 1024;
+    /// <summary>Flush each compressed write for incremental delivery. Requires a zero minimum response size.</summary>
+    public bool FlushAfterWrite { get; init; }
     public string CompressionLevel { get; init; } = "Optimal";
+    public string[]? AllowedEncodings { get; init; }
+    public string? BrotliCompressionLevel { get; init; }
+    public string? GzipCompressionLevel { get; init; }
     public string[] MimeTypes { get; init; } =
     [
         "text/plain",

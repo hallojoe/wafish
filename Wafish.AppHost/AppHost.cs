@@ -3,6 +3,7 @@ using Aspire.Hosting.ApplicationModel;
 using Wafish.AppHost;
 
 var builder = DistributedApplication.CreateBuilder(args);
+var telemetryDiagnostics = builder.Configuration.GetValue<bool>("EnableTelemetryDiagnostics") ? "true" : "false";
 var topology = TopologyState.Read(builder.Configuration, builder.AppHostDirectory);
 using var topologyLease = topology.Acquire();
 if (builder.Configuration.GetValue<bool>("EnableSonarQube"))
@@ -28,6 +29,7 @@ IResourceBuilder<ProjectResource> AddGateway(string name, bool registration) => 
         url.DisplayLocation = UrlDisplayLocation.DetailsOnly;
     })
     .WithEnvironment("Sample__Orchestrated", "true")
+    .WithEnvironment("Sample__TelemetryDiagnostics", telemetryDiagnostics)
     .WithEnvironment("ASPNETCORE_ENVIRONMENT", "Development")
     .WithEnvironment("ASPNETCORE_AUTO_BROWSER", "0")
     .WithEnvironment("Gateway__Registration__Enabled", registration ? "true" : "false")
@@ -40,6 +42,21 @@ IResourceBuilder<ProjectResource> AddGateway(string name, bool registration) => 
 
 if (builder.Configuration.GetValue<bool>("EnableExternalLogin")) builder.AddExternalLogin(topology);
 
+if (builder.Configuration.GetValue<bool>("EnableNetworkFaults"))
+{
+    // The controlled transport fixture uses loopback HTTP and needs no container runtime.
+    var faults = builder.AddProject<Projects.Backend>("fault-backend", project =>
+        { project.ExcludeLaunchProfile = true; project.ExcludeKestrelEndpoints = true; })
+        .WithHttpEndpoint(name: "http", isProxied: false)
+        .WithUrlForEndpoint("http", url => { url.Url = "/benchmark/manifest"; url.DisplayText = "Fault fixture"; })
+        .WithHttpHealthCheck("/health");
+    faults.WithArgs(context =>
+    {
+        context.Args.Add("--transport-faults=true");
+        context.Args.Add(ReferenceExpression.Create($"--listen-url={faults.GetEndpoint("http")}"));
+    });
+}
+
 var gateway = AddGateway("gateway", true);
 var backends = new List<IResourceBuilder<ProjectResource>>();
 
@@ -50,6 +67,7 @@ foreach (var instance in new[] { "backend-one", "backend-two" })
         .WithHttpEndpoint(name: "http", env: "BACKEND_HTTP_PORT", isProxied: false)
         .WithUrlForEndpoint("http", url => { url.Url = "/api/local-service/instance"; url.DisplayText = "Backend instance"; })
         .WithEnvironment("Sample__Orchestrated", "true")
+        .WithEnvironment("Sample__TelemetryDiagnostics", telemetryDiagnostics)
         .WithEnvironment("Gateway__Registration__Enabled", "true")
         .WithEnvironment("Gateway__Registration__GatewayUrl", gateway.GetEndpoint("http"))
         .WithEnvironment("Gateway__Registration__GrpcUrl", gateway.GetEndpoint("grpc"))
@@ -66,6 +84,19 @@ foreach (var instance in new[] { "backend-one", "backend-two" })
         .WaitFor(gateway);
     backends.Add(backend);
     backend.WithEnvironment("Gateway__Registration__DestinationAddress", backend.GetEndpoint("http"));
+}
+
+if (builder.Configuration.GetValue<bool>("EnableServiceDiscovery"))
+{
+    var catalog = builder.AddProject<Projects.SampleDiscoveryCatalog>("discovery-catalog", project =>
+        { project.ExcludeLaunchProfile = true; project.ExcludeKestrelEndpoints = true; })
+        .WithHttpEndpoint(name: "http", env: "CATALOG_HTTP_PORT", isProxied: false)
+        .WithEnvironment("Sample__Orchestrated", "true")
+        .WithEnvironment("Sample__TelemetryDiagnostics", telemetryDiagnostics)
+        .WithUrlForEndpoint("http", url => { url.Url = "/catalog"; url.DisplayText = "HTTP JSON catalog"; })
+        .WithHttpHealthCheck("/health");
+    foreach (var backend in backends)
+        catalog.WithEnvironment($"Catalog__Backends__{backend.Resource.Name}", backend.GetEndpoint("http")).WaitFor(backend);
 }
 
 IResourceBuilder<ProjectResource>? secondGateway = null;

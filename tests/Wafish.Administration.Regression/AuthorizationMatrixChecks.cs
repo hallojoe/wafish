@@ -55,12 +55,14 @@ internal static class AuthorizationMatrixChecks
                 }
                 foreach (var action in actions)
                 {
-                    var isEntry = action.Action.ControllerTypeInfo == typeof(Wafish.Dashboard.Modules.Dashboard.Controllers.DashboardAuthController)
-                        && action.Action.ActionName is "Login" or "Logout";
+                    var isEntry = (action.Action.ControllerTypeInfo == typeof(Wafish.Dashboard.Modules.Dashboard.Controllers.DashboardAuthController)
+                        && action.Action.ActionName is "Login" or "Logout")
+                        || (action.Action.ControllerTypeInfo == typeof(Wafish.Dashboard.Modules.Dashboard.Controllers.DashboardWebAuthnController)
+                        && action.Action.ActionName is "BeginLogin" or "CompleteLogin");
                     foreach (var state in new[] { "anonymous", "invalid", "authorized" })
                     {
                         clock.Advance();
-                        var path = "/" + Regex.Replace(action.Route, "\\{[^}]+\\}", "matrix");
+                        var path = "/" + Regex.Replace(action.Route, "\\{[^}]+\\}", match => match.Value.Contains(":guid", StringComparison.Ordinal) ? "00000000-0000-0000-0000-000000000001" : "matrix");
                         using var request = new HttpRequestMessage(new HttpMethod(action.Method), path);
                         request.Headers.Add("X-Test-Authorization-Probe", "true");
                         if (state != "anonymous")

@@ -13,12 +13,12 @@ Bindings attach configuration to a supported route or cluster scope.
 | `external-login` | Require visitor sessions and forward configured API tokens. | [External login](../../src/Wafish.Plugin.ExternalLogin/README.md) |
 | `redirect` | Return validated redirects, including HTTPS upgrades, without a backend. | [Redirect](../../src/Wafish.Plugin.Redirect/README.md) |
 | `waf` | Inspect configured request inputs and enforce allow/deny rules. | [WAF](../../src/Wafish.Plugin.Waf/README.md) |
-| `rate-limit` | Apply local rate limits and named shared quotas. | [Local rate limits](../../src/Wafish.Plugin.RateLimit/README.md) |
-| `rate-limit-redis` | Coordinate Redis quotas, including combined burst and sustained windows. | [Redis rate limits](../../src/Wafish.Plugin.RateLimit.Redis/README.md) |
+| `rate-limit` | Apply weighted local rate limits and named shared quotas. | [Local rate limits](../../src/Wafish.Plugin.RateLimit/README.md) |
+| `rate-limit-redis` | Coordinate Redis quotas by client IP or trusted tenant, including combined burst and sustained windows. | [Redis rate limits](../../src/Wafish.Plugin.RateLimit.Redis/README.md) |
 | `response-cache` | Cache eligible public responses within the process. | [Cache](../../src/Wafish.Plugin.Cache/README.md) |
 | `request-retry` | Retry eligible failures within bounded attempts and time. | [Retry](../../src/Wafish.Plugin.Retry/README.md) |
 | `circuit-breaker` | Control unhealthy destination eligibility and recovery probes. | [Circuit breaker](../../src/Wafish.Plugin.CircuitBreaker/README.md) |
-| `compression` | Negotiate supported response encodings. | [Compression](../../src/Wafish.Plugin.Compression/README.md) |
+| `compression` | Select encodings and levels; measure byte savings and codec cost. | [Compression](../../src/Wafish.Plugin.Compression/README.md) |
 | `traffic-metrics` | Observe route traffic and latency. | [Metrics](../../src/Wafish.Plugin.Metrics/README.md) |
 | `cluster-metrics` | Observe cluster traffic and latency. | [Metrics](../../src/Wafish.Plugin.Metrics/README.md) |
 | `proxy-log` | Capture bounded request metadata with configured redaction. | [Request logs](../../src/Wafish.Plugin.ProxyLog/README.md) |
@@ -65,3 +65,5 @@ External plugin code must cooperate with cancellation and resource ownership.
 - Administration permissions do not establish tenant ownership isolation.
 
 Read the [security boundaries](../security.md) before enabling production policies.
+
+Compression routes can opt into [incremental compressed delivery](../../src/Wafish.Plugin.Compression/README.md#incremental-compressed-responses) with `flushAfterWrite: true` and `minResponseSize: 0`.

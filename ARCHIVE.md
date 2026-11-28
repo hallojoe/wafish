@@ -12185,3 +12185,544 @@ Verification:
 [Retained JSON, CSV, Markdown, and decisions](tests/Wafish.Performance/results/r45-20261128/README.md) record source and environment identity.
 [Operator guidance](docs/performance-budgets.md) defines the gate and its limits.
 R45 retains only initial CI baseline qualification and environment-specific tolerance review in PLAN.md.
+
+
+## R40: Compression savings and cost measurements — 2026-11-28
+
+Added the `Wafish.Plugin.Compression` meter and a runtime-owned `CompressionMetricStore`.
+Counters record accepted input bytes, successful output bytes, response attempts, and estimated codec operation duration.
+Output includes codec headers and trailers. Expansion remains visible in raw byte totals.
+Codec duration excludes producer delays and destination writes or flushes. It does not measure CPU time.
+Completed, cancelled, and faulted attempts remain separate. The middleware records each attempt once and restores the original response stream.
+
+Dimensions contain only configured route ID, one of three encodings, and one of three outcomes.
+The store admits at most 1,024 series and retires removed routes.
+Sample telemetry subscribes to the meter. The legacy middleware constructor remains available.
+No additional response buffering was introduced.
+
+Verification:
+
+- Release solution build passed with zero warnings and errors.
+- All 327 core regression checks passed, including six new compression measurement scenarios.
+- Streaming, protocol properties, allocation-pressure, lifecycle, and sample telemetry checks passed within that suite.
+- All 61 administration checks passed.
+- All 24 package API checks, three isolated consumers, and compatibility rejection tests passed.
+- Changed executable line coverage was 99/114 (86.8%), counting partial coverage conservatively.
+- Changed Markdown links and Git whitespace checks passed. Reviewed API baselines were unchanged.
+
+Measurements describe application body writes, not HTTP framing, TLS, or confirmed network delivery.
+Failed writes can have unknown partial delivery. Use completed outcomes when calculating response savings.
+Exporter retention remains external to the bounded runtime store.
+
+Source entry points:
+
+- [Compression metric store](src/Wafish.Plugin.Compression/CompressionMetricStore.cs).
+- [Compression middleware](src/Wafish.Plugin.Compression/CompressionMiddleware.cs).
+- [Measurement regression checks](tests/Wafish.Regression/CompressionMetricChecks.cs).
+- [Sample telemetry](samples/SampleServiceDefaults/Extensions.cs).
+- [Operator guide](src/Wafish.Plugin.Compression/README.md#compression-measurements).
+
+## R41: Compression algorithm and level policy — 2026-11-28
+
+Routes can restrict compression to Brotli, Gzip, both, or neither.
+Optional per-codec levels override the existing shared level. Omitted fields preserve previous behavior.
+Compilation rejects unknown or duplicate encodings and invalid override levels before persistence.
+Negotiation retains quality values, wildcard rules, identity fallback, and Vary behavior.
+
+Verification:
+
+- Complete Release solution build: zero warnings and errors.
+- Combined R38, R40, and R41 stack: all 335 core checks passed.
+- All 61 administration checks, 24 package API checks, and three isolated consumers passed.
+- Isolated live Redis standalone and cluster checks passed after stack integration.
+- Package compatibility rejection tests passed before integration; package contracts were unchanged by integration.
+- Changed executable line coverage: 23/23 (100%).
+- Four new scenarios cover validation, 70 negotiation combinations, per-codec levels, and persistence rejection.
+
+Source entry points:
+
+- [Policy validation](src/Wafish/Models/CompressionEncodingPolicy.cs).
+- [Policy compiler](src/Wafish.Plugin.Compression/CompressionPolicyCompiler.cs).
+- [Compression middleware](src/Wafish.Plugin.Compression/CompressionMiddleware.cs).
+- [Policy checks](tests/Wafish.Regression/CompressionPolicyChecks.cs).
+- [Configuration guide](src/Wafish.Plugin.Compression/README.md).
+
+## R50: Blue-green cutover walkthrough — 2026-11-28
+
+Added an operator walkthrough using two isolated clusters and one stable demo route.
+Candidate health and backend identity checks precede activation.
+Cutover and targeted rollback preserve route UID, transforms, metadata, and unrelated routes.
+The guide explains credentials, active probes, concurrent-operator limits, in-flight requests, and application rollback limits.
+The Aspire sample demonstrates version selection through distinct instances of the same binary.
+
+Verification:
+
+- Complete Release solution build: zero warnings and errors.
+- All 336 core regression checks passed, including the new blue-green HTTP API scenario.
+- Focused scenario passed independently against isolated backends and gateway storage.
+- New regression executable-line coverage: 82/84 (97.6%). No production code changed.
+- Walkthrough Bash syntax, four collision-guard cases, changed Markdown links, and whitespace checks passed.
+- One rebuild encountered an MSBuild worker exit. The unchanged command passed on retry without build configuration changes.
+
+Source entry points:
+
+- [Operator walkthrough](docs/blue-green.md).
+- [API regression](tests/Wafish.Regression/BlueGreenChecks.cs).
+- [Aspire topology guide](docs/aspire.md).
+
+No packages were published. No application deployment was performed.
+
+## R48: Multiple benchmark destinations — 2026-11-28
+
+Managed comparisons now accept one to eight loopback backend origins and an explicit YARP balancing policy.
+NativeYarp and Wafish receive identical destinations and transport settings.
+The singular backend option remains supported. NativeYarp remains independent of Wafish projects.
+Reports retain destination count, policy, effective manifests, and measured per-destination request counts.
+Counter deltas exclude preflight and warmup. Cache hits and retries can change backend counts relative to client requests.
+
+Verification:
+
+- Complete Release solution build: zero warnings and errors.
+- All 14 benchmark regression checks passed under coverage.
+- All 338 core regression checks passed independently.
+- RoundRobin and FirstAlphabetical distribution matched across native, same-host native, Wafish core, and Wafish full.
+- Two-backend runs passed with exact request accounting for HTTP/1.1, HTTP/2, HTTPS/1.1, and HTTPS/2.
+- Existing single-backend, plugin, streaming, scheduled-arrival, external-mode, and owned-resource cleanup checks passed.
+- Changed benchmark executable-line coverage: 74/77 (96.1%).
+- Linked copies of shared source were merged across modules; partially covered ranges were counted conservatively within each module.
+- Changed Markdown links and whitespace checks passed.
+
+The stateful first suite still requires one backend because its functional scenarios share failure counters.
+External mode cannot configure upstream destinations. Short verification runs do not establish production capacity.
+No packages were published, and no application deployment was performed.
+
+Source entry points:
+
+- [Destination validation](tests/Wafish.Performance/Shared/BenchmarkDestinations.cs).
+- [Native baseline](tests/Wafish.Performance/NativeYarp/Program.cs).
+- [Wafish host](tests/Wafish.Performance/EnhancedYarp/Program.cs).
+- [Managed runner](tests/Wafish.Performance/Runner/Program.cs).
+- [Operator guide](tests/Wafish.Performance/Runner/README.md#multiple-destinations-r48).
+- [Destination checks](tests/Wafish.Regression/BenchmarkReliabilityChecks.Destinations.cs).
+
+## R46: Administration WebAuthn — 2026-11-28
+
+Added opt-in passkeys and FIDO2 security keys for the configured DefaultJwt or CustomJwt administration account.
+Fido2 4.3.3 verifies signatures, origins, relying-party binding, user verification, and counters.
+Single-use ceremonies have bounded storage and two-minute expiry. Login challenges bind to a protected browser cookie.
+Enrollment binds to the active JWT session. Credential changes invalidate pending ceremonies and existing JWT sessions.
+
+Private atomic credential storage has an exclusive process lease, size limits, and a 20-credential maximum.
+Signature counters persist before session creation. Failed writes preserve existing access and credential state.
+Enrollment and removal require credential-management permission and fresh password/TOTP proof.
+Configured TOTP remains required for authenticator login. Password/TOTP login remains the recovery path.
+The React Account page supports enrollment and removal. Sign-in supports authenticators without a password.
+
+Verification:
+
+- Complete Release solution build: zero warnings and errors.
+- All 338 core regression checks and all 71 administration checks passed.
+- The authorization matrix includes all seven new routes across existing authentication modes.
+- Ten focused WebAuthn cases passed, including additional malformed CBOR and wrong-origin enrollment checks after the full suite.
+- Real signed assertions cover origin, RP, signature, user verification, user handle, replay, expiry, counter rollback, and cross-origin rejection.
+- Storage checks cover restart, corruption, exclusive ownership, capacity, stale writes, and failed enrollment, removal, and counter persistence.
+- Changed administration executable-line coverage: 338/350 (96.6%), counting partial ranges conservatively.
+- Frontend lint, 108 component checks, and all 36 browser checks passed.
+- Changed frontend executable-line coverage: 83/83 (100%).
+- The real browser virtual authenticator verifies enrollment, passwordless login, removal, recovery, cookies, and nested route prefixes.
+- All 24 package API checks, three isolated consumers, and compatibility rejection checks passed.
+- The first full administration run exposed shared test audit data. Isolated WebAuthn databases fixed test ownership; the full rerun passed.
+- Changed documentation links and whitespace checks passed.
+
+The feature adds APIs and configuration without removing existing declarations. It remains disabled by default.
+Only one configured account and one process per credential file are supported. It does not add shared multi-host sessions.
+Visitor external login remains separate. No packages were published, and no application was deployed.
+
+Source entry points:
+
+- [Configuration](src/Wafish.Administration/Infrastructure/DashboardWebAuthnOptions.cs).
+- [Verification service](src/Wafish.Administration/Infrastructure/Auth/DashboardWebAuthnService.cs).
+- [Credential storage](src/Wafish.Administration/Infrastructure/Auth/DashboardWebAuthnStore.cs).
+- [Administration API](src/Wafish.Administration/Modules/Dashboard/Controllers/DashboardWebAuthnController.cs).
+- [Browser adapter](src/Wafish.ReactUi/ClientApp/src/api/webauthn.ts).
+- [Security checks](tests/Wafish.Administration.Regression/WebAuthnChecks.Security.cs).
+- [Configuration and recovery guide](docs/administration-webauthn.md).
+
+## R37: Trusted Redis tenant quotas — 2026-11-28
+
+Added optional tenant partitions to route-scoped Redis quotas. Client-IP partitioning remains the default.
+Tenant selection requires an authenticated identity, exact authentication type, claim type, issuer, and original issuer.
+A bounded allowlist provisions 1–1024 exact tenant IDs per route. Unknown, missing, ambiguous, or oversized identities are rejected.
+Identity rejection precedes Redis access and forwarding, including FailOpen routes.
+
+Compilation creates immutable opaque tenant keys. Request processing does not create partitions or hash request values.
+Existing tenants retain their counters when the allowlist changes. Routes, trust settings, and deployment prefixes remain isolated.
+Tenant policies bound window length and token-bucket burst capacity. Existing Lua operations and IP keys remain unchanged.
+
+Verification:
+
+- Complete Release solution build: zero warnings and errors.
+- All 343 core regression checks and all 71 administration checks passed.
+- Five focused tenant cases cover compiler/schema bounds, immutable maps, trusted claims, cardinality, isolation, mutation rejection, and real HTTP fallback.
+- Additional enabled/disabled candidate checks passed after the full suite. Invalid claim whitespace and window bounds preserved active and stored state.
+- Changed production executable-line coverage: 57/57 (100%).
+- Isolated Redis 7.4.8 standalone and single-primary cluster checks passed for all four algorithms.
+- Concurrent clients share tenant quotas across addresses. Unknown tenants allocate no Redis keys.
+- Live checks cover other tenants, routes, prefixes, allowlist expansion, positive bounded TTLs, and natural expiry.
+- Existing Redis outage, reconnect, interrupted-operation, cancellation, and dual-window checks passed.
+- All 24 package API checks, three isolated consumers, and compatibility rejection checks passed.
+- Changed Markdown links and whitespace checks passed.
+
+New configuration and public policy types are additive. No existing store interface changed.
+Hosts remain responsible for authenticating principals before the gateway pipeline.
+Dynamic tenant onboarding needs a separate admission and eviction policy. Cross-route tenant groups and multiple issuers are not added.
+No packages were published, and no application deployment was performed.
+
+Source entry points:
+
+- [Policy compilation](src/Wafish/Models/RedisTenantPartitionPolicy.cs).
+- [Identity resolution](src/Wafish.Plugin.RateLimit.Redis/RedisTenantIdentity.cs).
+- [Redis middleware](src/Wafish.Plugin.RateLimit.Redis/Middleware/RedisRateLimitMiddleware.cs).
+- [Tenant checks](tests/Wafish.Regression/RedisTenantChecks.cs).
+- [Live checks](tests/Wafish.Regression/RedisTenantChecks.Live.cs).
+- [Configuration guide](src/Wafish.Plugin.RateLimit.Redis/README.md#trusted-tenant-quotas).
+
+
+## R39: Weighted local request costs — 2026-11-28
+
+Trusted route configuration now assigns request costs for fixed windows, sliding windows, and token buckets.
+Costs default to one and must fit the configured capacity. Concurrency retains unit costs.
+The runtime acquires all permits atomically through additive optional store interfaces.
+Existing custom stores remain supported for unit costs. Unsupported weighted policies fail before persistence.
+
+Named quota members can use different costs. Changing a route cost preserves existing counters.
+Queues count permits and retain partition ownership. Cancellation does not partially charge queued costs.
+Retry headers and JSON preserve large integer seconds without 32-bit overflow.
+
+Verification:
+
+- Complete Release solution: zero warnings and errors.
+- All 348 core regression checks and all 71 administration checks passed.
+- Nine explicit lifetime checks passed.
+- Five focused scenarios cover validation, mixed-cost sharing, atomic rejection, retry metadata, native queues, cancellation, and ownership.
+- Real HTTP bindings reject invalid enabled and disabled policies without changing stored or active configuration.
+- Changed production executable-line coverage: 40/40 (100%).
+- All 24 package API checks, three isolated consumers, and compatibility rejection checks passed.
+- Changed Markdown links and whitespace checks passed.
+
+Existing store interfaces are unchanged. Upgrade hosts and custom stores before enabling weighted costs.
+Redis quotas continue to charge one request per acquisition. No packages were published or applications deployed.
+
+Source entry points:
+
+- [Cost validation](src/Wafish/Models/LocalRequestCostPolicy.cs).
+- [Optional store contracts](src/Wafish/Infrastructure/State/IWeightedRateLimiterStore.cs).
+- [Owned acquisition](src/Wafish.Runtime/Infrastructure/State/InMemoryRateLimiterStore.cs).
+- [Middleware](src/Wafish.Plugin.RateLimit/Middleware/RateLimitMiddleware.cs).
+- [Regression checks](tests/Wafish.Regression/WeightedQuotaChecks.cs).
+- [Configuration guide](src/Wafish.Plugin.RateLimit/README.md#weighted-request-costs).
+
+
+## R52: Cancellable sample streaming — 2026-11-28
+
+Added `/api/local-service/stream` with bounded newline-delimited JSON records.
+The endpoint validates record count, interval, and total scheduled duration before transmission.
+It flushes each record, propagates request cancellation, and logs final counts without payloads.
+Each record retains the sample backend identity and trace ID.
+
+The response uses `Cache-Control: no-store, no-transform` to preserve incremental delivery through active gateway bindings.
+Live checks exposed buffering for small proxied Gzip records without no-transform.
+R57 records the remaining codec flush policy, compatibility requirements, and acceptance checks.
+The walkthrough covers cancellation, cache exclusion, compression bypass, and retry deadlines without partial-response replay.
+
+Verification:
+
+- Complete Release solution: zero warnings and errors.
+- All 351 core regression checks passed.
+- Three focused real-HTTP streaming scenarios passed under coverage.
+- Both codec requests preserve early delivery through no-transform. Disconnects stop backend work.
+- Retry deadlines interrupt started responses without replay. Repeated completed streams bypass cache storage.
+- Separate sample identity, telemetry, and deployment checks passed.
+- Changed sample executable-line coverage: 23/23 (100%).
+- Changed Markdown links and whitespace checks passed.
+
+The sample has no resume protocol or persistent data. Scheduled duration excludes transport delays and client backpressure.
+Production plugin defaults are unchanged. No packages were published or applications deployed.
+
+Source entry points:
+
+- [Controller and records](samples/SampleLocalService/Controllers/LocalServiceController.cs).
+- [HTTP examples](samples/SampleLocalService/SampleLocalService.http).
+- [Walkthrough](docs/cancellable-streaming.md).
+- [Regression checks](tests/Wafish.Regression/SampleStreamingChecks.cs).
+
+
+## R57: Incremental compressed delivery — 2026-11-28
+
+Added opt-in route `flushAfterWrite` with a required zero compression threshold.
+Each successful compressed write flushes the codec and destination. Existing defaults and exclusions remain unchanged.
+Invalid combinations fail before persistence, including disabled bindings. No additional response buffer is allocated.
+The setting does not reconstruct backend flush boundaries. The sample retains its explicit no-transform directive.
+
+Verification:
+
+- Complete Release solution: zero warnings and errors.
+- All 355 core regression checks and all 71 administration checks passed.
+- Four focused scenarios verify validation, real Gzip/Brotli delivery, complete trailers, no-transform, cancellation, and deadline interruption without replay.
+- Changed production executable-line coverage: 7/7 (100%).
+- Explicit allocation-pressure and generated protocol checks passed.
+- All 24 package API checks, three isolated consumers, and compatibility rejection checks passed.
+- One consumer build failed without a compiler diagnostic. Verification passed against the same packages on retry.
+- Changed Markdown links and whitespace checks passed.
+
+A short diagnostic sent 2,048 writes of 960 repeated bytes into a non-buffering sink.
+Gzip output increased from 14,320 to 36,909 bytes; measured throughput changed from 849 to 387 MiB/s.
+Brotli output increased from 48 to 22,564 bytes; measured throughput changed from 374 to 203 MiB/s.
+Managed allocation remained approximately 5.3 KiB per response. Native state is outside that measurement.
+These instrumented local measurements illustrate costs, not production capacity or qualified CI baselines.
+
+Upgrade gateway hosts before enabling the new setting. No packages were published or applications deployed.
+
+Source entry points:
+
+- [Compression writes](src/Wafish.Plugin.Compression/CompressionMiddleware.cs).
+- [Policy validation](src/Wafish/Models/CompressionEncodingPolicy.cs).
+- [Regression checks](tests/Wafish.Regression/StreamingCompressionChecks.cs).
+- [Configuration guide](src/Wafish.Plugin.Compression/README.md#incremental-compressed-responses).
+
+
+## R49: Optional local network faults — 2026-11-28
+
+Added `EnableNetworkFaults` to the AppHost. The optional `fault-backend` reuses bounded benchmark transport fixtures.
+The resource uses an assigned loopback HTTP endpoint and requires no container runtime.
+Default resources, ordinary backend traffic, and production plugin defaults remain unchanged.
+No proxy routes or bindings are created automatically by the resource registration.
+
+The isolated verification script starts its own topology, database directory, and generated credential.
+It creates exact-match demo routes and real retry/circuit bindings, then checks recovery and cleanup.
+The guide covers direct fixture access, counter reset, gateway policies, partial bodies, and removal.
+Live verification also corrected the blue-green guide's administration prefix to `/wafish/api`.
+
+Verification:
+
+- Release AppHost and complete solution builds: zero warnings and errors.
+- Changed AppHost executable-line coverage: 13/13 (100%), collected through actual Aspire starts.
+- Two transient failures recovered on the third attempt, with matching retry headers and backend counters.
+- Two failures opened a circuit. Blocked traffic did not reach the backend; a successful probe restored forwarding.
+- Stalls reached deadlines, cancelled backend work, and recovered. Truncation interrupted the body without a false complete response.
+- Transport fault counters confirmed single attempts and drained work.
+- Scenario configuration was removed. Restarting with the flag disabled restored the default resource graph.
+- Separate sample deployment checks and Python syntax verification passed.
+- Changed Markdown links and whitespace checks passed. The AppHost was stopped after verification.
+
+The first instrumented attempt required an attached coverage collector. A subsequent API-path mismatch was corrected before the successful run.
+No packages were published or applications deployed. Existing persistent topology data and container volumes were preserved.
+
+Source entry points:
+
+- [Resource registration](Wafish.AppHost/AppHost.cs).
+- [Fault backend](tests/Wafish.Performance/Backend/Program.cs).
+- [Owned scenario checks](scripts/check-network-faults.py).
+- [Walkthrough](docs/network-faults.md).
+
+
+## R51: Optional HTTP JSON discovery sample — 2026-11-28
+
+Added `EnableServiceDiscovery` and a bounded loopback catalog for the two sample backends.
+The catalog accepts configured backend identifiers and explicit healthy, unavailable, or malformed modes.
+Empty healthy discovery removes destinations. Invalid controls leave the selection unchanged.
+The default topology and existing gRPC registration remain independent.
+
+The walkthrough and isolated verification script create real service-discovery bindings on a separate demo cluster.
+They cover membership changes, stable address-derived identities, refresh failures, stale rejection, and recovery.
+The script owns its temporary database, topology, routes, generated credential, and cleanup.
+No bindings are created automatically by the optional resource.
+
+Verification:
+
+- Release AppHost, sample, regression, and full solution builds passed with zero warnings and errors.
+- All 357 core regression checks passed. Two catalog checks cover validation, concurrency, HTTP responses, and OpenAPI.
+- Changed production executable-line coverage: 81/83 (97.6%), combining focused checks and instrumented Aspire starts.
+- Live discovery reached both backends, removed and restored destinations without changing their identities.
+- Malformed and unavailable catalogs exposed failures, retained fresh destinations, rejected stale traffic, and recovered.
+- Healthy empty discovery removed destinations without reporting a registry failure.
+- Original gRPC routes remained available. Disabling the profile restored the default topology.
+- The optional network-fault scenario and three sample deployment checks passed again.
+- Python syntax, changed Markdown links, and whitespace checks passed. No AppHosts remained running.
+
+The initial live check used an invalid one-second refresh. The final sample uses the schema's five-second minimum.
+No production plugin defaults changed. No packages were published or services deployed.
+
+Source entry points:
+
+- [Optional topology](Wafish.AppHost/AppHost.cs).
+- [Bounded catalog](samples/SampleDiscoveryCatalog/DiscoveryCatalog.cs).
+- [Catalog checks](tests/Wafish.Regression/DiscoveryCatalogChecks.cs).
+- [Owned live verification](scripts/check-service-discovery.py).
+- [Walkthrough](docs/service-discovery-sample.md).
+
+
+## R45: Qualify the initial CI performance baseline — 2026-11-28
+
+Selected [run 46111207302](https://github.com/hallojoe/wafish/actions/runs/46111207302) as the initial baseline.
+All baseline, plugin, and streaming profiles returned `baseline_ready` without request failures.
+The measured source was `f7385ac58179a733cb0a76eaf81131d153ff18ec`, with a clean checkout.
+Reports identify .NET 10.0.15, Ubuntu 24.04.5, X64, four logical processors, and Intel Xeon 6975P-C.
+
+The earlier three-second warmup run failed baseline and plugin noise limits.
+First repetitions differed substantially from later repetitions, suggesting incomplete warmup.
+The workflow now uses twenty-second warmups and a sixty-minute job limit.
+Measurement duration, repetitions, concurrency, workload, regression budgets, and noise limits remain unchanged.
+The qualified run's maximum P99 spreads were 16.92%, 12.88%, and 2.01% across its three profiles.
+
+A compatible [repeat run](https://github.com/hallojoe/wafish/actions/runs/46112707318) measured the same source independently.
+Plugins and streaming passed. The baseline profile failed one P99 noise check.
+Wafish core's plain-text P99 spread reached 50.68%, above the 40% limit, despite an improved median.
+The repeat had no request failures. Its other 44 metric comparisons passed.
+The workflow correctly failed the noisy comparison and did not promote its reports.
+This validates actionable comparison and noise rejection; it does not claim that every hosted run is stable.
+Threshold review retained all existing conservative limits. No samples were removed and no limits were relaxed.
+
+Verification:
+
+- Qualification and repeat CI jobs built the complete Release solution and ran mandatory workload preflight.
+- All three initial profiles qualified. Their raw report hashes match the retained comparison evidence.
+- The repeat verified baseline provenance, downloaded its inputs, and produced compatible per-metric decisions.
+- Local replay reproduced all three qualification decisions and all repeat decisions, including exit code 5 for noise.
+- All 15 deterministic comparator checks passed, including incompatible metadata, request failures, noise, and regressions.
+- Changed Markdown links, policy identity, and whitespace checks passed.
+- Raw JSON, CSV, Markdown, decisions, and policy remain in identified CI artifacts until 2027-02-26.
+- The qualification record includes report and artifact hashes for independent inspection.
+
+The initial baseline requirement is complete. The repeat remains a failed candidate and is recorded as such.
+Future candidates must satisfy compatibility and noise checks before performance approval.
+No application behavior or budget thresholds changed. No packages were published or services deployed.
+
+Source entry points:
+
+- [CI workflow](.github/workflows/performance-budgets.yml).
+- [Comparator](scripts/check-performance-budgets.py).
+- [Comparator checks](scripts/test-performance-budgets.py).
+- [Budget policy](tests/Wafish.Performance/budgets.json).
+- [Operator guide](docs/performance-budgets.md).
+- [Qualification and repeat evidence](docs/performance-baseline-2026-11.md).
+## R53: Redacted local telemetry configuration — 2026-11-28
+
+Added an opt-in startup console report to sample service defaults.
+It describes OTLP registration for each signal, registered instrumentation, logging options, and exact health-path trace filtering.
+Only fixed labels and registration flags enter the report. It never serializes configuration values.
+Collector URLs, headers, credentials, resource attributes, configured names, probe paths, and payload data remain absent.
+The report has no HTTP endpoint and bypasses the OpenTelemetry logging provider.
+Process console collectors, including Aspire, can retain it.
+
+`Sample:TelemetryDiagnostics` requires Development or the explicit orchestrated sample profile.
+The AppHost's `EnableTelemetryDiagnostics` switch includes both gateways, both backends, and the optional discovery catalog.
+Both switches default to false. Registration snapshots remain unchanged after later configuration edits.
+The report does not claim collector health, successful export, or visibility into additional host registrations.
+
+Verification:
+
+- Release solution build: zero warnings and errors.
+- All 359 core regression checks passed, including sample contracts and registration/operations contracts.
+- Focused checks verified local opt-in, production suppression, absent HTTP routes, exporter-free output, redaction, and snapshot stability.
+- Changed executable-line coverage: 26/26 (100%), combining focused checks with instrumented Aspire starts.
+- Live Aspire checks verified OTLP reports from all five eligible resources and no reports from the default topology.
+- Python syntax, changed Markdown links, and whitespace checks passed.
+- The owned topology stopped; generated credentials and temporary data were removed.
+
+No production package behavior changed. No packages were published or services deployed.
+
+Source entry points:
+
+- [Report](samples/SampleServiceDefaults/TelemetryConfigurationReport.cs).
+- [Registration](samples/SampleServiceDefaults/Extensions.cs).
+- [Focused checks](tests/Wafish.Regression/TelemetryConfigurationChecks.cs).
+- [Live verification](scripts/check-telemetry-configuration.py).
+- [Operator guide](docs/telemetry-configuration.md).
+
+
+## R54: Idempotent synthetic orders — 2026-11-28
+
+Added a synthetic order API with bounded process-local idempotency.
+One validated key and product/quantity pair commits one order under concurrent requests.
+Duplicates replay the original 201 result and relative location. Conflicting payloads return 409 without mutation.
+The service retains at most 1,024 orders for five minutes and never evicts unexpired entries for new keys.
+Monotonic expiry permits later key reuse. Replays do not extend retention.
+Reads return retained orders or 404. Capacity returns 503 with retry guidance; existing keys still replay.
+
+Keys, body size, product choices, and quantities are bounded. Unknown JSON properties are rejected.
+Only synthetic product and quantity data are accepted. No external writes or production data are involved.
+The sample exposes OpenAPI in Development and the orchestrated profile.
+The guide requires one backend or a dedicated single-destination gateway route.
+Default load-balanced backends have independent state. Restart and expiry reset the guarantee.
+
+Verification:
+
+- Release solution build: zero warnings and errors.
+- All 363 core regression checks passed, including sample contracts and deployment checks.
+- Four focused cases covered 64 concurrent duplicates, conflicts, cancellation, capacity, expiry, and clock adjustment.
+- HTTP checks verified validation, body bounds, replay headers, relative locations, no-store behavior, and OpenAPI metadata.
+- A real gateway retry recovered a committed order after a bodyless 503 without creating another result.
+- Changed executable-line coverage: 66/70 (94.3%); sample startup lines were not instrumented by the focused fixture.
+- Changed Markdown links and whitespace checks passed. All fixture-owned hosts were disposed.
+
+Initial checks found that oversized bodies reached the default 500 exception response.
+A bounded-request exception handler now returns 413 Problem Details without exposing exception details.
+The retry fixture was corrected to emit a bodyless failure, preserving existing retry eligibility rules.
+The final complete suite passed after both corrections.
+No production plugin defaults changed. No packages were published or services deployed.
+
+Source entry points:
+
+- [Order service](samples/SampleLocalService/Services/SampleOrderService.cs).
+- [HTTP controller](samples/SampleLocalService/Controllers/SampleOrdersController.cs).
+- [Regression checks](tests/Wafish.Regression/SampleOrderChecks.cs).
+- [Walkthrough](docs/idempotent-sample-orders.md).
+
+
+## R55: Private saved operator views — 2026-11-28
+
+Implemented named table filters and column choices, plus log and audit server filters.
+The last selected default restores after sign-in or page reload.
+SQLite migration 023 stores preferences separately from gateway configuration.
+An optional repository contract preserves compatibility with existing storage providers.
+
+Verified administration identities determine ownership. Clients cannot choose another owner.
+Basic and JWT accounts retain views across sessions. Custom delegates require one unambiguous authenticated subject.
+API-key and anonymous modes cannot identify individuals and therefore cannot save private views.
+Preferences contain explicit settings only; credentials and row payloads are excluded.
+No browser storage was added. Authentication changes cancel preference requests and clear component state.
+
+Bounded requests, names, filters, columns, and repository capacity limit retained data.
+Transactions enforce one default per workspace, unique names, optimistic revisions, and rollback.
+Read permission permits personal preference writes without granting gateway configuration rights.
+Writes require an explicit request header and reject foreign origins.
+Failed writes preserve filters and name drafts. Reload resolves stale revisions without replacing drafts.
+Removed columns fall back safely; at least one current column remains visible.
+
+Verification:
+
+- Release solution build passed with zero warnings and errors.
+- All 368 core regression checks passed, including storage, contracts, and configuration transaction checks.
+- All 71 administration checks passed, including the expanded authorization matrix.
+- All 116 component checks passed; frontend lint passed.
+- All 38 browser checks passed. Both saved-view cases passed again after the final draft-recovery adjustment.
+- Browser checks covered sign-out, renewed sign-in, reload, columns, server filters, conflicts, and accessibility.
+- The final saved-view screenshot was inspected for layout and visible state.
+- Five focused cases covered isolation, concurrent writes, rollback, capacity, validation, account renewal, and unsupported identities.
+- Changed executable-line coverage: backend 169/172 (98.3%); frontend 104/108 (96.3%).
+- All 24 package API checks and three isolated consumers passed. Negative compatibility checks passed.
+- One package run failed when MSBuild workers exited prematurely. The unchanged command and full package verification passed on retry.
+- Changed Markdown links and whitespace checks passed. Fixture-owned hosts completed cleanup.
+
+No gateway configuration contract changed. No packages were published or services deployed.
+
+Source entry points:
+
+- [Identity derivation](src/Wafish.Administration/Infrastructure/Auth/DashboardUserIdentity.cs).
+- [Preference API](src/Wafish.Administration/Modules/Dashboard/Controllers/OperatorViewsController.cs).
+- [Optional storage contract](src/Wafish.Storage.Abstractions/Storage/IOperatorViewRepository.cs).
+- [SQLite repository](src/Wafish.Storage.Sqlite/SqliteOperatorViewRepository.cs).
+- [Console controls](src/Wafish.ReactUi/ClientApp/src/components/saved-views.tsx).
+- [Regression checks](tests/Wafish.Regression/OperatorViewChecks.cs).
+- [Operator guide](docs/operator-views.md).

@@ -135,8 +135,26 @@ Policy fingerprints use effective algorithm settings and cannot be supplied by b
 The runtime's rate-limit compiler checks policy conflicts before persistence. Preview does not allocate limiter state.
 See [configuration and limits](../Wafish.Plugin.RateLimit/README.md#named-route-quotas).
 
+## Compression encoding policy
+
+[CompressionEncodingPolicy](Models/CompressionEncodingPolicy.cs) validates optional encoding restrictions and per-encoding levels.
+Compilation copies the encoding list. Omitted fields preserve the shared level and both supported encodings.
+See [configuration](../Wafish.Plugin.Compression/README.md#encoding-restrictions-and-separate-levels).
+
 ## Combined Redis quota validation
 
 [RedisDualWindowPolicy](Models/RedisDualWindowPolicy.cs) validates paired limits and windows for the opt-in `DualWindow` algorithm.
 Execution plans retain validated immutable settings. Existing Redis algorithms retain their defaults.
 See [configuration and atomic admission](../Wafish.Plugin.RateLimit.Redis/README.md#combined-burst-and-sustained-quotas).
+
+## Trusted Redis tenant partitions
+
+[RedisTenantPartitionPolicy](Models/RedisTenantPartitionPolicy.cs) validates explicit claim trust and bounded tenant allowlists.
+Compiled immutable keys preserve existing tenants when provisioning changes. Omitted tenant options preserve client-IP quotas.
+See [tenant configuration and limits](../Wafish.Plugin.RateLimit.Redis/README.md#trusted-tenant-quotas).
+
+## Local request costs
+
+[LocalRequestCostPolicy](Models/LocalRequestCostPolicy.cs) validates trusted route costs for token and window limits.
+Costs default to one and remain outside quota identity fingerprints. Named quota members can therefore use different costs.
+The [optional weighted store contracts](Infrastructure/State/IWeightedRateLimiterStore.cs) preserve existing unit-cost implementations.
