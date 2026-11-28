@@ -93,7 +93,7 @@ public sealed partial class ExternalLoginRuntime
             html.Append("</li>");
         }
         html.Append("</ul><p>Account changes sign out all sessions for this account. The final login method cannot be removed.</p>");
-        if (!recent) html.Append("<p>Sign in again before changing login methods. Google users must authenticate with Google within the last five minutes. Account selection alone is insufficient. Use a private browser window for a fresh Google sign-in.</p><a href=\"").Append(Prefix).Append("/login?returnUrl=").Append(Uri.EscapeDataString(VisitorAccountLinking.Page)).Append("\">Sign in again</a>");
+        if (!recent) html.Append("<p>Sign in again before changing login methods. Google must provide proof of authentication within the last five minutes. Account selection alone is insufficient. If Google cannot provide this proof, contact the site operator.</p><a href=\"").Append(Prefix).Append("/login?returnUrl=").Append(Uri.EscapeDataString(VisitorAccountLinking.Page)).Append("\">Sign in again</a>");
         else
         {
             html.Append("<h2>Link another login</h2>");

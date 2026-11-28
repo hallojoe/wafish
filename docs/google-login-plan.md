@@ -1,6 +1,6 @@
 # Direct Google login implementation plan
 
-Requested: 2026-11-28. Status: IMPLEMENTED; credentialed Google browser acceptance remains pending.
+Requested: 2026-11-28. Status: IMPLEMENTED; remaining credentialed Google browser acceptance is DEFERRED at the user's request.
 Microsoft setup remains deferred. Existing GitHub login must continue to work.
 
 ## Callback and credentials
@@ -115,7 +115,10 @@ Source: [route enforcement](../src/Wafish.Plugin.ExternalLogin/ExternalLoginRunt
 
 ## 4. Account-linking compatibility gate
 
-Google linking now requests `prompt=select_account` and an essential signed `auth_time` claim.
+Google linking requests `prompt=select_account` and an essential signed `auth_time` claim.
+Google requires a published, verified app with Session age claims enabled.
+See [Google Security Bundle setup](https://developers.google.com/identity/siwg/security-bundle#setup).
+Live testing confirmed this application currently omits `auth_time`, including after fresh two-factor authentication.
 It requires actual authentication within five minutes for the initiating session and the linked Google identity.
 Missing, malformed, duplicate, future, or old timestamps cannot authorize account changes.
 Account selection alone does not renew authentication. Ordinary login and API access remain available.
@@ -124,7 +127,8 @@ See [the enforced contract](visitor-account-linking.md#google-compatibility) and
 
 Original-session binding, CSRF, consent, replay prevention, uniqueness, and account revision checks remain enforced.
 The direct sample enables linking only with `EnableVisitorAccountLinking=true`.
-Automated signed-token fixtures verify the contract. Real Google linking acceptance remains pending.
+Automated signed-token fixtures verify the contract. Real Google linking acceptance is deferred at the user's request.
+See the [deferred decision](#deferred-google-linking-decision) below.
 
 Source: [OIDC linking challenge](../src/Wafish.Plugin.ExternalLogin/ExternalLoginExtensions.cs),
 [link proof](../src/Wafish.Plugin.ExternalLogin/VisitorAccountLinking.cs),
@@ -177,10 +181,49 @@ Account records and signing keys remain intact during a GitHub-to-combined resta
 [Direct-profile checks](../scripts/check-direct-login.py) verify Aspire readiness, profile isolation, restart, signing keys, and conflicting flags.
 Google linking enforces signed recent authentication in account actions and callbacks.
 Follow the [sample startup instructions](../samples/SampleExternalLogin/README.md#direct-google-profile) for interactive acceptance.
-Credentialed Google consent, cancellation, and browser logout remain pending. Microsoft setup remains deferred.
+Credentialed Google login, protected pages, and support ticket creation were observed.
+Cancellation and both Google browser logout checks are deferred at the user's request.
+These checks do not block PR #76. Their deferral does not establish successful acceptance.
+Microsoft setup remains deferred.
+
+## Deferred Google linking decision
+
+Decision: **DEFERRED**, 2026-11-28, at the user's request. Keep ordinary Google login available.
+Retain the strict authentication-time requirement. Do not add an automatic fallback or change Google application settings.
+
+Observed blocker: Google returned no `auth_time` at token validation or ticket creation.
+The user completed fresh two-factor authentication in a private window. The claim was still absent.
+The earlier message combined missing proof with old authentication. It did not establish that authentication was old.
+Repeated private-window sign-ins cannot resolve an unavailable claim.
+
+Options to reconsider:
+
+| Option | Required work | Assurance and limitation |
+| --- | --- | --- |
+| Keep strict authentication time | Publish and verify the Google application. Enable Session age claims. Repeat credentialed acceptance. | Requires signed Google authentication within five minutes. Missing or old proof remains rejected. |
+| Explicit authorization-response policy | Design an opt-in provider setting, configuration validation, documentation, and regression tests. | Proves a fresh validated authorization response. Google can reuse an existing session; recent password or MFA entry is unproven. |
+
+The second option follows the existing GitHub authorization-response approach. It is proposed, not implemented or approved.
+Neither option permits email-based account merging or bypasses consent, original-session binding, replay prevention, or ownership checks.
+
+Google documents the strict option's prerequisites in [Security Bundle setup](https://developers.google.com/identity/siwg/security-bundle#setup).
+Google does not support requests that force Google Account reauthentication.
+
+Resume only after selecting an assurance policy and meeting its prerequisites.
+Then test both linking directions, missing and old proof, cancellation, replay, ownership conflicts, and account-session revocation.
+Verify static and live provider configurations. Record real-provider results separately from fixture results.
+
+Source entry points:
+
+- [OIDC requests and callbacks](../src/Wafish.Plugin.ExternalLogin/ExternalLoginExtensions.cs).
+- [Authentication proof and link completion](../src/Wafish.Plugin.ExternalLogin/VisitorAccountLinking.cs).
+- [Account actions](../src/Wafish.Plugin.ExternalLogin/ExternalLoginRuntime.Accounts.cs).
+- [Provider profiles](../src/Wafish.Plugin.ExternalLogin/VisitorProviderProfiles.cs).
+- [Google regression checks](../tests/Wafish.Regression/GoogleLoginChecks.cs).
 
 ## Deferred scope
 
 Microsoft setup remains deferred at the user's request.
+Google account-linking compatibility and its alternative assurance policy are deferred as described above.
 Google API access, offline refresh grants, Workspace-only access rules, and Google account logout are separate enhancements.
 Shared parent-domain cookies, browser token export, and automatic account merging remain excluded.

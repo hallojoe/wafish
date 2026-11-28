@@ -65,6 +65,17 @@ Source: [account endpoints](../src/Wafish.Plugin.ExternalLogin/ExternalLoginRunt
 
 ## Google compatibility
 
+Credentialed Google linking is deferred at the user's request.
+The current application omits `auth_time`, including after fresh two-factor authentication.
+The strict check remains enforced. Ordinary Google login remains available.
+See [the recorded options and resumption criteria](google-login-plan.md#deferred-google-linking-decision).
+
+Google must supply the authentication-time claim before strict account changes can work.
+In Google Auth Platform, the app must be **In production** and **Verified**.
+Enable **Settings → Advanced Settings → Session age claims**.
+See [Google Security Bundle setup](https://developers.google.com/identity/siwg/security-bundle#setup).
+A fresh sign-in does not supply this claim while the Google-side setting is unavailable or disabled.
+
 Google linking requests `prompt=select_account` and an essential signed `auth_time` claim.
 It does not send unsupported `prompt=login` or assume `max_age` is enforced.
 See [Google's protocol reference](https://developers.google.com/identity/openid-connect/reference).
@@ -79,5 +90,5 @@ Sign in with the first provider, then link Google before creating a separate Goo
 Ordinary login and API access remain available when authentication freshness is missing or old.
 Existing Google sessions without the signed claim cannot change login methods.
 Other providers retain their existing behavior. Email addresses never link accounts automatically.
-Credentialed Google linking acceptance remains pending; protocol fixtures verify the enforced contract.
+Credentialed Google linking acceptance remains deferred; protocol fixtures verify the enforced contract.
 Duplicate links show an explicit explanation and a return link. Separate accounts are not merged by linking.

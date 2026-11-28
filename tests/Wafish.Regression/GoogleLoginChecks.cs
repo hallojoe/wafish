@@ -228,6 +228,9 @@ internal static class GoogleLoginChecks
                 {
                     using var rejected = await Callback(await Begin(), failure);
                     Check(rejected.StatusCode == HttpStatusCode.Forbidden && !HasSession(rejected), "Invalid Google authentication freshness accepted: " + failure);
+                    var explanation = await rejected.Content.ReadAsStringAsync();
+                    Check(explanation.Contains(failure == "auth-stale" ? "Google authentication is too old." : "Google did not provide valid authentication-time proof."), "Google linking rejection misidentified missing or old proof.");
+                    Check(explanation.Contains("Return to your account") && rejected.Headers.CacheControl?.NoStore == true, "Google linking rejection lost recovery or cache protection.");
                 }
                 using (var cancelled = await Callback(await Begin(), "denied")) Check(cancelled.StatusCode == HttpStatusCode.BadRequest, "Cancelled linking succeeded.");
                 var approved = await Begin();
@@ -278,8 +281,8 @@ internal static class GoogleLoginChecks
             var claims = new List<Claim> { new("nonce", entry.Failure == "nonce" ? "wrong" : entry.Challenge.Nonce), new("iat", DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(), ClaimValueTypes.Integer64) };
             if (entry.Failure != "subject") claims.Add(new("sub", Subject));
             var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            if (entry.Failure != "auth-missing") claims.Add(new("auth_time", entry.Failure switch { "auth-stale" => (now - 600).ToString(), "auth-future" => (now + 600).ToString(), "auth-malformed" => "invalid", _ => now.ToString() }));
-            if (entry.Failure == "auth-duplicate") claims.Add(new("auth_time", (now - 1).ToString()));
+            if (entry.Failure != "auth-missing") claims.Add(new("auth_time", entry.Failure switch { "auth-stale" => (now - 600).ToString(), "auth-future" => (now + 600).ToString(), "auth-malformed" => "invalid", _ => now.ToString() }, entry.Failure == "auth-malformed" ? ClaimValueTypes.String : ClaimValueTypes.Integer64));
+            if (entry.Failure == "auth-duplicate") claims.Add(new("auth_time", (now - 1).ToString(), ClaimValueTypes.Integer64));
             using var other = RSA.Create(2048);
             var jwt = new JwtSecurityToken(entry.Failure == "issuer" ? "https://wrong.test" : Authority, entry.Failure == "audience" ? "other-client" : "test-google-client", claims,
                 DateTime.UtcNow.AddHours(-1), entry.Failure == "expired" ? DateTime.UtcNow.AddMinutes(-10) : DateTime.UtcNow.AddMinutes(5), new(new RsaSecurityKey(entry.Failure == "signature" ? other : _key) { KeyId = "fixture" }, SecurityAlgorithms.RsaSha256));

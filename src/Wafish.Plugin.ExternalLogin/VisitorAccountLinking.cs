@@ -32,9 +32,12 @@ internal static class VisitorAccountLinking
         var provider = site.Providers.SingleOrDefault(candidate => candidate.Enabled != false &&
             candidate.Id == context.Properties!.Items.GetItem(RedisVisitorSessionStore.ProviderKey));
         if (!site.EnableAccountLinking || provider == null) { context.Response.StatusCode = 403; return; }
-        if (IsGoogle(provider) && AuthenticationTime(provider, context.Principal!, clock) < clock.GetUtcNow().ToUnixTimeSeconds() - 300)
+        var authenticationTime = AuthenticationTime(provider, context.Principal!, clock);
+        if (IsGoogle(provider) && authenticationTime < clock.GetUtcNow().ToUnixTimeSeconds() - 300)
         {
-            await RejectAsync(context.HttpContext, 403, "Google authentication is too old or unavailable. Use a private browser window. Sign in with your first provider, then link Google with a fresh Google sign-in.");
+            await RejectAsync(context.HttpContext, 403, authenticationTime == 0
+                ? "Google did not provide valid authentication-time proof. Account linking is unavailable. Contact the site operator."
+                : "Google authentication is too old. Use a private browser window. Sign in with your first provider, then link Google with a fresh Google sign-in.");
             return;
         }
         var intent = await sessions.ConsumeLinkAsync(context.Properties!.Items.GetItem(LinkKey) ?? "");

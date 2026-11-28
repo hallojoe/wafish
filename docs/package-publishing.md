@@ -44,6 +44,10 @@ Publishing workflows still verify package APIs and isolated consumers before upl
 
 The release tag is the package version source. No version edit in build properties is required.
 
+The selected candidate is `v1.2.0-rc.1`. The user will publish it through the GitHub release UI after PR #76 merges.
+Target the intended `main` commit and enable **Set as a pre-release**.
+No separate command or agent publication is needed. Check the resulting `publish-packages` run for success.
+
 1. Merge the intended source and these publishing workflows into the release branch.
 2. Create a GitHub release targeting that exact commit.
 3. Choose a version tag, with or without a leading `v`.
@@ -116,6 +120,7 @@ Use `publish-packages` for the first release; individual runs assume matching de
 NuGet.org receives packages and symbols. GitHub Packages receives `.nupkg` files only.
 Symbol files remain available in the workflow artifact for both destinations.
 The workflow does not create a GitHub Release or attach release assets.
+Download retained workflow artifacts if you want to attach them to the release manually.
 
 Publishing workflows share one concurrency group. An active publication is not cancelled by another run.
 GitHub permits only one pending run per group; a newer run can replace an older pending run.
@@ -196,3 +201,9 @@ Run the selected source through supported-platform verification before publishin
 Dispatch the `Verify` workflow on that source branch with its `version` input set to the proposed release version.
 The Linux, Windows, and macOS package jobs build and verify that exact version.
 Verify both package feeds after publication and record the resulting compatibility baseline.
+
+Publication workflows now download each uploaded package from the selected registry.
+They compare every payload file with the staged package, excluding repository signatures.
+Registry verification reports retain the downloaded hashes and source commit.
+GitHub verification uses the workflow token, so a local token with package access is unnecessary.
+NuGet indexing delays are retried for up to five minutes. A mismatch fails publication verification.

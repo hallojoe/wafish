@@ -102,7 +102,8 @@ Keep Google provider and backchannel logout disabled. Local logout does not end 
 Google publishes no end-session endpoint in its [discovery document](https://accounts.google.com/.well-known/openid-configuration).
 Google account linking requires a signed `auth_time` within five minutes. Account selection alone is insufficient.
 See [Google linking requirements](../../docs/visitor-account-linking.md#google-compatibility).
-Credentialed acceptance remains pending. Ordinary login does not require recent Google authentication.
+Credentialed Google linking is deferred because the current application omits `auth_time`.
+See [the deferred options](../../docs/google-login-plan.md#deferred-google-linking-decision). Ordinary login does not require recent Google authentication.
 
 ## Direct GitHub login
 

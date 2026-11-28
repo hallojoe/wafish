@@ -88,6 +88,24 @@ runs:
       env:
         PUBLISH_API_KEY: ${{ inputs.github-token }}
       run: bash scripts/push-packages.sh github
+    - name: Verify published NuGet payloads
+      if: inputs.dry-run != 'true' && inputs.registry != 'github'
+      shell: bash
+      run: python3 scripts/verify-publication.py --registry nuget
+    - name: Verify published GitHub payloads
+      if: inputs.dry-run != 'true' && inputs.registry != 'nuget'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: python3 scripts/verify-publication.py --registry github
+    - name: Retain registry verification reports
+      if: always() && inputs.dry-run != 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: publication-proof-${{ inputs.package }}-${{ inputs.version }}
+        path: artifacts/publish/verification-*.json
+        if-no-files-found: warn
+        retention-days: 30
     - name: Publication summary
       shell: bash
       env:

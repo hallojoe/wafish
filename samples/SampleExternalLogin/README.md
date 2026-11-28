@@ -93,7 +93,11 @@ aspire stop --apphost "$PWD/Wafish.AppHost/Wafish.AppHost.csproj" --non-interact
 Set `EnableVisitorAccountLinking=true` before starting the direct-provider AppHost.
 The default is false. Open `https://localhost:7443/_wafish/auth/account` after signing in.
 Google requires actual authentication within five minutes. Account selection alone does not renew this proof.
-Use a private browser window for the fresh sign-in test.
+Strict Google linking also requires Google Security Bundle setup: a published, verified app with Session age claims enabled.
+See [Google setup requirements](../../docs/visitor-account-linking.md#google-compatibility).
+Google linking acceptance is deferred. Current credentials permit ordinary login but do not return the required `auth_time` claim.
+See [the deferred decision](../../docs/google-login-plan.md#deferred-google-linking-decision) before repeating linking checks.
+Use a private window for fresh sign-in after enabling the required claim.
 
 For a clean acceptance test, use a new `TopologyId` and sign in with GitHub first.
 Link Google from the account page before signing in separately with Google.
