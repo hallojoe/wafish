@@ -13,6 +13,7 @@ using Wafish.Administration.Management;
 using Wafish.Plugin.ExternalLogin;
 using Wafish.Runtime.Management;
 using Wafish.Storage;
+using Wafish.ReactUi;
 
 internal static class VisitorProviderChecks
 {
@@ -26,7 +27,12 @@ internal static class VisitorProviderChecks
         {
             using var certificates = ControllerChecks.Certificates.Create();
             await using var controller = await ControllerChecks.Fixture.Controller(certificates,
-                services => services.AddWafishVisitorProviderAdministration(new() { StartupProfiles = new() { ["production"] = Sites() } }));
+                services => services.AddWafishVisitorProviderAdministration(new() { StartupProfiles = new() { ["production"] = Sites() } }).AddWafishReactUi(),
+                map: app => app.MapWafishReactUi());
+            using var http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, certificate, _, _) => certificates.Trusted(certificate!) });
+            var shell = await http.GetStringAsync(new Uri(controller.Address, "/console"));
+            Check(shell.Contains("\"visitorProviders\":true") && shell.Contains("\"controller\":true") && controller.App.Services.GetService<Wafish.Services.WafishProxyConfigProvider>() == null,
+                "Controller console lost feature flags or registered proxy services.");
             var service = controller.App.Services.GetRequiredService<VisitorProviderAdministration>();
             var repo = controller.App.Services.GetRequiredService<IVisitorProviderRepository>();
             Check((await service.ReadAsync("production")).Revision == 0, "Profiles imported without consent.");
@@ -172,6 +178,38 @@ internal static class VisitorProviderChecks
                 await Wait(() => offline.App.Services.GetRequiredService<ManagedGatewayState>().Ready);
                 Check(offline.App.Services.GetRequiredService<ManagedGatewayState>().Ready && offline.App.Services.GetRequiredService<VisitorProviderManager>().ActiveGeneration == desired.DesiredGeneration,
                     "Offline recovery lost the last active provider generation.");
+            }
+            finally { Directory.Delete(directory, true); }
+        });
+        await run("Visitor providers: persisted restart, credential failure fallback, and active revision reporting", async () =>
+        {
+            var directory = Path.Combine(Path.GetTempPath(), "wafish-provider-restart-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
+            try
+            {
+                var profile = GitHubLoginChecks.Profile(Path.Combine(directory, "keys")); profile.EnableLiveProviders = true;
+                var configuration = GitHubLoginChecks.Configuration(profile, redis); configuration["Rotated"] = "test-secret";
+                void Configure(IServiceCollection services)
+                {
+                    services.AddWafishExternalLogin(configuration, new Microsoft.Extensions.Hosting.Internal.HostingEnvironment { EnvironmentName = Environments.Development });
+                    services.AddWafishVisitorProviderAdministration();
+                }
+                string generation;
+                await using (var first = await RedirectChecks.Fixture.Start(directory: directory, configure: Configure))
+                {
+                    var admin = first.App.Services.GetRequiredService<VisitorProviderAdministration>();
+                    var imported = await admin.ImportAsync("local", 0, "operator"); imported.Draft[0].Providers[0].ClientSecretReference = "Rotated";
+                    var edited = await admin.SaveDraftAsync("local", new(imported.Revision, imported.Draft), "operator");
+                    await admin.ActivateAsync("local", new(edited.Revision), "operator");
+                    var active = await admin.ReadAsync("local"); generation = active.DesiredGeneration!;
+                    await admin.SaveDraftAsync("local", new(active.Revision, active.Draft), "operator");
+                }
+                configuration["Rotated"] = null;
+                await using (var fallback = await RedirectChecks.Fixture.Start(directory: directory, configure: Configure))
+                    Check(fallback.App.Services.GetRequiredService<VisitorProviderManager>().ActiveGeneration == "startup", "Unavailable desired credentials did not retain a valid generation.");
+                configuration["Rotated"] = "test-secret"; configuration["GITHUB_CLIENT_SECRET"] = null;
+                await using var restored = await RedirectChecks.Fixture.Start(directory: directory, configure: Configure);
+                var manager = restored.App.Services.GetRequiredService<VisitorProviderManager>();
+                Check(manager.ActiveGeneration == generation && manager.ActiveRevision == 3, "Draft revision was reported as active, or obsolete startup credentials blocked restoration.");
             }
             finally { Directory.Delete(directory, true); }
         });
