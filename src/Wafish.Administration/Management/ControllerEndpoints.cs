@@ -35,6 +35,27 @@ public static class ControllerEndpoints
             async () => await controller.PublishAsync(await BodyAsync<ControllerPublish>(context), DashboardPermissionService.Actor(context), context.RequestAborted)));
         endpoints.MapPost(prefix + "/rollout", (HttpContext context, ControllerService controller) => AdminAsync(context, DashboardPermission.ConfigurationWrite,
             async () => await controller.RolloutAsync(await BodyAsync<ControllerRollout>(context), DashboardPermissionService.Actor(context), context.RequestAborted)));
+        endpoints.MapPost("/_wafish/management/v1/gateways/{id}/accounts/resolve", async (HttpContext context, string id, ControllerService controller) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            if (!context.Request.IsHttps || context.Request.Headers.ContainsKey("Origin")) return Results.StatusCode(403);
+            var certificate = await context.Connection.GetClientCertificateAsync(context.RequestAborted);
+            if (certificate == null) return Results.StatusCode(401);
+            try
+            {
+                var state = await controller.ReadAsync(context.RequestAborted);
+                var gateway = controller.Authenticate(state, id, certificate);
+                var identity = await BodyAsync<VisitorIdentity>(context);
+                VisitorIdentityRules.Validate(identity);
+                var configuration = state.Groups.SingleOrDefault(g => g.Id == gateway.Group)?.Revisions.SingleOrDefault(r => r.Revision == gateway.Desired)?.Configuration;
+                if (configuration?.VisitorSites?.Contains(identity.Site, StringComparer.Ordinal) != true) return Results.StatusCode(403);
+                var accounts = context.RequestServices.GetService<IVisitorAccountRepository>();
+                if (accounts == null) return Results.StatusCode(503);
+                return Results.Json(await accounts.ResolveAsync(identity, context.RequestAborted), ManagedConfigurationRules.Json);
+            }
+            catch (GatewayNotEnrolledException) { return Results.StatusCode(403); }
+            catch (Exception error) when (error is ArgumentException or JsonException or InvalidDataException) { return Results.StatusCode(400); }
+        });
         endpoints.MapGet("/_wafish/management/v1/gateways/{id}/state", async (HttpContext context, string id, ControllerService controller) =>
         {
             context.Response.Headers.CacheControl = "no-store";

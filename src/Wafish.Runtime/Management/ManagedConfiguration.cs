@@ -10,6 +10,8 @@ public sealed class ControllerProcessRole;
 
 public sealed record ManagedConfiguration(int Protocol, int Schema, RouteConfig[] Routes, ClusterConfig[] Clusters, PluginBindingEntity[] Bindings)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? VisitorSites { get; init; }
     public Dictionary<string, string> RouteUids { get; init; } = [];
     public Dictionary<string, string> ClusterUids { get; init; } = [];
 }
@@ -30,6 +32,8 @@ public static class ManagedConfigurationRules
         if (config.Protocol != 1 || config.Schema != 1 || config.Routes is null || config.Clusters is null || config.Bindings is null ||
             config.Routes.Length > 1000 || config.Clusters.Length > 1000 || config.Bindings.Length > 4000)
             throw new ArgumentException("Unsupported or oversized managed configuration.");
+        if (config.VisitorSites is { } sites && (sites.Length > 32 || sites.Distinct().Count() != sites.Length || sites.Any(s => !Wafish.Storage.VisitorIdentityRules.Origin(s))))
+            throw new ArgumentException("Invalid managed visitor websites.");
         var bytes = JsonSerializer.SerializeToUtf8Bytes(config, Json);
         if (bytes.Length > MaximumBytes) throw new ArgumentException("Managed configuration exceeds one MiB.");
         var routes = config.Routes.Select(r => r.RouteId).ToHashSet(StringComparer.Ordinal);

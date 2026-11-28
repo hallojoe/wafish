@@ -162,3 +162,6 @@ Each group retains at most 20 revisions. Assigned and reported revisions are pin
 Total controller configuration is bounded to 32 MiB. Telemetry retains one report per gateway.
 
 Controller high availability, certificate issuance, central request-log transport, and automatic rollout promotion are outside this delivery.
+
+Managed configuration can declare `visitorSites` as an explicit website-origin allowlist for the controller account service.
+See [visitor API tokens](visitor-api-tokens.md). Existing sessions retain resolved accounts during controller outages.

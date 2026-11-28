@@ -422,3 +422,6 @@ Run `apm audit --ci` and `apm compile --validate` before committing updates.
 
 Run one controller with multiple certificate-enrolled gateways and deployment groups.
 See [managed deployment](docs/managed-deployment.md) for canaries, revision tracking, rollback, and offline recovery.
+
+ExternalLogin can issue audience-specific application JWTs for protected API destinations.
+See [visitor API tokens](docs/visitor-api-tokens.md) for GitHub support APIs, account storage, and signing keys.

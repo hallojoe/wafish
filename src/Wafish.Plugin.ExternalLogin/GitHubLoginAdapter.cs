@@ -68,15 +68,14 @@ internal static class GitHubLoginAdapter
                     new("iss", Issuer, ClaimValueTypes.String, Issuer)
                 ], context.Scheme.Name, "name", ClaimTypes.Role));
             };
-            oauth.Events.OnTicketReceived = context =>
+            oauth.Events.OnTicketReceived = async context =>
             {
                 if (ExternalLoginRuntime.Origin(context.Request) != site.Origin ||
                     context.Properties?.Items.GetItem(RedisVisitorSessionStore.SiteKey) != site.Id ||
                     context.Properties.Items.GetItem(RedisVisitorSessionStore.ProviderKey) != provider.Id ||
                     context.Properties.Items.GetItem(".wafish-profile") != catalog.Stamp(site.Id) ||
                     !ExternalLoginRuntime.LocalReturn(context.ReturnUri)) context.Fail("Invalid authentication session.");
-                else ExternalLoginRuntime.Count("login_succeeded");
-                return Task.CompletedTask;
+                else { await VisitorAccounts.AssignAsync(context, catalog, site); if (context.Result == null) ExternalLoginRuntime.Count("login_succeeded"); }
             };
             oauth.Events.OnRemoteFailure = async context =>
             {

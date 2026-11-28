@@ -196,6 +196,8 @@ public static class ManagedGatewayExtensions
         services.AddSingleton(options); services.AddSingleton<ManagedGatewayState>(); services.AddSingleton<ManagedGatewayActivator>();
         GatewayRuntimeExtensions.AddManagedRuntime(services);
         services.AddHostedService<ManagedGatewayWorker>();
+        Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.Replace(services,
+            ServiceDescriptor.Singleton<Wafish.Storage.IVisitorAccountRepository, ManagedVisitorAccountRepository>());
         services.AddHealthChecks().AddCheck<ManagedReadiness>("managed-configuration", tags: ["ready"]);
         return services;
     }

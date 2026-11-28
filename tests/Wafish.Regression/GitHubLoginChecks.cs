@@ -15,7 +15,7 @@ using Wafish.Plugin.ExternalLogin;
 internal static class GitHubLoginChecks
 {
     private static void Check(bool value, string message) => ClaimsTransformChecks.Check(value, message);
-    private static ExternalLoginOptions Profile(string directory)
+    internal static ExternalLoginOptions Profile(string directory)
     {
         var options = ExternalLoginChecks.Options(directory);
         options.Namespace = "github-test-" + Guid.NewGuid().ToString("N");
@@ -23,7 +23,7 @@ internal static class GitHubLoginChecks
         options.Sites[0].ApiTargets = [];
         return options;
     }
-    private static IConfiguration Configuration(ExternalLoginOptions options, string redis) => new ConfigurationBuilder()
+    internal static IConfiguration Configuration(ExternalLoginOptions options, string redis) => new ConfigurationBuilder()
         .AddJsonStream(new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(new { Gateway = new { ExternalLogin = options } })))
         .AddInMemoryCollection(new Dictionary<string, string?> { ["GITHUB_CLIENT_ID"] = "test-client", ["GITHUB_CLIENT_SECRET"] = "test-secret", ["Secrets:Redis"] = redis }).Build();
 
@@ -122,7 +122,7 @@ internal static class GitHubLoginChecks
         });
     }
 
-    private sealed class GitHubHandler : HttpMessageHandler
+    internal sealed class GitHubHandler : HttpMessageHandler
     {
         public string Challenge = "";
         public string User = "{}";

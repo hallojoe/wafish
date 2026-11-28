@@ -27,8 +27,10 @@ Standalone gateways can receive these variables through their deployment secret 
 The plugin does not require Aspire or Keycloak in production.
 
 Open https://localhost:7443/ and follow the protected-page link. Sign in with GitHub, then sign out.
-This profile starts Redis and the visitor website/gateway, without Keycloak or the support API.
-The support-ticket button is hidden because GitHub tokens are not application API credentials.
+This profile starts Redis, the visitor website, the gateway, and a support API without Keycloak.
+The gateway issues application JWTs after GitHub login. The support-ticket button exercises the protected API.
+A development-only RSA signing key is created in the topology data directory. No extra credential is required.
+Production hosts must provide their own signing key through secret configuration.
 Do not enable EnableExternalLogin simultaneously; both profiles use the same local callback port.
 Trust the development certificate. If you change ExternalLogin:GatewayPort, update the OAuth application's URLs.
 
@@ -85,3 +87,5 @@ All-device sign-out affects the current website/provider identity only.
 An additional provider button appears when that provider enables OIDC provider logout.
 The default sample leaves provider logout opt-in. GitHub sign-out remains local to Wafish.
 Use the plugin guide's callback URLs when enabling OIDC provider or backchannel logout.
+
+See [Wafish API tokens](../../docs/visitor-api-tokens.md) for application policies, durable accounts, and key rotation.
