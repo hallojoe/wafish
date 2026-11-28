@@ -12770,3 +12770,16 @@ The focused graph rerun also covered invalid requests, duplicate execution, and 
 All 24 package API checks and three isolated consumers passed.
 Changed executable coverage: 272/314 lines (86.6%). Partially covered lines count as uncovered.
 Coverage combined the full suite and focused graph runs against unchanged executable source at `027fdc7`.
+
+## 2026-11-28: G01-EXT writes and completed-result streams
+
+Revision `fa1a23e` adds explicit schema 2 writes and NDJSON results with terminal summaries.
+Write parents require unsafe methods. Child retry bindings are rejected. JSON bodies and CSRF context survive internal execution.
+Outcomes distinguish completed, failed, skipped, and uncertain operations. There is no distributed rollback.
+Streaming applies backpressure, bounds framing, and reports later failures after headers start.
+
+Verification: Release solution build passed without warnings. Core suite: 382 passed. Administration suite: 71 passed.
+Four focused workflow checks passed, including real HTTP streaming and post-header policy rejection.
+All 24 package API checks and three isolated consumers passed.
+Changed executable coverage: 194/238 lines (81.5%) at `fa1a23e`; partially covered lines count as uncovered.
+Aggregate caching remains pending.

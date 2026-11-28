@@ -19,7 +19,7 @@ The [competitor findings](docs/competitor-feature-gaps.md) record the original g
 
 | Item | Status | Remaining work | Source entry point |
 | --- | --- | --- | --- |
-| G01-EXT | APPROVED | Writes, NDJSON streaming, and aggregate caching. Dependent reads, partial results, and custom composition are verified. | [Aggregation handler](src/Wafish.Plugin.Aggregation/AggregationHandler.cs) |
+| G01-EXT | APPROVED | Aggregate caching. Dependent reads, partial results, composition, explicit writes, and NDJSON streaming are verified. | [Aggregation handler](src/Wafish.Plugin.Aggregation/AggregationHandler.cs) |
 
 Current: G06 downstream mappings, G13 route authorization, and G01 parallel JSON reads are implemented.
 Internal child execution retains configuration and runtime ownership.
