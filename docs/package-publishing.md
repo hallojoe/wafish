@@ -177,3 +177,17 @@ python3 scripts/prepare-publication.py --package all --version 1.1.0-rc.1
 
 For ordinary development checks, omit the version properties and `--version`; both use `0.0.0-dev`.
 Rebuild before switching versions. Package verification rejects assemblies built with a different version.
+
+## Publication audit: 2026-11-28
+
+NuGet.org exposes version `1.1.0` for 19 current package IDs.
+Five current plugins have no package entry: RouteAuthorization, Redirect, ExternalLogin, ClaimsTransform, and Aggregation.
+Their full IDs start with `Wafish.Plugin.`. Source availability does not establish feed availability.
+All 19 downloaded package manifests identify commit `eb052d60b12296c6680afdfd57cf70558e452a6f`.
+That commit matches tag `v1.1.0`. The release has no attached assets.
+GitHub Packages inspection requires `read:packages`; the current local token lacks this scope.
+
+Prepare a new coordinated version for all 24 packages. Do not overwrite `1.1.0`.
+A release version remains pending. Local compatibility checks use `0.0.0-dev` and do not prove publication.
+Run the selected source through supported-platform verification before publishing.
+Verify both package feeds after publication and record the resulting compatibility baseline.

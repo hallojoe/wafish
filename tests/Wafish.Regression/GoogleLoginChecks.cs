@@ -7,6 +7,8 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Authentication.OAuth;
+using Wafish.Storage;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -41,9 +43,9 @@ internal static class GoogleLoginChecks
             var profile = GitHubLoginChecks.Profile(Path.GetTempPath()); profile.Sites[0].Providers = [Provider()];
             Check(new ExternalLoginCatalog(profile).Options.Sites.Single().Providers.Single().Type == "Oidc", "Google requires a separate provider adapter.");
             Check(ExternalLoginCatalog.Callback("website", "google") == "/_wafish/auth/callback/website/google", "Google callback changed.");
-            Check(!VisitorAccountLinking.Supported(Provider()), "Google linking was enabled without verified reauthentication.");
-            Check(!VisitorAccountLinking.Supported(new() { Authority = "https://ACCOUNTS.GOOGLE.COM/" }), "Authority normalization bypassed linking gate.");
-            Check(VisitorAccountLinking.Supported(new() { Authority = "https://identity.test" }) && VisitorAccountLinking.Supported(new() { Type = "GitHub" }), "Existing provider linking changed.");
+            Check(VisitorAccountLinking.IsGoogle(Provider()), "Google freshness profile was not selected.");
+            Check(VisitorAccountLinking.IsGoogle(new() { Authority = "https://ACCOUNTS.GOOGLE.COM/" }), "Authority normalization bypassed Google freshness checks.");
+            Check(!VisitorAccountLinking.IsGoogle(new() { Authority = "https://identity.test" }) && !VisitorAccountLinking.IsGoogle(new() { Type = "GitHub" }), "Existing provider linking changed.");
             foreach (var reference in new[] { "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET" })
             {
                 var configuration = Configuration(profile, "127.0.0.1:1"); configuration[reference] = null;
@@ -54,11 +56,12 @@ internal static class GoogleLoginChecks
         });
         if (Environment.GetEnvironmentVariable("WAFISH_EXTERNALLOGIN_REDIS") is not { Length: > 0 } redis) return;
         foreach (var live in new[] { false, true })
-            await run("Google login: " + (live ? "live" : "static") + " discovery, signed callbacks, API access, and linking rejection", () => ProtocolAsync(redis, live));
+            await run("Google login: " + (live ? "live" : "static") + " discovery, signed callbacks, API access, and verified account linking", () => ProtocolAsync(redis, live));
     }
     private static async Task ProtocolAsync(string redis, bool live)
     {
         var directory = Path.Combine(Path.GetTempPath(), "wafish-google-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
+        using var github = new GitHubLoginChecks.GitHubHandler { User = "{\"id\":123,\"login\":\"fixture\"}" };
         using var provider = new GoogleProvider(); using var signing = RSA.Create(2048); using var certificates = ControllerChecks.Certificates.Create();
         try
         {
@@ -89,6 +92,7 @@ internal static class GoogleLoginChecks
                 {
                     services.AddWafishExternalLogin(configuration, new Microsoft.Extensions.Hosting.Internal.HostingEnvironment { EnvironmentName = Environments.Development });
                     if (live) services.AddWafishVisitorProviderAdministration();
+                    services.Configure<OAuthOptions>(ExternalLoginCatalog.OidcScheme("website", "github"), options => options.Backchannel = new HttpClient(github, false));
                     services.Replace(ServiceDescriptor.Singleton<Yarp.ReverseProxy.Forwarder.IForwarderHttpClientFactory>(new VisitorTokenChecks.PinnedForwarder(certificates.Server.Thumbprint)));
                     services.AddAuthorization(options => options.AddPolicy("support-user", policy => policy.RequireAuthenticatedUser()));
                     services.Configure<OpenIdConnectOptions>(ExternalLoginCatalog.OidcScheme("website", "google"), options =>
@@ -128,7 +132,7 @@ internal static class GoogleLoginChecks
             var forgedLink = await ChallengeAsync();
             var oidc = fixture.App.Services.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get(ExternalLoginCatalog.OidcScheme("website", "google"));
             var linkProperties = oidc.StateDataFormat.Unprotect(forgedLink.State)!; linkProperties.Items[VisitorAccountLinking.LinkKey] = new string('A', 64);
-            using (var rejected = await Callback(forgedLink with { State = oidc.StateDataFormat.Protect(linkProperties) })) Check(rejected.StatusCode == HttpStatusCode.Forbidden && !HasSession(rejected), "Google linking callback bypassed the capability gate.");
+            using (var rejected = await Callback(forgedLink with { State = oidc.StateDataFormat.Protect(linkProperties) })) Check(rejected.StatusCode == HttpStatusCode.BadRequest && !HasSession(rejected), "Google linking callback bypassed intent validation.");
             using (var single = await Callback(await ChallengeAsync()))
             {
                 var singleCookie = single.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("__Host-wafish-visitor")).Split(';')[0];
@@ -174,7 +178,7 @@ internal static class GoogleLoginChecks
             // The fixture issues an expired provider access token. Application tokens must still work without refresh.
             using (var api = await Post("/api")) Check(api.IsSuccessStatusCode && (await api.Content.ReadAsStringAsync()).Contains(account), "Application API required a Google API grant or refresh token.");
             using (var page = await Get(VisitorAccountLinking.Page, cookie))
-            { var html = await page.Content.ReadAsStringAsync(); Check(html.Contains("Account changes are unavailable") && !html.Contains("<form"), "Unsupported Google account changes remained visible."); }
+            { var html = await page.Content.ReadAsStringAsync(); Check(html.Contains("Link github") && html.Contains("<form"), "Fresh Google authentication did not allow account changes."); }
             using (var denied = await Post(VisitorAccountLinking.Page + "/link")) Check(denied.StatusCode == HttpStatusCode.Forbidden, "Google session initiated linking.");
             using (var denied = await Post(VisitorAccountLinking.Page + "/unlink")) Check(denied.StatusCode == HttpStatusCode.Forbidden, "Google session initiated unlinking.");
             if (live)
@@ -187,10 +191,62 @@ internal static class GoogleLoginChecks
             var properties = new AuthenticationProperties { RedirectUri = VisitorAccountLinking.Page }; properties.Items[VisitorAccountLinking.LinkKey] = new string('A', 64);
             if (live) await fixture.App.Services.GetRequiredService<VisitorProviderManager>().ChallengeAsync(linking, "website", "google", properties);
             else { await using var scope = fixture.App.Services.CreateAsyncScope(); linking.RequestServices = scope.ServiceProvider; await linking.ChallengeAsync(ExternalLoginCatalog.OidcScheme("website", "google"), properties); }
-            Check(linking.Response.StatusCode == 403 && !linking.Response.Headers.ContainsKey("Location"), "Google received an unsupported linking prompt.");
+            Check(linking.Response.StatusCode == 302, "Google linking challenge failed.");
+            var linkQuery = QueryHelpers.ParseQuery(new Uri(linking.Response.Headers.Location!).Query);
+            Check(linkQuery["prompt"] == "select_account" && !linkQuery.ContainsKey("max_age") && linkQuery["claims"].ToString().Contains("auth_time"), "Google received unsupported freshness parameters.");
             using (var logout = await Post("/_wafish/auth/logout/all")) Check(logout.StatusCode == HttpStatusCode.NoContent, "Google local logout failed: " + logout.StatusCode);
             using (var denied = await Post("/api")) Check(denied.StatusCode == HttpStatusCode.Unauthorized, "Logged-out Google session reached API.");
+            await LinkingChecks();
             Check(provider.MetadataRequests > 0 && provider.KeyRequests > 0, "OIDC discovery or signing key retrieval was bypassed.");
+
+            async Task<AuthenticationTicket> Ticket(string value)
+            {
+                var encoded = cookieOptions.TicketDataFormat.Unprotect(value.Split('=', 2)[1])!;
+                return (await cookieOptions.SessionStore!.RetrieveAsync(encoded.Principal.FindFirst("Microsoft.AspNetCore.Authentication.Cookies-SessionId")!.Value))!;
+            }
+            async Task LinkingChecks()
+            {
+                using var start = await Get("/_wafish/auth/login/github");
+                var query = QueryHelpers.ParseQuery(start.Headers.Location!.Query); github.Challenge = query["code_challenge"]!;
+                var correlations = string.Join("; ", start.Headers.GetValues("Set-Cookie").Select(c => c.Split(';')[0]));
+                using var signedIn = await Get("/_wafish/auth/callback/website/github?code=test-code&state=" + Uri.EscapeDataString(query["state"]!), correlations);
+                Check(signedIn.StatusCode == HttpStatusCode.Redirect, "GitHub linking initiator login failed.");
+                var originalCookie = signedIn.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("__Host-wafish-visitor")).Split(';')[0];
+                var original = await Ticket(originalCookie); var originalAccount = original.Properties.Items[VisitorAccounts.AccountKey]!;
+                async Task<Challenge> Begin()
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Post, VisitorAccountLinking.Page + "/link")
+                    { Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["provider"] = "google", ["consent"] = "yes", ["revision"] = "1", ["csrfToken"] = original.Properties.Items[".wafish-csrf"]! }) };
+                    request.Headers.Add("Cookie", originalCookie); request.Headers.Add("Origin", "https://site.test");
+                    using var response = await fixture.Client.SendAsync(request);
+                    Check(response.StatusCode == HttpStatusCode.Redirect, "Google target linking failed.");
+                    var q = QueryHelpers.ParseQuery(response.Headers.Location!.Query);
+                    return new(q["state"]!, string.Join("; ", response.Headers.GetValues("Set-Cookie").Select(c => c.Split(';')[0])) + "; " + originalCookie, q["nonce"]!, q["code_challenge"]!);
+                }
+                provider.Subject = "google-link-subject";
+                foreach (var failure in new[] { "auth-missing", "auth-stale", "auth-future", "auth-malformed", "auth-duplicate" })
+                {
+                    using var rejected = await Callback(await Begin(), failure);
+                    Check(rejected.StatusCode == HttpStatusCode.Forbidden && !HasSession(rejected), "Invalid Google authentication freshness accepted: " + failure);
+                }
+                using (var cancelled = await Callback(await Begin(), "denied")) Check(cancelled.StatusCode == HttpStatusCode.BadRequest, "Cancelled linking succeeded.");
+                var approved = await Begin();
+                using (var linked = await Callback(approved)) Check(linked.StatusCode == HttpStatusCode.SeeOther, "Verified Google ownership was not linked.");
+                using (var replay = await Get("/_wafish/auth/callback/website/google?code=" + lastCode + "&state=" + Uri.EscapeDataString(approved.State), approved.Cookies))
+                    Check(replay.StatusCode == HttpStatusCode.BadRequest, "Google link callback replay succeeded.");
+                using (var old = await Get("/_wafish/auth/session", originalCookie)) Check((await old.Content.ReadAsStringAsync()).Contains("\"authenticated\":false"), "Linking preserved the original session.");
+                using var relogin = await Callback(await ChallengeAsync());
+                var linkedCookie = relogin.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("__Host-wafish-visitor")).Split(';')[0];
+                var linkedTicket = await Ticket(linkedCookie);
+                Check(linkedTicket.Properties.Items[VisitorAccounts.AccountKey] == originalAccount, "Google login changed the linked account ID.");
+                var accounts = fixture.App.Services.GetRequiredService<IVisitorAccountLinkRepository>();
+                var snapshot = (await accounts.ReadAsync(site.Origin, originalAccount))!;
+                Check(snapshot.Identities.Length == 2 && snapshot.Account.Revision == 2, "Google link was not persisted exactly once.");
+                using var staleLogin = await Callback(await ChallengeAsync(), "auth-stale");
+                var staleCookie = staleLogin.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("__Host-wafish-visitor")).Split(';')[0];
+                using var stalePage = await Get(VisitorAccountLinking.Page, staleCookie);
+                Check((await stalePage.Content.ReadAsStringAsync()).Contains("Sign in again before changing"), "Old Google SSO authentication allowed account changes.");
+            }
         }
         finally { Directory.Delete(directory, true); }
     }
@@ -201,6 +257,7 @@ internal static class GoogleLoginChecks
         private readonly RSA _key = RSA.Create(2048);
         internal readonly Dictionary<string, (Challenge Challenge, string Failure)> Codes = [];
         internal int MetadataRequests, KeyRequests;
+        internal string Subject = "google-subject";
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var uri = request.RequestUri!.AbsoluteUri;
@@ -219,7 +276,10 @@ internal static class GoogleLoginChecks
             Check(Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(form["code_verifier"]!))) == entry.Challenge.Pkce, "PKCE verifier did not match challenge.");
             if (entry.Failure == "provider") return new(HttpStatusCode.BadRequest) { Content = new StringContent("{\"error\":\"invalid_grant\"}") };
             var claims = new List<Claim> { new("nonce", entry.Failure == "nonce" ? "wrong" : entry.Challenge.Nonce), new("iat", DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(), ClaimValueTypes.Integer64) };
-            if (entry.Failure != "subject") claims.Add(new("sub", "google-subject"));
+            if (entry.Failure != "subject") claims.Add(new("sub", Subject));
+            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (entry.Failure != "auth-missing") claims.Add(new("auth_time", entry.Failure switch { "auth-stale" => (now - 600).ToString(), "auth-future" => (now + 600).ToString(), "auth-malformed" => "invalid", _ => now.ToString() }));
+            if (entry.Failure == "auth-duplicate") claims.Add(new("auth_time", (now - 1).ToString()));
             using var other = RSA.Create(2048);
             var jwt = new JwtSecurityToken(entry.Failure == "issuer" ? "https://wrong.test" : Authority, entry.Failure == "audience" ? "other-client" : "test-google-client", claims,
                 DateTime.UtcNow.AddHours(-1), entry.Failure == "expired" ? DateTime.UtcNow.AddMinutes(-10) : DateTime.UtcNow.AddMinutes(5), new(new RsaSecurityKey(entry.Failure == "signature" ? other : _key) { KeyId = "fixture" }, SecurityAlgorithms.RsaSha256));

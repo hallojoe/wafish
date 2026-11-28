@@ -80,6 +80,8 @@ See the [sample guide](../samples/SampleExternalLogin/README.md) for ports, gene
 
 Set `EnableGoogleLogin=true` for direct Google OIDC login without Keycloak or GitHub credentials.
 Enable both Google and GitHub flags for one shared visitor gateway and login selector.
+Set `EnableVisitorAccountLinking=true` to enable account management in direct-provider profiles.
+Google account changes require signed authentication within five minutes. See [account linking](../docs/visitor-account-linking.md).
 Direct-provider profiles cannot run with `EnableExternalLogin=true`.
 Combined mode retains GitHub resource names and persistent state. Google-only mode uses separate `google-*` state.
 See [Google credentials and startup](../samples/SampleExternalLogin/README.md#direct-google-profile).

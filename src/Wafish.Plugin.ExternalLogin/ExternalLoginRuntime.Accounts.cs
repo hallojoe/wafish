@@ -36,7 +36,7 @@ public sealed partial class ExternalLoginRuntime
             var snapshot = await coordinator.ReadAsync(site.Origin, account, context.RequestAborted);
             if (snapshot == null || snapshot.Account.Site != site.Origin || snapshot.Account.Id != account)
             { context.Response.StatusCode = 401; return true; }
-            var recent = VisitorAccountLinking.Recent(session, _clock) && VisitorAccountLinking.SupportedSession(site, session);
+            var recent = VisitorAccountLinking.Recent(session, _clock, site);
             if (viewing) { await AccountPageAsync(context, site, session, snapshot, recent); return true; }
             if (!recent || context.Request.Headers.Origin.Count != 1 || context.Request.Headers.Origin[0] != site.Origin || !FormType(context.Request))
             { context.Response.StatusCode = 403; return true; }
@@ -53,7 +53,6 @@ public sealed partial class ExternalLoginRuntime
             {
                 var provider = form["provider"].Count == 1 ? site.Providers.SingleOrDefault(p => p.Id == form["provider"][0] && p.Enabled != false) : null;
                 if (provider == null) { context.Response.StatusCode = 400; return true; }
-                if (!VisitorAccountLinking.Supported(provider)) { context.Response.StatusCode = 403; return true; }
                 var intent = new VisitorLinkIntent(session.Key, site.Origin, account, provider.Id, revision, _clock.GetUtcNow().AddMinutes(5).ToUnixTimeSeconds());
                 var nonce = await _sessions.CreateLinkAsync(intent);
                 var properties = new AuthenticationProperties { RedirectUri = VisitorAccountLinking.Page };
@@ -94,12 +93,11 @@ public sealed partial class ExternalLoginRuntime
             html.Append("</li>");
         }
         html.Append("</ul><p>Account changes sign out all sessions for this account. The final login method cannot be removed.</p>");
-        if (!VisitorAccountLinking.SupportedSession(site, session)) html.Append("<p>Account changes are unavailable with this login provider.</p>");
-        else if (!recent) html.Append("<p>Sign in again before changing login methods.</p><a href=\"").Append(Prefix).Append("/login?returnUrl=").Append(Uri.EscapeDataString(VisitorAccountLinking.Page)).Append("\">Sign in again</a>");
+        if (!recent) html.Append("<p>Sign in again before changing login methods. Google users must authenticate with Google within the last five minutes; account selection alone is insufficient.</p><a href=\"").Append(Prefix).Append("/login?returnUrl=").Append(Uri.EscapeDataString(VisitorAccountLinking.Page)).Append("\">Sign in again</a>");
         else
         {
             html.Append("<h2>Link another login</h2>");
-            foreach (var provider in site.Providers.Where(p => p.Enabled != false && VisitorAccountLinking.Supported(p)))
+            foreach (var provider in site.Providers.Where(p => p.Enabled != false))
                 html.Append("<form method=\"post\" action=\"").Append(VisitorAccountLinking.Page).Append("/link\">").Append(fields).Append(Hidden("provider", provider.Id))
                     .Append("<label><input type=\"checkbox\" name=\"consent\" value=\"yes\" required>I agree to link this identity to my account</label><button>Link ")
                     .Append(Html(string.IsNullOrWhiteSpace(provider.DisplayName) ? provider.Id : provider.DisplayName)).Append("</button></form>");

@@ -431,3 +431,5 @@ See [provider management](docs/visitor-provider-management.md) for API, console,
 
 Visitors can explicitly link login methods through an optional account page.
 See [account linking](docs/visitor-account-linking.md) for consent, identity ownership, and session revocation.
+Google account changes require signed recent authentication. Account selection alone is insufficient.
+See [Redis Cluster setup](docs/visitor-redis-cluster.md) for the optional key layout and offline session migration.

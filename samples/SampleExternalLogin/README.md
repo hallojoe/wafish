@@ -80,13 +80,24 @@ Automated fixtures verify protocol handling. They do not establish successful co
 Login requests `openid`, `profile`, and `email`. It does not request Google API access or offline grants.
 The support API uses Wafish-issued application JWTs. Google tokens never reach the browser or support API.
 Sign-out ends Wafish sessions. It does not sign you out of Google.
-Google account linking and account changes from Google sessions remain unavailable.
+Google account changes require recent signed authentication proof. See the optional linking profile below.
 
 Stop only this AppHost when finished:
 
 ```bash
 aspire stop --apphost "$PWD/Wafish.AppHost/Wafish.AppHost.csproj" --non-interactive
 ```
+
+### Optional account linking
+
+Set `EnableVisitorAccountLinking=true` before starting the direct-provider AppHost.
+The default is false. Open `https://localhost:7443/_wafish/auth/account` after signing in.
+Google requires actual authentication within five minutes. Account selection alone does not renew this proof.
+
+For a clean acceptance test, use a new `TopologyId` and sign in with GitHub first.
+Link Google from the account page before signing in separately with Google.
+Existing separate accounts cannot be merged automatically, even when email addresses match.
+See [account linking](../../docs/visitor-account-linking.md#google-compatibility) for freshness and recovery requirements.
 
 ### Google and GitHub together
 

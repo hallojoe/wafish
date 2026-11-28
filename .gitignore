@@ -395,3 +395,4 @@ src/Wafish.ReactUi/ClientApp/coverage/
 # APM dependency and generated skill installations
 apm_modules/
 /.agents/skills/
+.venv-visitor-redis/

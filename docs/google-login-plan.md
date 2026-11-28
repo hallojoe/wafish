@@ -115,22 +115,16 @@ Source: [route enforcement](../src/Wafish.Plugin.ExternalLogin/ExternalLoginRunt
 
 ## 4. Account-linking compatibility gate
 
-The current OIDC linking challenge sets `prompt=login` and `max_age=0`.
-Google documents `none`, `consent`, and `select_account` prompts; do not assume `prompt=login` works.
-Its reference supports requesting `auth_time` through the `claims` parameter.
-See [Google's protocol reference](https://developers.google.com/identity/openid-connect/reference).
+Google linking now requests `prompt=select_account` and an essential signed `auth_time` claim.
+It requires actual authentication within five minutes for the initiating session and the linked Google identity.
+Missing, malformed, duplicate, future, or old timestamps cannot authorize account changes.
+Account selection alone does not renew authentication. Ordinary login and API access remain available.
+See [the enforced contract](visitor-account-linking.md#google-compatibility) and
+[Google's protocol reference](https://developers.google.com/identity/openid-connect/reference).
 
-Before enabling Google linking, verify a supported challenge and the meaning of its returned authentication time.
-Account selection and renewed consent alone do not prove that credentials were recently entered.
-Define whether fresh provider proof or actual reauthentication is required, and enforce that definition in callback validation.
-Retain original-session binding, CSRF, consent, replay prevention, uniqueness, and account revision checks.
-Do not weaken existing provider behavior or merge GitHub and Google identities by email.
-
-Keep account linking disabled in the initial Google sample.
-If Google is added to an account-linking-enabled site, unsupported linking must be clearly unavailable and rejected safely.
-Implement a bounded provider-capability option only if needed; preserve existing profile defaults and live-generation validation.
-Google linking acceptance remains separate until the freshness contract is demonstrated with real Google responses.
-Basic Google login and Wafish API tokens must not depend on this unresolved capability.
+Original-session binding, CSRF, consent, replay prevention, uniqueness, and account revision checks remain enforced.
+The direct sample enables linking only with `EnableVisitorAccountLinking=true`.
+Automated signed-token fixtures verify the contract. Real Google linking acceptance remains pending.
 
 Source: [OIDC linking challenge](../src/Wafish.Plugin.ExternalLogin/ExternalLoginExtensions.cs),
 [link proof](../src/Wafish.Plugin.ExternalLogin/VisitorAccountLinking.cs),
@@ -152,7 +146,7 @@ Automated checks:
 - Verify ordinary login works without refresh tokens and without Google API permissions.
 - Verify Google-only and combined profiles; preserve existing GitHub and Keycloak regression behavior.
 - Exercise both static provider configuration and existing live-provider validation paths.
-- Reject unsupported linking without bypassing consent or recent-authentication requirements.
+- Reject missing or stale Google authentication without bypassing consent or original-session requirements.
 
 Run scoped executable regression checks, affected full suites, package compatibility, and the Release solution build.
 Maintain at least 80% coverage for changed executable code. Run browser and UI checks when their behavior changes.
@@ -179,9 +173,9 @@ This prevents an empty serialized value from breaking all-device logout.
 The sample refreshes persisted backend destinations before activation when Aspire assigns new backend ports.
 Account records and signing keys remain intact during a GitHub-to-combined restart.
 
-[Google regression checks](../tests/Wafish.Regression/GoogleLoginChecks.cs) cover discovery, callbacks, application tokens, logout, and linking rejection.
+[Google regression checks](../tests/Wafish.Regression/GoogleLoginChecks.cs) cover discovery, callbacks, application tokens, logout, verified linking, and freshness rejection.
 [Direct-profile checks](../scripts/check-direct-login.py) verify Aspire readiness, profile isolation, restart, signing keys, and conflicting flags.
-Google linking remains blocked in account actions, challenges, and callbacks.
+Google linking enforces signed recent authentication in account actions and callbacks.
 Follow the [sample startup instructions](../samples/SampleExternalLogin/README.md#direct-google-profile) for interactive acceptance.
 Credentialed Google consent, cancellation, and browser logout remain pending. Microsoft setup remains deferred.
 

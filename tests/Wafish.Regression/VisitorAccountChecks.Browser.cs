@@ -31,7 +31,7 @@ internal static partial class VisitorAccountChecks
                 using (var page = await browser.Get(VisitorAccountLinking.Page, cookie))
                 {
                     var html = await page.Content.ReadAsStringAsync();
-                    Check(html.Contains("Your account") && html.Contains("Link github-two") && !html.Contains("<button>Unlink") && !html.Contains("Link Google"), "Account page actions do not match available methods.");
+                    Check(html.Contains("Your account") && html.Contains("Link github-two") && !html.Contains("<button>Unlink") && html.Contains("Link Google"), "Account page actions do not match available methods.");
                     Check(page.Headers.CacheControl?.NoStore == true && !html.Contains("test-secret") && !html.Contains("github-access"), "Account page exposed secrets or allowed caching.");
                 }
                 using (var csrf = await browser.Form("link", cookie, first.Account.Revision, "github-two", csrf: "bad")) Check(csrf.StatusCode == HttpStatusCode.Forbidden, "Link omitted CSRF validation.");
@@ -42,7 +42,6 @@ internal static partial class VisitorAccountChecks
                 foreach (var invalid in new Action<AuthenticationProperties>[] { p => p.RedirectUri = "https://attacker.test", p => p.Items[".wafish-profile"] = "invalid", p => p.Items[RedisVisitorSessionStore.SiteKey] = "other" })
                     using (var rejected = await browser.BadTicket(invalid))
                         Check(rejected.StatusCode == HttpStatusCode.BadRequest && (!rejected.Headers.TryGetValues("Set-Cookie", out var cookies) || !cookies.Any(c => c.StartsWith("__Host-wafish-visitor-website="))), "Rejected callback issued a visitor session.");
-                using (var unsupported = await browser.Form("link", cookie, 1, "google")) Check(unsupported.StatusCode == HttpStatusCode.Forbidden, "Google target linking was not rejected before provider discovery.");
                 var missingCookie = await browser.Link(cookie, 1);
                 using (var denied = await browser.Callback(missingCookie)) Check(denied.StatusCode == HttpStatusCode.Forbidden, "Link callback accepted without the initiating cookie: " + denied.StatusCode);
                 var older = await browser.Link(cookie, 1); var newer = await browser.Link(cookie, 1);

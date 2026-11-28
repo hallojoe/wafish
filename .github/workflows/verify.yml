@@ -97,6 +97,15 @@ jobs:
         env:
           WAFISH_REDIS_SERVER: /usr/bin/redis-server
           WAFISH_TEST_REPORT: artifacts/test-results/redis.json
+      - name: Verify visitor Redis Cluster and offline migration
+        run: |
+          python3 -m venv .venv-visitor-redis
+          .venv-visitor-redis/bin/pip install -r scripts/visitor-redis-requirements.txt
+          .venv-visitor-redis/bin/python scripts/test-visitor-migration.py
+          .venv-visitor-redis/bin/python scripts/check-visitor-cluster.py --groups visitor-cluster
+        env:
+          WAFISH_REDIS_SERVER: /usr/bin/redis-server
+          WAFISH_TEST_REPORT: artifacts/test-results/visitor-cluster.json
       - run: npm run lint && npm run test:coverage && npm audit
         working-directory: src/Wafish.ReactUi/ClientApp
       - run: node --test --experimental-test-coverage src/Wafish.ReactUi/ClientApp/scripts/verify-assets.test.mjs

@@ -7,7 +7,8 @@ The [approved implementation specification](docs/visitor-login-implementation.md
 Direct GitHub login and all seven approved priorities are implemented, verified, and merged into `main`.
 This includes principal transformation, advanced aggregation, session logout, managed deployment, API tokens, live provider management, and account linking.
 Direct Google login is implemented. Credentialed browser acceptance remains pending in [the Google login plan](docs/google-login-plan.md).
-Release verification, Microsoft setup, and Redis Cluster compatibility remain deferred.
+Release publication and credentialed provider acceptance remain open. Microsoft setup remains deferred.
+Redis Cluster implementation and offline migration are verified.
 Source files establish implementation status. Branch names and previous discussions do not establish completion.
 
 Complete each task only after implementation and acceptance checks pass.
@@ -18,10 +19,13 @@ Publication requires a separate release decision and verification of the exact a
 
 ## R56: Reconcile the release version and package publication
 
-Status: DEFERRED. Publishing automation is implemented; release reconciliation and confirmed publication remain separate work.
+Status: AUDITED; release version selection and publication remain pending.
 
 Current: Workflows derive versions from release tags or manual inputs. Local builds default to `0.0.0-dev`.
-Package verification covers 24 package projects. This source review does not establish their current publication status.
+Package verification covers 24 package projects. NuGet.org currently contains version `1.1.0` for 19 packages.
+RouteAuthorization, Redirect, ExternalLogin, ClaimsTransform, and Aggregation are not published there.
+GitHub Packages inspection returned 403 because the current token lacks `read:packages`.
+Release `v1.1.0` exists without attached release assets. Preserve this published version.
 
 Remaining: Verify package feeds, existing versions, release tags, source identity, registry configuration, and release assets.
 Align metadata and installation examples with the selected release. Preserve published versions and release history.
@@ -55,17 +59,10 @@ Remaining validation:
 | Validation | Remaining work | Source entry point |
 | --- | --- | --- |
 | Google browser acceptance — pending | Sample wiring and automated protocol checks are implemented. Verify real consent, cancellation, protected pages, API access, and local logout. | [Google plan](docs/google-login-plan.md), [OIDC registration](src/Wafish.Plugin.ExternalLogin/ExternalLoginExtensions.cs) |
-| Google account-linking compatibility — gated | Resolve supported challenge parameters and authentication freshness before enabling linking. | [OIDC challenge](src/Wafish.Plugin.ExternalLogin/ExternalLoginExtensions.cs), [link proof](src/Wafish.Plugin.ExternalLogin/VisitorAccountLinking.cs) |
+| Google account-linking acceptance — pending | Signed recent authentication and supported challenges are implemented. Verify actual Google `auth_time` and linking interactively. | [OIDC challenge](src/Wafish.Plugin.ExternalLogin/ExternalLoginExtensions.cs), [link proof](src/Wafish.Plugin.ExternalLogin/VisitorAccountLinking.cs) |
 | Microsoft certification — deferred | Wait with tenant and application setup. No Microsoft credentials are required for the Google work. | [OIDC registration](src/Wafish.Plugin.ExternalLogin/ExternalLoginExtensions.cs) |
 | GitHub browser smoke test | Complete credentialed browser consent against GitHub. Automated provider fixtures already pass. | [GitHub adapter](src/Wafish.Plugin.ExternalLogin/GitHubLoginAdapter.cs), [sample setup](samples/SampleExternalLogin/README.md) |
 
 Acceptance: Record successful login, denied consent, callback rejection, logout, and applicable API-token behavior for each provider.
 Verify refresh where supported. Preserve administration isolation and existing route authorization.
 Certificate issuance remains infrastructure-owned. Shared parent-domain cookies and browser token export are outside the current contract.
-
-## ExternalLogin Redis Cluster compatibility
-
-Status: DEFERRED. Session logout uses bounded multi-key Lua within one Redis logical database.
-Redis Cluster requires a compatible hash-slot layout and an explicit migration for existing session keys.
-Acceptance: Store, renew, refresh, revoke, and legacy migration remain atomic across supported topologies.
-Source: [Session scripts](src/Wafish.Plugin.ExternalLogin/VisitorSessionScripts.cs).
