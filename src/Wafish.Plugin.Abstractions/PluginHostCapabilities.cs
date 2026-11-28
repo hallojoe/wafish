@@ -14,7 +14,7 @@ public static class PluginHostCapabilities
         ["wafish.claims-transform"] = 2,
         ["wafish.route-authorization"] = 1,
         ["wafish.external-login"] = 1,
-        ["wafish.request-aggregation"] = 1,
+        ["wafish.request-aggregation"] = 2,
         ["wafish.redirect-endpoint"] = 1,
         ["wafish.proxy-pipeline"] = 1,
         ["wafish.resource-lifecycle"] = 1

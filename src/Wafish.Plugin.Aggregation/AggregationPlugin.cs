@@ -28,8 +28,32 @@ public sealed class AggregationPlugin : IGatewayPlugin
             "forwardHeaders":{"type":"array","maxItems":32,"uniqueItems":true,"default":[],"items":{"type":"string"}}
           }}}
         }}
-        """)],"Combine independent GET JSON routes with bounded parallel execution.")
-        {RequiredHostCapabilities=[new("wafish.request-aggregation")]};
+        """), new(2,"builtin://plugins/request-aggregation/schemas/config-v2.json","""
+        {"type":"object","additionalProperties":false,"required":["children"],"properties":{
+          "maxChildren":{"type":"integer","minimum":1,"maximum":8,"default":4},
+          "parallelism":{"type":"integer","minimum":1,"maximum":8,"default":4},
+          "timeoutSeconds":{"type":"integer","minimum":1,"maximum":60,"default":10},
+          "maxChildBytes":{"type":"integer","minimum":1,"maximum":4194304,"default":1048576},
+          "maxCombinedBytes":{"type":"integer","minimum":1,"maximum":16777216,"default":4194304},
+          "allowPartial":{"type":"boolean","default":false},
+          "composer":{"type":"string","minLength":1,"maxLength":64},
+          "composition":{"type":"object","maxProperties":32,"additionalProperties":{"type":"object","additionalProperties":false,"required":["child"],"properties":{
+            "child":{"type":"string","minLength":1,"maxLength":64},"pointer":{"type":"string","maxLength":1024,"default":""}}}},
+          "children":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object","additionalProperties":false,"required":["name","routeUid","path"],"properties":{
+            "name":{"type":"string","minLength":1,"maxLength":64},
+            "routeUid":{"type":"string","format":"wafish-route-uid","minLength":1,"maxLength":256},
+            "path":{"type":"string","minLength":1,"maxLength":4096},
+            "optional":{"type":"boolean","default":false},
+            "dependsOn":{"type":"array","maxItems":8,"uniqueItems":true,"items":{"type":"string","minLength":1,"maxLength":64}},
+            "inputs":{"type":"array","maxItems":32,"items":{"type":"object","additionalProperties":false,"required":["name","child","pointer"],"properties":{
+              "name":{"type":"string","minLength":1,"maxLength":64},"child":{"type":"string","minLength":1,"maxLength":64},"pointer":{"type":"string","maxLength":1024}}}},
+            "query":{"type":"array","maxItems":32,"items":{"type":"object","additionalProperties":false,"required":["name","value"],"properties":{
+              "name":{"type":"string","minLength":1,"maxLength":64},"value":{"type":"string","minLength":1,"maxLength":4096}}}},
+            "forwardHeaders":{"type":"array","maxItems":32,"uniqueItems":true,"items":{"type":"string"}}
+          }}}
+        }}
+        """)],"Combine bounded JSON reads with optional dependencies, partial results, and composition.")
+        {RequiredHostCapabilities=[new("wafish.request-aggregation",2)]};
     public void ConfigureServices(IServiceCollection services,object? pluginOptions=null) { }
     public void ConfigureMiddleware(IApplicationBuilder app) { }
     public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline) { }

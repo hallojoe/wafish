@@ -9,7 +9,15 @@ using Yarp.ReverseProxy.Configuration;
 namespace Wafish.Plugin.Aggregation;
 
 public sealed record AggregateQuery(string Name,string Value);
-public sealed record AggregateChild(string Name,string RouteUid,string Path,AggregateQuery[]? Query=null,string[]? ForwardHeaders=null);
+public sealed record AggregateChild(string Name,string RouteUid,string Path,AggregateQuery[]? Query=null,string[]? ForwardHeaders=null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? DependsOn { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AggregateInput[]? Inputs { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Optional { get; init; }
+}
 public sealed class AggregationOptions
 {
     public AggregateChild[] Children { get; set; }=[];
@@ -18,11 +26,28 @@ public sealed class AggregationOptions
     public int TimeoutSeconds { get; set; }=10;
     public int MaxChildBytes { get; set; }=1024*1024;
     public int MaxCombinedBytes { get; set; }=4*1024*1024;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AllowPartial { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, AggregateSelection>? Composition { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Composer { get; set; }
 }
 public sealed record CompiledAggregateChild(string Name,string RouteUid,string Path,ImmutableArray<AggregateQuery> Query,ImmutableArray<string> ForwardHeaders);
-public sealed record CompiledAggregation(ImmutableArray<CompiledAggregateChild> Children,int Parallelism,int TimeoutSeconds,int MaxChildBytes,int MaxCombinedBytes);
+public sealed record CompiledAggregation(ImmutableArray<CompiledAggregateChild> Children,int Parallelism,int TimeoutSeconds,int MaxChildBytes,int MaxCombinedBytes)
+{
+    public CompiledAggregateGraph? Graph { get; init; }
+}
 public sealed partial class AggregationCompiler(RoutePolicyPipelineSupport? support=null,IGatewaySnapshotPublisher? snapshots=null) : IRoutePluginCompiler,IGatewaySnapshotValidator
 {
+    private readonly IReadOnlySet<string> _composers = new HashSet<string>();
+    public AggregationCompiler(RoutePolicyPipelineSupport? support, IGatewaySnapshotPublisher? snapshots, IEnumerable<IAggregateComposer> composers) : this(support, snapshots)
+    {
+        var names = composers.Select(c => c.Name).ToArray();
+        if (names.Any(n => !Name(n)) || names.Distinct(StringComparer.Ordinal).Count() != names.Length)
+            throw new ArgumentException("Aggregate composer names must be valid and unique.");
+        _composers = names.ToHashSet(StringComparer.Ordinal);
+    }
     public const string MetadataKey="wafish:request-aggregation";
     internal static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web) {UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow};
     [GeneratedRegex(@"\{(route|query)\.([A-Za-z0-9_-]+)\}",RegexOptions.CultureInvariant)]
@@ -31,17 +56,20 @@ public sealed partial class AggregationCompiler(RoutePolicyPipelineSupport? supp
     public CompiledRoutePlugin Compile(PluginBindingSnapshot binding,RouteConfig route)
     {
         support?.RequireEnabled();
-        if(binding.SchemaVersion!=1) throw new ArgumentException("Unsupported aggregation schema.");
+        if(binding.SchemaVersion is not (1 or 2)) throw new ArgumentException("Unsupported aggregation schema.");
         if(!string.IsNullOrEmpty(route.ClusterId) || route.Match.Methods is not {Count:1} || route.Match.Methods[0]!="GET")
             throw new ArgumentException("Aggregate routes require GET only and no cluster.");
         if(route.OutputCachePolicy!=null && !route.OutputCachePolicy.Equals("disable",StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Aggregate response caching is unsupported.");
-        var compiled=Compile(JsonSerializer.Deserialize<AggregationOptions>(binding.ConfigJson,Json) ?? throw new ArgumentException("Aggregation configuration is required."));
+        var compiled=Compile(JsonSerializer.Deserialize<AggregationOptions>(binding.ConfigJson,Json) ?? throw new ArgumentException("Aggregation configuration is required."), binding.SchemaVersion);
+        if (compiled.Graph?.Composer is { } composer && !_composers.Contains(composer)) throw new ArgumentException("Unknown aggregate composer.");
         var metadata=new Dictionary<string,string>(route.Metadata ?? new Dictionary<string,string>()) { [MetadataKey]=binding.ConfigJson };
         return new(binding,PluginExecutionStage.PreProxy,compiled,route with {Metadata=metadata});
     }
-    public static CompiledAggregation Compile(AggregationOptions options)
+    public static CompiledAggregation Compile(AggregationOptions options) => Compile(options, 1);
+    public static CompiledAggregation Compile(AggregationOptions options, int schemaVersion)
     {
+        if (schemaVersion is not (1 or 2)) throw new ArgumentException("Unsupported aggregation schema.");
         if(options.MaxChildren is <1 or >8 || options.Children is null || options.Children.Length<1 || options.Children.Length>options.MaxChildren ||
             options.Parallelism is <1 or >8 || options.TimeoutSeconds is <1 or >60 || options.MaxChildBytes is <1 or >4*1024*1024 || options.MaxCombinedBytes is <1 or >16*1024*1024)
             throw new ArgumentException("Invalid aggregation limits.");
@@ -50,16 +78,22 @@ public sealed partial class AggregationCompiler(RoutePolicyPipelineSupport? supp
         {
             if(child==null || !Name(child.Name) || !names.Add(child.Name) || string.IsNullOrWhiteSpace(child.RouteUid) || child.RouteUid.Length>256)
                 throw new ArgumentException("Children require unique names and a route UID.");
-            ValidateTemplate(child.Path,true);
+            var graph = schemaVersion == 2;
+            ValidateTemplate(graph ? AggregationGraphCompiler.ValidateTemplate(child.Path, child.Inputs) : child.Path,true);
+            if (!graph && (child.Optional || child.DependsOn is { Length: > 0 } || child.Inputs is { Length: > 0 }))
+                throw new ArgumentException("Dependent and optional children require schema 2.");
             var query=child.Query ?? [];var headers=child.ForwardHeaders ?? [];
             if(query.Length>32 || headers.Length>32 || query.Any(q=>q==null || !Name(q.Name)) || query.Select(q=>q.Name).Distinct(StringComparer.Ordinal).Count()!=query.Length)
                 throw new ArgumentException("Invalid child query mappings.");
-            foreach(var q in query) ValidateTemplate(q.Value,false);
+            foreach(var q in query) ValidateTemplate(graph ? AggregationGraphCompiler.ValidateTemplate(q.Value, child.Inputs) : q.Value,false);
             if(headers.Any(h=>!SafeHeader(h)) || headers.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=headers.Length)
                 throw new ArgumentException("Invalid child header allowlist.");
             children.Add(new(child.Name,child.RouteUid,child.Path,query.ToImmutableArray(),headers.ToImmutableArray()));
         }
-        return new(children.ToImmutable(),options.Parallelism,options.TimeoutSeconds,options.MaxChildBytes,options.MaxCombinedBytes);
+        if (schemaVersion == 1 && (options.AllowPartial || options.Composition is { Count: > 0 } || options.Composer != null))
+            throw new ArgumentException("Custom composition and partial responses require schema 2.");
+        return new(children.ToImmutable(),options.Parallelism,options.TimeoutSeconds,options.MaxChildBytes,options.MaxCombinedBytes)
+        { Graph = schemaVersion == 2 ? AggregationGraphCompiler.Compile(options) : null };
     }
     public void Validate(GatewaySnapshot snapshot)
     {
@@ -98,7 +132,7 @@ public sealed partial class AggregationCompiler(RoutePolicyPipelineSupport? supp
     }
     public static InternalRouteCall[] Resolve(CompiledAggregation config,HttpContext parent)=>config.Children.Select(child=>
         new InternalRouteCall(child.RouteUid,Expand(child.Path,parent,true),QueryString.Create(child.Query.Select(q=>new KeyValuePair<string,string?>(q.Name,Expand(q.Value,parent,false)))).Value ?? "",child.ForwardHeaders)).ToArray();
-    private static string Expand(string template,HttpContext parent,bool path)
+    internal static string Expand(string template,HttpContext parent,bool path)
     {
         var result=Tokens().Replace(template,match=>
         {
@@ -119,7 +153,7 @@ public sealed partial class AggregationCompiler(RoutePolicyPipelineSupport? supp
         if(literal.Contains('{') || literal.Contains('}') || path && (!literal.StartsWith('/') || literal.StartsWith("//") || literal.IndexOfAny(['\\','?','#','%'])>=0 || literal.Split('/').Any(s=>s is "." or "..")))
             throw new ArgumentException("Use local paths and {route.name} or {query.name} placeholders.");
     }
-    private static bool Name(string? name)=>!string.IsNullOrEmpty(name) && name.Length<=64 && name.All(c=>char.IsAsciiLetterOrDigit(c) || c is '_' or '-');
+    internal static bool Name(string? name)=>!string.IsNullOrEmpty(name) && name.Length<=64 && name.All(c=>char.IsAsciiLetterOrDigit(c) || c is '_' or '-');
     internal static bool SafeHeader(string? header)=>header!=null && Name(header) && !header.StartsWith("X-Forwarded-",StringComparison.OrdinalIgnoreCase) &&
         !new[]{"Host","Connection","Content-Length","Transfer-Encoding","Forwarded","Accept-Encoding","Range","If-Range","If-Match","If-None-Match","If-Modified-Since","If-Unmodified-Since","Upgrade","TE","Trailer","Proxy-Authorization","Proxy-Authenticate","Keep-Alive"}.Contains(header,StringComparer.OrdinalIgnoreCase);
 }

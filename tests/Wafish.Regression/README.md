@@ -157,6 +157,7 @@ See [candidate evidence](../../ARCHIVE.md#archive-tests-wafish-regression-eviden
 
 Use `--group internal-routes` for child routing, authorization preflight, context isolation, response bounds, cancellation, and snapshot retention.
 Use `--group aggregation` for JSON composition, template validation, admission, deadlines, policy parity, and atomic dependency repairs.
+Use `--group aggregate-graphs` for dependent reads, partial results, JSON Pointer composition, and graph ownership.
 
 ## External login
 

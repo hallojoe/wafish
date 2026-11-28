@@ -265,7 +265,7 @@ The Metrics package supplies both metric plugins. Each package link opens its co
 | ID | Scope | Package and guide | What it does |
 |:---|:------|:------------------|:-------------|
 | `route-authorization` | Route | [Wafish.Plugin.RouteAuthorization](src/Wafish.Plugin.RouteAuthorization/README.md) | Require authenticated scopes and claims before route responses |
-| `request-aggregation` | Route | [Wafish.Plugin.Aggregation](src/Wafish.Plugin.Aggregation/README.md) | Combine independent GET JSON routes with bounded parallel execution |
+| `request-aggregation` | Route | [Wafish.Plugin.Aggregation](src/Wafish.Plugin.Aggregation/README.md) | Combine independent or dependent GET JSON routes with bounded execution and optional partial results |
 | `claims-transform` | Route | [Wafish.Plugin.ClaimsTransform](src/Wafish.Plugin.ClaimsTransform/README.md) | Request-owned principal rules before authorization; downstream headers, queries, and paths |
 | `external-login` | Route | [Wafish.Plugin.ExternalLogin](src/Wafish.Plugin.ExternalLogin/README.md) | OIDC and GitHub visitor sessions; controlled OIDC API token forwarding; providers require host registration |
 | `redirect` | Route | [Wafish.Plugin.Redirect](src/Wafish.Plugin.Redirect/README.md) | Fixed and template redirects, HTTPS enforcement, host allowlists, and preview |

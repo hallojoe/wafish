@@ -106,7 +106,8 @@ Source entry points: [principal rules](../src/Wafish.Plugin.ClaimsTransform/Prin
 [policy integration](../src/Wafish.Runtime/PrincipalPolicyEvaluator.cs), and
 [acceptance checks](../tests/Wafish.Regression/PrincipalClaimChecks.cs).
 
-G01 extensions also remain deferred: dependent calls, partial results, custom aggregators, writes, streaming, and aggregate caching.
+G01 schema 2 implements dependent reads, explicit partial results, and custom composition.
+Writes, streaming, and aggregate caching remain approved and pending.
 
 ## Shared completion requirements
 

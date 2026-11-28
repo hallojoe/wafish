@@ -146,6 +146,7 @@ public static class GatewayRuntimeExtensions
         services.AddRequestTimeouts();
         services.AddSingleton<InternalRouteExecutor>();
         services.AddSingleton<IInternalRouteExecutor>(sp => sp.GetRequiredService<InternalRouteExecutor>());
+        services.AddSingleton<IInternalRouteGraphExecutor>(sp => sp.GetRequiredService<InternalRouteExecutor>());
         services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(sp => sp.GetRequiredService<InternalRouteExecutor>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ITransformProvider, InternalForwarderTransformProvider>());
         services.TryAddSingleton<RoutePolicyPipelineSupport>();
@@ -153,6 +154,7 @@ public static class GatewayRuntimeExtensions
         services.AddSingleton<IRoutePluginCompiler, AggregationCompiler>();
         services.AddSingleton<AggregationAdmission>();
         services.AddSingleton<AggregationHandler>();
+        services.AddSingleton<AggregationGraphHandler>();
         services.AddSingleton<IGatewayPlugin, ExternalLoginPlugin>();
         services.AddSingleton<IRoutePluginCompiler, ExternalLoginCompiler>();
         services.AddSingleton<IRoutePluginCompiler, RateLimitGroupCompiler>();

@@ -198,3 +198,12 @@ Schema 2 claims-transform bindings run after authentication and before native au
 The runtime pins configuration and plugin leases until request completion. Internal children use isolated principals.
 Register custom IPolicyEvaluator implementations before AddWafishRuntime. Built-in gateway authorization must remain enabled.
 See the [claims guide](../Wafish.Plugin.ClaimsTransform/README.md#schema-2-principal-rules).
+
+### Dependent internal reads
+
+`IInternalRouteGraphExecutor` captures one routing generation for a bounded graph.
+`PrepareChildAsync` resolves and authorizes each child before `ExecuteAsync` can forward it.
+Each index can be prepared and executed once. Route identities cannot change within the captured graph.
+Disposal cancels and joins preparation and execution before releasing runtime resources.
+The additive contract preserves existing `IInternalRouteExecutor` implementations.
+Current graph requests support GET without bodies. Other methods are reserved for the next delivery.
