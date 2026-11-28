@@ -97,6 +97,8 @@ Show persisted/active revisions separately.
 
 ## 7. Account linking
 
+Implemented and accepted on 2026-11-28. See [configuration and recovery](visitor-account-linking.md).
+
 Keep accounts website-scoped. Uniquely map site/provider/issuer/subject to opaque account IDs.
 Require session, CSRF, recent authentication, explicit consent, and proof of the second identity.
 Bind linking state to the initiating account/session. Reject identities linked elsewhere; never merge by email.
@@ -116,3 +118,22 @@ Update PLAN.md and maintained documentation per delivery. Retain archive evidenc
 
 Publication, Google/Microsoft certification, cross-site cookies, browser token export, controller HA, certificate issuance,
 continuous child streams, and distributed transactions remain excluded.
+
+## Delivery review order
+
+All approved deliveries passed their recorded acceptance checks. Review the stacked PRs in this order.
+
+| PR | Delivery |
+| --- | --- |
+| [65](https://github.com/hallojoe/wafish/pull/65) | Direct GitHub login |
+| [66](https://github.com/hallojoe/wafish/pull/66) | Principal transformation |
+| [67](https://github.com/hallojoe/wafish/pull/67) | Dependent aggregation reads |
+| [68](https://github.com/hallojoe/wafish/pull/68) | Aggregation writes and streaming |
+| [69](https://github.com/hallojoe/wafish/pull/69) | Aggregation caching |
+| [70](https://github.com/hallojoe/wafish/pull/70) | Logout across sessions |
+| [71](https://github.com/hallojoe/wafish/pull/71) | Controller and managed gateways |
+| [72](https://github.com/hallojoe/wafish/pull/72) | Wafish-issued API tokens |
+| [73](https://github.com/hallojoe/wafish/pull/73) | Live provider management |
+| [74](https://github.com/hallojoe/wafish/pull/74) | Visitor account linking |
+
+PRs remain unmerged. Provider certification and the documented infrastructure exclusions remain separate work.

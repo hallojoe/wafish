@@ -12865,3 +12865,30 @@ The first broad run exceeded temporary storage quota. Core, administration, and 
 Completed-task build outputs were removed; complete reruns passed. Browser-owned hosts completed cleanup.
 No real provider consent, certificate issuance, deployment, or package publication was attempted.
 Account linking remains the next approved delivery.
+
+## 2026-11-28: Visitor account linking
+
+Implementation: `9c165a5` on `feat/visitor-account-linking`, stacked after live provider management.
+An opt-in visitor account page supports explicit linking and unlinking with recent authentication, consent, Origin, and CSRF proof.
+Provider callbacks bind the original account and browser session. Account IDs remain stable; provider permissions remain separate.
+SQL uniqueness, revision checks, and bounded receipts prevent implicit merges and duplicate mutations.
+Persistent encrypted Redis operations block sessions and refresh completion until uncertain changes recover.
+Migration 027 adds receipts. Optional storage contracts preserve existing hosts and repository implementations.
+Controller identity operations require certificate enrollment and assigned website scope.
+Invalid callback tickets now terminate processing before session issuance.
+
+Verification at `9c165a5`:
+- Release solution: zero warnings and errors.
+- Final full core suite: 401 passed. Administration: 71 passed before the final registration and refresh hardening.
+- Final isolated Redis checks: six account, five provider, three token, two GitHub, seven external-login, and seven logout scenarios passed.
+- Controller: four checks passed. Final package checks: 24 API surfaces and three isolated consumers passed.
+- Chromium: real HTTPS redirects, secure cookies, consent, link/unlink, and accessibility passed through an owned proxy.
+- Account checks include expiry, replay, foreign cookies, capacity, concurrent revisions, ownership conflicts, lost responses, and refresh fencing.
+- Changed C# executable coverage: 290/353 fully covered lines (82.2%). Partial lines count as uncovered.
+- Coverage uses matching Debug binaries and the final account, provider, token, GitHub, OIDC, logout, and controller reports.
+- GitHub application and website builds passed for the implementation commit.
+
+An initial Debug build lost MSBuild worker processes. A clean retry and subsequent final builds passed.
+The first browser fixture could not intercept complete redirect chains. The final fixture uses an isolated HTTPS proxy.
+No real provider consent, deployment, or package publication was attempted. All task-owned validation resources completed cleanup.
+PRs 65–74 complete the approved GitHub and priority 1–7 implementation stack. They remain unmerged.
