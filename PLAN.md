@@ -20,7 +20,7 @@ The [competitor findings](docs/competitor-feature-gaps.md) record the original g
 | Item | Status | Remaining work | Source entry point |
 | --- | --- | --- | --- |
 | G01-EXT | APPROVED | Dependent calls, partial responses, custom composition, writes, streaming, and aggregate caching. | [Aggregation handler](src/Wafish.Plugin.Aggregation/AggregationHandler.cs) |
-| G06-FULL | APPROVED | Principal cloning, authentication integration, early stages, idempotence, issuer semantics, and snapshot ownership. | [Gateway pipeline](src/Wafish.Runtime/GatewayPipelineExtensions.cs) |
+| G06-FULL | IN PROGRESS | Principal cloning, authentication integration, early stages, idempotence, issuer semantics, and snapshot ownership. | [Gateway pipeline](src/Wafish.Runtime/GatewayPipelineExtensions.cs) |
 
 Current: G06 downstream mappings, G13 route authorization, and G01 parallel JSON reads are implemented.
 Internal child execution retains configuration and runtime ownership.

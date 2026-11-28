@@ -21,8 +21,20 @@ public sealed class ClaimsTransformPlugin : IGatewayPlugin
             "required":{"type":"boolean","default":true}
           }}}
         }}
-        """)], "Map authenticated claims into downstream headers, query parameters, and paths.")
-        { RequiredHostCapabilities = [new("wafish.claims-transform")] };
+        """), new(2, "builtin://plugins/claims-transform/schemas/config-v2.json", """
+        {"type":"object","additionalProperties":false,"required":["principalRules"],"properties":{
+          "pathTemplate":{"type":"string","maxLength":8192},
+          "mappings":{"type":"array","maxItems":32,"items":{"type":"object","additionalProperties":false,"required":["claim","target","name"],"properties":{
+            "claim":{"type":"string","minLength":1,"maxLength":256},"target":{"type":"string","enum":["Header","Query","Path"]},
+            "name":{"type":"string","minLength":1,"maxLength":256},"required":{"type":"boolean","default":true}}}},
+          "principalRules":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"object","additionalProperties":false,"required":["action","authenticationType","claim"],"properties":{
+            "action":{"type":"string","enum":["Add","Replace","Remove"]},"authenticationType":{"type":"string","minLength":1,"maxLength":256},
+            "claim":{"type":"string","minLength":1,"maxLength":256},"value":{"type":"string","minLength":1,"maxLength":4096},
+            "sourceClaim":{"type":"string","minLength":1,"maxLength":256},"issuer":{"type":"string","minLength":1,"maxLength":256},
+            "sourceIssuer":{"type":"string","minLength":1,"maxLength":256},"required":{"type":"boolean","default":true}}}}
+        }}
+        """)], "Transform request-owned principals before authorization and map claims into downstream requests.")
+        { RequiredHostCapabilities = [new("wafish.claims-transform", 2)] };
     public void ConfigureServices(IServiceCollection services, object? pluginOptions = null) { }
     public void ConfigureMiddleware(IApplicationBuilder app) { }
     public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline) { }

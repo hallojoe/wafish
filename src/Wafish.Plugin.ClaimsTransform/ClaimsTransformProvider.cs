@@ -15,7 +15,7 @@ public sealed class ClaimsTransformProvider : ITransformProvider
 {
     private static readonly object ResultKey = new();
     private static readonly ConditionalWeakTable<RouteConfig, CompiledClaimsTransform> Configurations = new();
-    private static CompiledClaimsTransform GetConfiguration(RouteConfig route) => Configurations.GetValue(route, r =>
+    internal static CompiledClaimsTransform GetConfiguration(RouteConfig route) => Configurations.GetValue(route, r =>
         ClaimsTransformCompiler.Compile(JsonSerializer.Deserialize<ClaimsTransformOptions>(r.Metadata![ClaimsTransformCompiler.MetadataKey], new JsonSerializerOptions(JsonSerializerDefaults.Web))!));
     public void ValidateRoute(TransformRouteValidationContext context) { }
     public void ValidateCluster(TransformClusterValidationContext context) { }
@@ -55,7 +55,10 @@ public sealed class ClaimsTransformProvider : ITransformProvider
         var route = context.GetEndpoint()?.Metadata.GetMetadata<RouteModel>()?.Config;
         if (route?.Metadata?.ContainsKey(ClaimsTransformCompiler.MetadataKey) != true)
         { await next(context); return; }
-        var result = ClaimsTransformEvaluator.Evaluate(GetConfiguration(route), context.User);
+        var config = GetConfiguration(route);
+        if (config.PrincipalRules.Length > 0 && !PrincipalClaimTransformer.WasTransformed(context))
+        { context.Response.StatusCode = 403; return; }
+        var result = ClaimsTransformEvaluator.Evaluate(config, context.User);
         if (result.ErrorStatus == 401)
         {
             var schemes = context.RequestServices.GetService<IAuthenticationSchemeProvider>();

@@ -203,7 +203,7 @@ internal sealed class InternalRouteExecutor(IServiceProvider services, IGatewayS
                     _generation.Snapshot.RouteExecutionPlans[route.Route.Config.RouteId].TryGet("redirect",out _)) throw new InternalRouteException(400,"invalid_child_route");
                 var scope=_owner._services.CreateAsyncScope();
                 var response=new BoundedInternalResponse(_maxBytes);
-                var context=new DefaultHttpContext { RequestServices=scope.ServiceProvider, User=new ClaimsPrincipal(_parent.User.Identities.Select(i=>new ClaimsIdentity(i))), RequestAborted=_cancel.Token };
+                var context=new DefaultHttpContext { RequestServices=scope.ServiceProvider, User=PrincipalClaimTransformer.CloneAuthenticatedPrincipal(_parent), RequestAborted=_cancel.Token };
                 context.Features.Set(_parent.Features.Get<Wafish.Plugins.GatewayVisitorIdentityFeature>());
                 context.Features.Set<IHttpResponseFeature>(response); context.Features.Set<IHttpResponseBodyFeature>(response);
                 context.Request.Method="GET";context.Request.Scheme=_parent.Request.Scheme;context.Request.Host=_parent.Request.Host;
@@ -242,6 +242,8 @@ internal sealed class InternalRouteExecutor(IServiceProvider services, IGatewayS
                         var result=await evaluator.AuthorizeAsync(policy,authentication,context,context);
                         if(!result.Succeeded) throw new InternalRouteException(result.Challenged?401:403,"child_authorization");
                     }
+                    var principalError = context.RequestServices.GetRequiredService<Wafish.Plugins.IGatewayPrincipalTransformer>().Transform(context);
+                    if (principalError != null) throw new InternalRouteException(principalError.Value, "child_principal");
                     var allowed=false;
                     await RouteAuthorizationMiddleware.InvokeAsync(context,_=> { allowed=true;return Task.CompletedTask; });
                     if(!allowed) throw new InternalRouteException(context.User.Identities.Any(i=>i.IsAuthenticated)?403:401,"child_authorization");

@@ -14,8 +14,12 @@ public sealed class ClaimsTransformOptions
 {
     public string? PathTemplate { get; set; }
     public ClaimMapping[] Mappings { get; set; } = [];
+    public PrincipalClaimRule[] PrincipalRules { get; set; } = [];
 }
-public sealed record CompiledClaimsTransform(string? PathTemplate, ImmutableArray<ClaimMapping> Mappings);
+public sealed record CompiledClaimsTransform(string? PathTemplate, ImmutableArray<ClaimMapping> Mappings)
+{
+    public ImmutableArray<PrincipalClaimRule> PrincipalRules { get; init; } = [];
+}
 
 public sealed partial class ClaimsTransformCompiler : IRoutePluginCompiler
 {
@@ -28,8 +32,11 @@ public sealed partial class ClaimsTransformCompiler : IRoutePluginCompiler
     public CompiledRoutePlugin Compile(PluginBindingSnapshot binding, RouteConfig route)
     {
         _support?.RequireEnabled();
-        if (binding.SchemaVersion != 1) throw new ArgumentException("Unsupported claims transform schema.");
+        if (binding.SchemaVersion is not (1 or 2)) throw new ArgumentException("Unsupported claims transform schema.");
+        if (binding.SchemaVersion == 2) _support?.RequirePrincipalTransformation();
         var options = JsonSerializer.Deserialize<ClaimsTransformOptions>(binding.ConfigJson, Json) ?? throw new ArgumentException("Claims configuration is required.");
+        if (options.PrincipalRules == null || binding.SchemaVersion == 1 && options.PrincipalRules.Length != 0 || binding.SchemaVersion == 2 && options.PrincipalRules.Length == 0)
+            throw new ArgumentException("Principal rules require schema 2; schema 2 requires principal rules.");
         var compiled = Compile(options);
         foreach (var transform in route.Transforms ?? [])
         {
@@ -43,12 +50,14 @@ public sealed partial class ClaimsTransformCompiler : IRoutePluginCompiler
         if (route.AuthorizationPolicy?.Equals("anonymous", StringComparison.OrdinalIgnoreCase) == true)
             throw new ArgumentException("Claims mapping requires authentication; anonymous routes are not supported.");
         var metadata = new Dictionary<string, string>(route.Metadata ?? new Dictionary<string, string>()) { [MetadataKey] = binding.ConfigJson };
-        return new(binding, PluginExecutionStage.PreProxy, compiled, route with { Metadata = metadata });
+        return new(binding, compiled.PrincipalRules.Length == 0 ? PluginExecutionStage.PreProxy : PluginExecutionStage.PrincipalTransformation, compiled, route with { Metadata = metadata });
     }
 
     public static CompiledClaimsTransform Compile(ClaimsTransformOptions options)
     {
-        if (options.Mappings is not { Length: >= 1 and <= 32 }) throw new ArgumentException("Specify 1–32 claim mappings.");
+        if (options.Mappings is not { Length: <= 32 } || options.PrincipalRules is not { Length: <= 32 } || options.Mappings.Length + options.PrincipalRules.Length == 0)
+            throw new ArgumentException("Specify up to 32 mappings and up to 32 principal rules.");
+        foreach (var rule in options.PrincipalRules) PrincipalClaimTransformer.Validate(rule);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var m in options.Mappings)
         {
@@ -70,7 +79,7 @@ public sealed partial class ClaimsTransformCompiler : IRoutePluginCompiler
                 throw new ArgumentException("Path placeholders must match path mappings.");
         }
         else if (pathMappings.Length > 0) throw new ArgumentException("Path mappings require a path template.");
-        return new(options.PathTemplate, options.Mappings.ToImmutableArray());
+        return new(options.PathTemplate, options.Mappings.ToImmutableArray()) { PrincipalRules = options.PrincipalRules.ToImmutableArray() };
     }
     private static bool ForbiddenHeader(string name) => name.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase) ||
         new[] { "Host", "Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie", "Forwarded", "Connection", "Keep-Alive", "Proxy-Connection", "Content-Length", "Transfer-Encoding", "TE", "Trailer", "Upgrade" }.Contains(name, StringComparer.OrdinalIgnoreCase);
