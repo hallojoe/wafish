@@ -58,6 +58,13 @@ public sealed partial class ExternalLoginRuntime : IDisposable
             if (site.Providers.Any(p => path == ExternalLoginCatalog.Callback(site.Id, p.Id) ||
                 p.EnableProviderLogout && path == ExternalLoginCatalog.SignedOut(site.Id, p.Id)))
             { await next(context); return; }
+            if (site.ApiTokens != null && HttpMethods.IsGet(context.Request.Method) && path is Prefix + "/jwks" or Prefix + "/token-metadata")
+            {
+                var issuer = context.RequestServices.GetRequiredService<VisitorApiTokenIssuer>();
+                await context.Response.WriteAsJsonAsync(path.EndsWith("/jwks", StringComparison.Ordinal) ? issuer.Jwks(site) :
+                    new { issuer = VisitorApiTokenIssuer.Issuer(site), jwks_uri = site.Origin + Prefix + "/jwks" }, context.RequestAborted);
+                return;
+            }
             if (path == Prefix + "/session" && HttpMethods.IsGet(context.Request.Method))
             {
                 var session = await AuthenticateAsync(context, site);
@@ -140,6 +147,19 @@ public sealed partial class ExternalLoginRuntime : IDisposable
         if (binding.ApiTarget != null)
         {
             target = site.ApiTargets.Single(t => t.Id == binding.ApiTarget);
+            if (target.TokenMode == VisitorApiTokenMode.WafishIssued)
+            {
+                var account = session.Ticket.Properties.Items.GetItem(VisitorAccounts.AccountKey);
+                if (account == null || session.Ticket.Properties.Items.GetItem(VisitorAccounts.AccountSiteKey) != site.Origin)
+                { context.Response.StatusCode = 401; return; }
+                if (!(await context.RequestServices.GetRequiredService<IAuthorizationService>().AuthorizeAsync(context.User, context, target.ApplicationPolicy!)).Succeeded)
+                { context.Response.StatusCode = 403; return; }
+                try { accessToken = context.RequestServices.GetRequiredService<VisitorApiTokenIssuer>().Issue(site, target, account); }
+                catch (InvalidOperationException) { context.Response.StatusCode = 503; return; }
+                if (await _sessions.ReadAsync(session.Key) == null) { context.Response.StatusCode = 401; return; }
+            }
+            else
+            {
             var result = await AccessTokenAsync(session, site, context.RequestAborted);
             if (result.Status != 200) { context.Response.StatusCode = result.Status; return; }
             session = result.Session!;
@@ -147,6 +167,7 @@ public sealed partial class ExternalLoginRuntime : IDisposable
             var scopes = (session.Ticket.Properties.GetTokenValue("scope") ?? session.Ticket.Properties.Items.GetItem(".wafish-granted-scopes") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (target.RequiredScopes.Any(s => !scopes.Contains(s, StringComparer.Ordinal))) { context.Response.StatusCode = 403; return; }
             accessToken = session.Ticket.Properties.GetTokenValue("access_token");
+            }
         }
         context.Features.Set(new VisitorRequestFeature(site.Id, session.Key, target, accessToken));
         Count("authorized");

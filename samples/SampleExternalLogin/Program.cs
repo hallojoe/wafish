@@ -10,11 +10,34 @@ using Wafish.Storage.Sqlite;
 var builder = WebApplication.CreateBuilder(args);
 var role = builder.Configuration["Sample:Role"] ?? "gateway";
 var supportEnabled = builder.Configuration.GetValue("Sample:EnableSupportApi", true);
+if (role == "gateway" && builder.Configuration["Sample:SigningKeyPath"] is { } keyPath)
+{
+    if (!builder.Environment.IsDevelopment() || !Path.IsPathFullyQualified(keyPath)) throw new InvalidOperationException("Generated sample signing keys require Development and an absolute path.");
+    Directory.CreateDirectory(Path.GetDirectoryName(keyPath)!);
+    if (!File.Exists(keyPath))
+    {
+        using var rsa = System.Security.Cryptography.RSA.Create(3072);
+        using var stream = new FileStream(keyPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(keyPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        using var writer = new StreamWriter(stream); writer.Write(rsa.ExportRSAPrivateKeyPem());
+    }
+    builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Secrets:VisitorSigningKey"] = File.ReadAllText(keyPath) });
+}
 if (role == "api")
 {
     builder.Services.AddAuthentication("Bearer").AddJwtBearer("Bearer", options =>
     {
         options.Authority = builder.Configuration["Sample:Authority"];
+        if (builder.Configuration["Sample:TokenMetadata"] is { } metadata)
+        {
+            options.MetadataAddress = metadata;
+            options.TokenValidationParameters.ValidIssuer = builder.Configuration["Sample:Issuer"];
+            options.TokenValidationParameters.ValidAlgorithms = [Microsoft.IdentityModel.Tokens.SecurityAlgorithms.RsaSha256];
+            options.TokenValidationParameters.ClockSkew = TimeSpan.FromSeconds(30);
+        }
+        options.TokenValidationParameters.ValidateIssuer = true;
+        options.TokenValidationParameters.ValidateAudience = true;
+        options.TokenValidationParameters.ValidateLifetime = true;
         options.Audience = "support-api";
         options.MapInboundClaims = false;
     });
@@ -25,7 +48,11 @@ else if (role == "gateway")
 {
     builder.Services.AddWafishStorage().AddWafishRuntime();
     builder.Services.AddWafishExternalLogin(builder.Configuration, builder.Environment);
-    builder.Services.AddAuthorization(options => options.AddPolicy("visitor-initializing", policy => policy.RequireAssertion(_ => false)));
+    builder.Services.AddAuthorization(options =>
+    {
+        options.AddPolicy("visitor-initializing", policy => policy.RequireAssertion(_ => false));
+        options.AddPolicy("support-user", policy => policy.RequireAuthenticatedUser());
+    });
 }
 var app = builder.Build();
 var ready = role != "gateway";

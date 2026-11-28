@@ -22,6 +22,8 @@ public sealed class ExternalLoginSite
     public int AbsoluteMinutes { get; set; } = 480;
     public ExternalLoginProvider[] Providers { get; set; } = [];
     public ExternalLoginApiTarget[] ApiTargets { get; set; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public VisitorApiTokenOptions? ApiTokens { get; set; }
 }
 
 public sealed class ExternalLoginProvider
@@ -43,6 +45,11 @@ public sealed class ExternalLoginProvider
 
 public sealed class ExternalLoginApiTarget
 {
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public VisitorApiTokenMode TokenMode { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ApplicationPolicy { get; set; }
     public string Id { get; set; } = "";
     public string[] Origins { get; set; } = [];
     public string Audience { get; set; } = "";
@@ -67,7 +74,15 @@ public sealed class ExternalLoginCatalog
     internal ExternalLoginSite Site(string id) => Options.Sites.SingleOrDefault(s => s.Id == id)
         ?? throw new ArgumentException("Unknown external login site.");
     internal ExternalLoginSite? ForOrigin(string origin) => Options.Sites.SingleOrDefault(s => s.Origin == origin);
-    internal static string ProfileStamp(ExternalLoginSite site) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(site)));
+    internal static string ProfileStamp(ExternalLoginSite site)
+    {
+        if (site.ApiTokens != null)
+        {
+            site = JsonSerializer.Deserialize<ExternalLoginSite>(JsonSerializer.Serialize(site))!;
+            site.ApiTokens = null; // Signing credentials do not change the visitor identity or invalidate cookies.
+        }
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(site)));
+    }
     internal static string CookieScheme(string site) => "Wafish.Visitor." + site;
     internal static string OidcScheme(string site, string provider) => CookieScheme(site) + "." + provider;
     internal static string Callback(string site, string provider) => $"/_wafish/auth/callback/{site}/{provider}";
@@ -105,8 +120,11 @@ public sealed class ExternalLoginCatalog
             }
             if (site.ApiTargets == null || site.ApiTargets.Length > 32 || site.ApiTargets.Select(t => t.Id).Distinct().Count() != site.ApiTargets.Length)
                 throw new ArgumentException("Specify unique API targets.");
+            if (site.ApiTokens is { } tokens && (string.IsNullOrWhiteSpace(tokens.SigningKeyReference) || tokens.LifetimeSeconds is < 30 or > 300 ||
+                tokens.VerificationKeyReferences is not { Length: <= 7 } || tokens.VerificationKeyReferences.Any(string.IsNullOrWhiteSpace)))
+                throw new ArgumentException("Invalid application signing settings.");
             foreach (var target in site.ApiTargets)
-                if (!Identifier(target.Id) || string.IsNullOrWhiteSpace(target.Audience) || target.Audience.Length > 256 ||
+                if (!Enum.IsDefined(target.TokenMode) || target.TokenMode == VisitorApiTokenMode.WafishIssued && (site.ApiTokens == null || string.IsNullOrWhiteSpace(target.ApplicationPolicy) || target.ApplicationPolicy.Length > 256) || !Identifier(target.Id) || string.IsNullOrWhiteSpace(target.Audience) || target.Audience.Length > 256 ||
                     target.Origins is not { Length: >= 1 and <= 16 } || target.Origins.Any(o => !HttpsOrigin(o)) ||
                     target.RequiredScopes is not { Length: >= 1 and <= 32 } || target.RequiredScopes.Any(s => !Scope(s)))
                     throw new ArgumentException("Invalid API target settings.");

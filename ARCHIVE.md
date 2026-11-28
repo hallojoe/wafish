@@ -12824,3 +12824,19 @@ All 24 package API checks and three isolated consumers passed.
 Changed executable coverage: 366/443 lines (82.6%) at `596bc1a`; partially covered lines count as uncovered.
 An earlier full run used an invalid compression test fixture. The corrected final full suite passed.
 Controller HA, certificate issuance, central request logs, and automatic rollout promotion remain excluded.
+
+## 2026-11-28: EL01-EXT Wafish-issued API tokens
+
+Revision `b76f105` adds durable website accounts, controller account resolution, and opt-in RS256 API tokens.
+Application policies control scopes. The proxy injects audience-specific tokens only for configured HTTPS destinations.
+Provider forwarding remains compatible. GitHub tokens remain discarded. Public JWKS supports staged key rotation.
+
+Verification: Release solution build passed without warnings. Core suite: 398 passed. Administration suite: 71 passed.
+Three token checks, seven logout checks, seven ExternalLogin checks, and two GitHub checks passed with isolated Redis.
+Four managed-deployment checks also passed. All 24 package API checks and three isolated consumers passed.
+An isolated Aspire GitHub topology started without Keycloak. Its real support API accepted valid application JWTs.
+Wrong audience, issuer, scope, and expired-token requests were rejected. Metadata and JWKS exposed only public values.
+The owned topology was stopped. Real GitHub browser consent remains a credential-dependent manual check.
+Changed executable coverage: 207/241 lines (85.9%) at `b76f105`, including changed AppHost and sample code.
+Coverage uses matching Debug builds from focused checks and the real Aspire run. Partial lines count as uncovered.
+A signature-provider cache lifetime issue found during tests was fixed before these final checks.

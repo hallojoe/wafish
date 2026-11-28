@@ -35,7 +35,7 @@ One topology supplies endpoint wiring, generated credentials, health dependencie
 - Start a gateway and two backend instances with assigned endpoints.
 - Optionally add a second gateway, Redis, SonarQube with PostgreSQL, and a local fault fixture.
 - Persist sample gateway data and generated secret parameters.
-- Use `EnableGitHubLogin=true` for direct GitHub visitor login without Keycloak. See the [credential setup](../samples/SampleExternalLogin/README.md#direct-github-profile).
+- Use `EnableGitHubLogin=true` for direct GitHub visitor login and a JWT-protected support API without Keycloak. See the [credential setup](../samples/SampleExternalLogin/README.md#direct-github-profile).
 
 ## What it does not do
 

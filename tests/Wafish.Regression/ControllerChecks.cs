@@ -174,7 +174,7 @@ internal static class ControllerChecks
     }
     private static async Task Until(Func<bool> condition)
     { using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20)); while (!condition()) await Task.Delay(25, timeout.Token); }
-    private sealed class Fixture(WebApplication app, string directory) : IAsyncDisposable
+    internal sealed class Fixture(WebApplication app, string directory) : IAsyncDisposable
     {
         public const string Key = "controller-regression-secret-key";
         public WebApplication App => app;
@@ -207,7 +207,7 @@ internal static class ControllerChecks
         }
         public async ValueTask DisposeAsync() { await app.StopAsync(); await app.DisposeAsync(); Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(directory, true); }
     }
-    private sealed class Certificates : IDisposable
+    internal sealed class Certificates : IDisposable
     {
         public required X509Certificate2 Root { get; init; }
         public X509Certificate2 Server { get; private set; } = null!;

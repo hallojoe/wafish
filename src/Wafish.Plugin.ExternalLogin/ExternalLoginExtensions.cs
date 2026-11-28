@@ -29,6 +29,7 @@ public static class ExternalLoginExtensions
         var catalog = new ExternalLoginCatalog(options);
         services.AddSingleton(catalog);
         services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton(sp => new VisitorApiTokenIssuer(configuration, sp.GetRequiredService<TimeProvider>()));
         // Use an independent provider. Administration cookies retain their existing protection configuration.
         services.AddSingleton<RedisVisitorSessionStore>(sp =>
         {
@@ -148,14 +149,13 @@ public static class ExternalLoginExtensions
                         if (ExternalLoginRuntime.Origin(context.Request) != site.Origin) context.Fail("Invalid authentication origin.");
                         return Task.CompletedTask;
                     };
-                    oidc.Events.OnTicketReceived = context =>
+                    oidc.Events.OnTicketReceived = async context =>
                     {
                         if (context.Properties?.Items.GetItem(RedisVisitorSessionStore.SiteKey) != site.Id ||
                             context.Properties.Items.GetItem(RedisVisitorSessionStore.ProviderKey) != provider.Id ||
                             context.Properties.Items.GetItem(".wafish-profile") != catalog.Stamp(site.Id) ||
                             !ExternalLoginRuntime.LocalReturn(context.ReturnUri)) context.Fail("Invalid authentication session.");
-                        else ExternalLoginRuntime.Count("login_succeeded");
-                        return Task.CompletedTask;
+                        else { await VisitorAccounts.AssignAsync(context, catalog, site); if (context.Result == null) ExternalLoginRuntime.Count("login_succeeded"); }
                     };
                     oidc.Events.OnRemoteFailure = async context =>
                     {

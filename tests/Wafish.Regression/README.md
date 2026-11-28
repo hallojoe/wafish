@@ -271,3 +271,6 @@ Set `WAFISH_EXTERNALLOGIN_REDIS` to an isolated Redis instance for its live sess
 
 `--group controller` checks certificate enrollment, revision conflicts, rollout, reference-only payloads, and managed recovery.
 It uses isolated SQLite databases, a private test CA, and owned HTTPS hosts.
+
+`--group visitor-tokens` checks account uniqueness, controller authorization, JWT trust, rotation, and privacy.
+Set `WAFISH_EXTERNALLOGIN_REDIS` to an isolated Redis instance for GitHub-to-API and logout checks.

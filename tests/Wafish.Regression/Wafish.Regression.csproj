@@ -26,6 +26,7 @@
     <ProjectReference Include="../../src/Wafish.ReactUi/Wafish.ReactUi.csproj" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.Data.Sqlite.Core" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
     <ProjectReference Include="..\..\src\Wafish\Wafish.csproj" />
     <ProjectReference Include="..\..\src\Wafish.Administration\Wafish.Administration.csproj" />
     <ProjectReference Include="..\..\src\Wafish.Storage.Sqlite\Wafish.Storage.Sqlite.csproj" />

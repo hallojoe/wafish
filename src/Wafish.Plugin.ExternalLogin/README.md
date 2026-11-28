@@ -239,3 +239,9 @@ Origin must still match. The existing `X-Wafish-CSRF` header remains supported f
 The sample includes separate current-session, all-device, and enabled-provider logout controls.
 
 Run the `visitor-logout`, `external-login`, and `github-login` regression groups with isolated Redis.
+
+## Application API tokens
+
+`WafishIssued` targets use durable website account IDs and gateway-local RS256 signing.
+Provider forwarding remains the default. GitHub tokens remain discarded.
+See [API token configuration](../../docs/visitor-api-tokens.md) for scopes, JWT validation, replicas, and rotation.
