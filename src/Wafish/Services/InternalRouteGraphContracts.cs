@@ -24,3 +24,9 @@ public interface IInternalRouteGraphExecutor
     Task<IInternalRouteGraph> PrepareGraphAsync(HttpContext parent, IReadOnlyList<string> routeUids,
         int maxResponseBytes, CancellationToken cancellationToken);
 }
+
+/// <summary>Optional replay through current request policies, substituting a saved response at the forwarding boundary.</summary>
+public interface IInternalRouteCacheReplay
+{
+    Task<InternalRouteResponse> ReplayAsync(int index, InternalRouteResponse response, CancellationToken cancellationToken);
+}

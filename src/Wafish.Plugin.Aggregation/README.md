@@ -56,7 +56,7 @@ Aggregate parents cannot use redirects, retries, response caching, or claims tra
 Disabling a binding leaves its clusterless route unavailable.
 
 Metrics use `wafish.aggregation.requests` with bounded status tags. Claim values and response bodies are excluded.
-Aggregate caching remains pending.
+Schema 2 can cache complete buffered reads with explicit policy replay.
 
 Entry points: [compiler](AggregationCompiler.cs), [graph compiler](AggregationGraphCompiler.cs),
 [graph handler](AggregationGraphHandler.cs), and [admission](AggregationAdmission.cs).
@@ -180,3 +180,45 @@ Streaming does not use custom composition. Responses remain `Cache-Control: no-s
 Write and stream modes require at least 4096 `maxCombinedBytes` for bounded outcome reporting.
 Streaming includes event framing and the final summary in its total output budget.
 Entry point: [workflow handler](AggregationWorkflowHandler.cs). Verify with the `aggregate-workflows` regression group.
+
+## Aggregate response cache
+
+Set `cacheSeconds` to 1–300 on a schema 2 buffered read aggregate. Omit it to disable caching.
+Writes, streaming, partial-result mode, and child response-cache bindings cannot use aggregate caching.
+Native child output-cache policies are also excluded.
+
+```json
+{
+  "cacheSeconds": 30,
+  "children": [
+    { "name": "profile", "routeUid": "<profile-route-uid>", "path": "/profiles/{route.id}" }
+  ]
+}
+```
+
+Only complete successful results enter the host-local cache. There is no shared cache between gateway replicas.
+Keys hash configuration revision, compiled configuration, request inputs, host, client IP, identities, and forwarded header values.
+Cookies and authorization credentials always partition entries. Keys never contain plaintext claims or credentials.
+Oversized or unsupported identity state bypasses caching. Configuration changes select a different cache key.
+
+Cache hits prepare every saved child request again. Native authorization, principal rules, and route authorization run again.
+The regular request pipeline also runs WAF, quota, timeout, and custom middleware checks.
+Saved child responses replace network forwarding only after those checks.
+Policy denials discard stored results. Changed child identities invalidate the entry and return 503 once.
+The next request performs fresh reads. No stale result is returned during that transition.
+
+Upstream `no-store`, `no-cache`, `private`, Set-Cookie, Vary, and Pragma prevent storage.
+Invalid freshness metadata and unknown Cache-Control extensions also prevent storage.
+Max-age, s-maxage, Expires, Age, and Date can shorten the configured lifetime.
+Visitor routes that enforce `no-store` remain uncached. Explicit aggregate configuration does not override that directive.
+Request cache directives and conditional requests bypass the cache. Browser responses remain `Cache-Control: no-store`.
+These checks use conservative [HTTP freshness rules](https://www.rfc-editor.org/rfc/rfc9111.html).
+
+Each host retains at most 128 entries and 32 MiB of accounted cached data.
+Entries include composed output, resolved requests, and child responses for policy replay.
+Expired entries are removed during access or insertion. Capacity eviction prefers the earliest expiry and then oldest insertion.
+Active requests retain their existing admission and byte limits. Custom composers can cache their buffered output.
+
+Entry points: [cache storage](AggregateResponseCache.cs), [graph handler](AggregationGraphHandler.cs), and
+[internal response policy](../Wafish.Runtime/InternalExecution/InternalResponseCachePolicy.cs).
+Verify with the `aggregate-cache` regression group.

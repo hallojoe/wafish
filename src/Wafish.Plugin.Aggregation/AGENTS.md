@@ -9,6 +9,7 @@ Schema 1 never returns partial data. Schema 2 requires explicit partial-result c
 Never expose backend error bodies. Never retry uncertain writes or promise rollback.
 Authorize write parents and children. Preserve applicable CSRF checks and report every child outcome.
 After streaming starts, use terminal events for later failures. Bound output and observe backpressure.
-Run the aggregation, aggregate-graphs, aggregate-workflows, and internal-routes regression groups, package checks, and both full regression suites.
+Cache only complete buffered reads. Recheck child policies before cached output. Respect upstream privacy and freshness limits.
+Run the aggregation, aggregate-graphs, aggregate-workflows, aggregate-cache, and internal-routes regression groups, package checks, and both full regression suites.
 Maintain at least 80% coverage of changed executable code.
 Update README examples and source references when behavior changes.

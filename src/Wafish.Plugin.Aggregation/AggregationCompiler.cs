@@ -42,6 +42,8 @@ public sealed class AggregationOptions
     public bool Stream { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? MaxRequestBytes { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? CacheSeconds { get; set; }
 }
 public sealed record CompiledAggregateChild(string Name,string RouteUid,string Path,ImmutableArray<AggregateQuery> Query,ImmutableArray<string> ForwardHeaders);
 public sealed record CompiledAggregation(ImmutableArray<CompiledAggregateChild> Children,int Parallelism,int TimeoutSeconds,int MaxChildBytes,int MaxCombinedBytes)
@@ -103,7 +105,7 @@ public sealed partial class AggregationCompiler(RoutePolicyPipelineSupport? supp
                 throw new ArgumentException("Invalid child header allowlist.");
             children.Add(new(child.Name,child.RouteUid,child.Path,query.ToImmutableArray(),headers.ToImmutableArray()));
         }
-        if (schemaVersion == 1 && (options.AllowPartial || options.Composition is { Count: > 0 } || options.Composer != null || options.AllowWrites || options.Stream || options.MaxRequestBytes != null))
+        if (schemaVersion == 1 && (options.AllowPartial || options.Composition is { Count: > 0 } || options.Composer != null || options.AllowWrites || options.Stream || options.MaxRequestBytes != null || options.CacheSeconds != null))
             throw new ArgumentException("Custom composition and partial responses require schema 2.");
         return new(children.ToImmutable(),options.Parallelism,options.TimeoutSeconds,options.MaxChildBytes,options.MaxCombinedBytes)
         { Graph = schemaVersion == 2 ? AggregationGraphCompiler.Compile(options) : null };
@@ -141,6 +143,10 @@ public sealed partial class AggregationCompiler(RoutePolicyPipelineSupport? supp
                     }
                 }
                 var method = config.Graph?.Nodes[config.Children.IndexOf(child)].Method ?? "GET";
+                if (config.Graph?.CacheSeconds != null && (route.OutputCachePolicy != null && !route.OutputCachePolicy.Equals("disable", StringComparison.OrdinalIgnoreCase) ||
+                    targetPlan.Plugins.Any(p => p.Binding.PluginId.Equals("response-cache", StringComparison.OrdinalIgnoreCase)) ||
+                    snapshot.RoutePlugins.GetValueOrDefault(target, []).Any(p => p.PluginId.Equals("response-cache", StringComparison.OrdinalIgnoreCase))))
+                    throw new ArgumentException("Aggregate caching cannot be combined with child response caches.");
                 if (method != "GET" && (targetPlan.Plugins.Any(p => p.Binding.PluginId.Equals("request-retry", StringComparison.OrdinalIgnoreCase)) ||
                     snapshot.RoutePlugins.GetValueOrDefault(target, []).Any(p => p.PluginId.Equals("request-retry", StringComparison.OrdinalIgnoreCase))))
                     throw new ArgumentException("Write aggregate children cannot use request retries.");

@@ -209,3 +209,11 @@ The additive contract preserves existing `IInternalRouteExecutor` implementation
 Graph requests support GET reads and explicit POST, PUT, PATCH, or DELETE writes.
 Writes require unsafe parent methods, bounded JSON bodies, and routes without retry bindings.
 Internal requests preserve Origin and visitor CSRF proof. Body streams remain owned until graph disposal.
+
+### Internal cache replay
+
+`IInternalRouteCacheReplay` is an optional graph capability. Existing batch and graph interfaces remain unchanged.
+A prepared child can execute or replay once. Replay follows the normal request pipeline and substitutes data before forwarding.
+Successful short-circuits before that boundary fail closed. Authorization and quota denials retain their status codes.
+Response metadata carries conservative freshness and a nonserialized identity digest for aggregate cache checks.
+The digest covers the isolated authenticated principal and prepared headers. It must not be logged.
