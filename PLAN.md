@@ -5,7 +5,7 @@ Updated: 2026-11-28. Reviewed against the current checkout.
 This backlog contains unresolved work only. Each item identifies current behavior, remaining scope, acceptance criteria, and source entry points.
 The [approved implementation specification](docs/visitor-login-implementation.md) records GitHub login and priorities 1–7.
 Direct GitHub login, G06-FULL, G01-EXT, session logout, and managed deployment are implemented and verified.
-Priorities 5–7 remain approved and pending.
+Wafish-issued API tokens are implemented and verified. Priorities 6–7 remain approved and pending.
 R56 and broader provider certification remain deferred.
 Source files establish implementation status. Branch names and previous discussions do not establish completion.
 
@@ -48,7 +48,6 @@ Remaining decisions:
 
 | Extension | Rethink before implementation | Source entry point |
 | --- | --- | --- |
-| Token exchange or gateway-issued API tokens | Issuer ownership, signing keys, audiences, scope reduction, revocation, and trust between services. | [Token refresh and authorization](src/Wafish.Plugin.ExternalLogin/ExternalLoginRuntime.cs) |
 | Account linking | Verified ownership, account storage, conflict resolution, and explicit user consent. | [Provider and site profiles](src/Wafish.Plugin.ExternalLogin/ExternalLoginOptions.cs) |
 | Live provider management | Secret storage, atomic scheme replacement, pending callback ownership, and session invalidation. | [Scheme registration](src/Wafish.Plugin.ExternalLogin/ExternalLoginExtensions.cs) |
 | Broader provider certification | Real Google and Microsoft tenant tests, consent behavior, resource scopes, and refresh requirements. | [Browser checks](scripts/check-external-login.mjs) |
