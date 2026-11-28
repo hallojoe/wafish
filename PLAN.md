@@ -19,7 +19,7 @@ Publication requires a separate release decision and verification of the exact a
 
 ## R56: Reconcile the release version and package publication
 
-Status: AUDITED; release version selection and publication remain pending.
+Status: AUDITED; version `1.2.0-rc.1` selected; final artifact verification and publication remain pending.
 
 Current: Workflows derive versions from release tags or manual inputs. Local builds default to `0.0.0-dev`.
 Package verification covers 24 package projects. NuGet.org currently contains version `1.1.0` for 19 packages.
@@ -27,7 +27,7 @@ RouteAuthorization, Redirect, ExternalLogin, ClaimsTransform, and Aggregation ar
 GitHub Packages inspection returned 403 because the current token lacks `read:packages`.
 Release `v1.1.0` exists without attached release assets. Preserve this published version.
 
-Remaining: Select a new release version. Complete supported-platform checks and publish the exact selected source.
+Remaining: Complete supported-platform checks for `1.2.0-rc.1` and publish the exact selected source.
 Verify both feeds and retain release artifacts. ExternalLogin now has its missing individual publication workflow.
 Align metadata and installation examples with the selected release. Preserve published versions and release history.
 
@@ -44,7 +44,7 @@ Source entry points:
 
 ## EL01-EXT: Certify external visitor login with production providers
 
-Status: PENDING credentialed Google browser acceptance. Microsoft setup remains DEFERRED at the user's request.
+Status: Real Google and GitHub login observed. Complete linking and cancellation acceptance. Microsoft setup remains DEFERRED at the user's request.
 The previous GitHub and priority 1–7 implementation is complete.
 See [Google login implementation plan](docs/google-login-plan.md) for the callback, credentials, delivery, and acceptance gates.
 
@@ -59,10 +59,10 @@ Remaining validation:
 
 | Validation | Remaining work | Source entry point |
 | --- | --- | --- |
-| Google browser acceptance — pending | Sample wiring and automated protocol checks are implemented. Verify real consent, cancellation, protected pages, API access, and local logout. | [Google plan](docs/google-login-plan.md), [OIDC registration](src/Wafish.Plugin.ExternalLogin/ExternalLoginExtensions.cs) |
+| Google browser acceptance — pending | Real login, protected pages, and support API access were observed. Complete cancellation and Google logout acceptance. | [Google plan](docs/google-login-plan.md), [OIDC registration](src/Wafish.Plugin.ExternalLogin/ExternalLoginExtensions.cs) |
 | Google account-linking acceptance — pending | Signed recent authentication and supported challenges are implemented. Verify actual Google `auth_time` and linking interactively. | [OIDC challenge](src/Wafish.Plugin.ExternalLogin/ExternalLoginExtensions.cs), [link proof](src/Wafish.Plugin.ExternalLogin/VisitorAccountLinking.cs) |
 | Microsoft certification — deferred | Wait with tenant and application setup. No Microsoft credentials are required for the Google work. | [OIDC registration](src/Wafish.Plugin.ExternalLogin/ExternalLoginExtensions.cs) |
-| GitHub browser smoke test | Complete credentialed browser consent against GitHub. Automated provider fixtures already pass. | [GitHub adapter](src/Wafish.Plugin.ExternalLogin/GitHubLoginAdapter.cs), [sample setup](samples/SampleExternalLogin/README.md) |
+| GitHub browser acceptance | Real login, protected pages, and both local logout actions were observed. Complete cancellation acceptance. | [GitHub adapter](src/Wafish.Plugin.ExternalLogin/GitHubLoginAdapter.cs), [sample setup](samples/SampleExternalLogin/README.md) |
 
 Acceptance: Record successful login, denied consent, callback rejection, logout, and applicable API-token behavior for each provider.
 Verify refresh where supported. Preserve administration isolation and existing route authorization.

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,8 +34,7 @@ internal static class VisitorAccountLinking
         if (!site.EnableAccountLinking || provider == null) { context.Response.StatusCode = 403; return; }
         if (IsGoogle(provider) && AuthenticationTime(provider, context.Principal!, clock) < clock.GetUtcNow().ToUnixTimeSeconds() - 300)
         {
-            context.Response.StatusCode = 403;
-            await context.Response.WriteAsync("Google authentication is too old or unavailable. Sign out of Google, sign in again, and restart linking.");
+            await RejectAsync(context.HttpContext, 403, "Google authentication is too old or unavailable. Use a private browser window. Sign in with your first provider, then link Google with a fresh Google sign-in.");
             return;
         }
         var intent = await sessions.ConsumeLinkAsync(context.Properties!.Items.GetItem(LinkKey) ?? "");
@@ -50,8 +50,21 @@ internal static class VisitorAccountLinking
             new(site.Origin, identity.Provider, identity.Issuer, identity.Subject));
         var result = await services.GetRequiredService<VisitorAccountCoordinator>().ChangeAsync(site.Id, mutation, http.RequestAborted);
         if (result?.Outcome != VisitorAccountMutationOutcome.Applied)
-        { context.Response.StatusCode = 409; await context.Response.WriteAsync("Account linking was rejected. Sign in again to review your account."); return; }
+        {
+            await RejectAsync(http, 409, result?.Outcome == VisitorAccountMutationOutcome.AlreadyLinked
+                ? "This login method is already linked to your account. Sign in again to continue."
+                : "Account linking was rejected. Your account may have changed, or this login method belongs to another account. Sign in again to review your account.");
+            return;
+        }
         await http.SignOutAsync(ExternalLoginCatalog.CookieScheme(site.Id));
         context.Response.StatusCode = 303; context.Response.Headers.Location = Page;
+    }
+    private static Task RejectAsync(HttpContext context, int status, string message)
+    {
+        context.Response.StatusCode = status;
+        context.Response.ContentType = "text/html; charset=utf-8";
+        context.Response.Headers.ContentSecurityPolicy = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
+        return context.Response.WriteAsync("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Account linking</title><main><h1>Account linking stopped</h1><p>" +
+            WebUtility.HtmlEncode(message) + "</p><a href=\"" + Page + "\">Return to your account</a></main></html>", context.RequestAborted);
     }
 }

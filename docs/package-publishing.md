@@ -190,7 +190,8 @@ GitHub Packages inspection requires `read:packages`; the current local token lac
 ExternalLogin now has an individual publishing workflow, matching the other package projects.
 Publication workflow selection checks cover all 24 packages.
 Prepare a new coordinated version for all 24 packages. Do not overwrite `1.1.0`.
-A release version remains pending. Local compatibility checks use `0.0.0-dev` and do not prove publication.
+The selected prerelease is `1.2.0-rc.1`. Verify that exact version before publication.
+Local staging and consumer checks do not prove feed publication.
 Run the selected source through supported-platform verification before publishing.
 Dispatch the `Verify` workflow on that source branch with its `version` input set to the proposed release version.
 The Linux, Windows, and macOS package jobs build and verify that exact version.

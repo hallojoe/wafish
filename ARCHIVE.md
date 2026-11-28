@@ -25,7 +25,7 @@ Verification on `feat/visitor-completion`:
 - Six account checks passed with the real-browser fixture and local providers.
 - Three sample-deployment and two sample-contract checks passed.
 - All 24 package API checks, three isolated consumers, and negative compatibility checks passed.
-- Changed production C# coverage: 35/40 executable lines, 87.5%. Partial lines and the uninstrumented AppHost line count as uncovered.
+- Changed production C# coverage after the error-page follow-up: 43/51 executable lines, 84.3%. Partial lines and the uninstrumented AppHost line count as uncovered.
 - Migration Python coverage: 95.7%. Cluster fixture Python coverage: 91.5%.
 - Five migration boundary tests passed. Lua behavior was verified against real Redis.
 - Trusted HTTPS Aspire readiness and both documented callback URLs were verified.
@@ -33,11 +33,15 @@ Verification on `feat/visitor-completion`:
 
 Credentialed Google and GitHub consent, cancellation, and browser logout remain pending user acceptance.
 The fixture browser does not establish real-provider certification. Microsoft setup remains deferred.
+User testing confirmed both provider logins. Gateway logs confirmed protected pages, support API success, and GitHub logout.
+A stored `AlreadyLinked` receipt explained the reported GitHub conflict. A stale Google proof correctly returned 403.
+No server exception was recorded. Linking rejection pages now explain recovery and provide a return link.
+All 35 focused checks passed after that correction. Fresh Google linking acceptance remains pending.
 NuGet audit found 19 packages at 1.1.0, all identifying release commit `eb052d60b12296c6680afdfd57cf70558e452a6f`.
 Five newer plugins remain unpublished. GitHub Packages inspection requires a token with `read:packages`.
 The initial CI dependency job found a missing individual ExternalLogin publication workflow. The workflow was added.
 All 23 publication tests passed after this correction.
-Release version selection, publication, and supported-platform CI results remain open.
+The user selected `1.2.0-rc.1`. Publication and final supported-platform verification remain open.
 
 ## R38: Atomic burst and sustained Redis quotas — 2026-11-28
 

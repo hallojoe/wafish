@@ -76,6 +76,14 @@ internal static partial class VisitorAccountChecks
         {
             await using var browser = await Browser.Create(redis, true);
             var primary = await browser.Login("github"); var account = (await browser.Ticket(primary)).Properties.Items[VisitorAccounts.AccountKey]!;
+            using (var duplicate = await browser.Callback(await browser.Link(primary, 1, "github"), primary))
+            {
+                var html = await duplicate.Content.ReadAsStringAsync();
+                Check(duplicate.StatusCode == HttpStatusCode.Conflict && html.Contains("already linked to your account") && html.Contains("Return to your account"), "Duplicate linking did not explain recovery.");
+                Check(duplicate.Content.Headers.ContentType?.MediaType == "text/html" && duplicate.Headers.CacheControl?.NoStore == true, "Linking error lost browser response protections.");
+            }
+            Check((await browser.Accounts.ReadAsync("https://site.test", account))!.Identities.Length == 1, "Duplicate linking changed account ownership.");
+            primary = await browser.Login("github");
             var foreign = await browser.Login("github-two"); var foreignAccount = (await browser.Ticket(foreign)).Properties.Items[VisitorAccounts.AccountKey]!;
             Check(foreignAccount != account, "Unlinked identities merged automatically.");
             var wrongBrowser = await browser.Link(primary, 1);
@@ -191,8 +199,8 @@ internal static partial class VisitorAccountChecks
             using var request = new HttpRequestMessage(HttpMethod.Post, VisitorAccountLinking.Page + "/" + action) { Content = new FormUrlEncodedContent(fields) };
             request.Headers.Add("Cookie", cookie); request.Headers.Add("Origin", origin); return await fixture.Client.SendAsync(request);
         }
-        internal async Task<Challenge> Link(string cookie, long revision)
-        { using var response = await Form("link", cookie, revision, "github-two"); return Parse(response, "github-two"); }
+        internal async Task<Challenge> Link(string cookie, long revision, string provider = "github-two")
+        { using var response = await Form("link", cookie, revision, provider); return Parse(response, provider); }
         internal Task<HttpResponseMessage> Unlink(string cookie, VisitorAccountSnapshot snapshot, VisitorIdentity identity) => Form("unlink", cookie, snapshot.Account.Revision, "", identity: identity);
         internal async Task<AuthenticationTicket> Ticket(string cookie)
         {

@@ -73,9 +73,11 @@ Google must return exactly one valid authentication timestamp within the last fi
 Missing, malformed, duplicate, future, or old timestamps cannot authorize account changes.
 The original Google session and a new Google link callback both require this proof.
 Account selection and renewed consent do not prove recent authentication.
-Sign out of Google, authenticate again, and restart linking when authentication is too old.
+Use a private browser window for fresh authentication when the Google session is too old.
+Sign in with the first provider, then link Google before creating a separate Google account in Wafish.
 
 Ordinary login and API access remain available when authentication freshness is missing or old.
 Existing Google sessions without the signed claim cannot change login methods.
 Other providers retain their existing behavior. Email addresses never link accounts automatically.
 Credentialed Google linking acceptance remains pending; protocol fixtures verify the enforced contract.
+Duplicate links show an explicit explanation and a return link. Separate accounts are not merged by linking.
