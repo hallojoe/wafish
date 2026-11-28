@@ -1,6 +1,6 @@
 # Wafish.Administration.Regression
 
-[README](README.md) · [Agent notes](AGENTS.md) · [Proposed work](../../PLAN.md) · [Project index](../../docs/projects.md)
+[README](README.md) · [Agent notes](AGENTS.md) · [GitHub issues](https://github.com/hallojoe/wafish/issues) · [Project index](../../docs/projects.md)
 
 ## Intro
 
@@ -42,7 +42,7 @@ Management behavior can be tested without relying on a browser or Razor presenta
 Source project: [Wafish.Administration.Regression.csproj](Wafish.Administration.Regression.csproj).
 Direct project references: [Wafish.Administration](../../src/Wafish.Administration/README.md), [Wafish.Storage.Sqlite](../../src/Wafish.Storage.Sqlite/README.md).
 
-Build and verification commands are in [AGENTS.md](AGENTS.md). Future work is in [PLAN.md](../../PLAN.md).
+Build and verification commands are in [AGENTS.md](AGENTS.md). Future work is in [GitHub issues](https://github.com/hallojoe/wafish/issues).
 
 Use `--ai-requests` for OpenAI, case-insensitive provider selection, DeepSeek, and custom-provider request checks.
 These checks cover connection tests, completion model overrides, streamed output, and configured token limits.

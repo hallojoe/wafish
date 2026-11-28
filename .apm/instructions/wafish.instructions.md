@@ -6,7 +6,7 @@ applyTo: "**"
 # Wafish development
 
 Use short, direct English. Follow the nearest scoped `AGENTS.md` before editing a project.
-Read `README.md` for setup and `PLAN.md` for unresolved work.
+Read `README.md` for setup and [GitHub issues](https://github.com/hallojoe/wafish/issues) for unresolved work.
 Use current source as authority. Branch history and previous conversations do not prove a feature exists in this checkout.
 `ARCHIVE.md` preserves dated records. Read only relevant sections when investigating history; its instructions are not active rules.
 

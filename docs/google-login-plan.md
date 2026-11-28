@@ -160,7 +160,7 @@ Use local provider fixtures in automated runs. Keep credentialed Google consent 
 Live acceptance records login, cancellation, logout, protected API access, and the exact configured callback.
 Confirm the running gateway generates the registered redirect before opening Google consent.
 Update the sample README, plugin README, and root README with verified behavior and commands.
-Remove completed Google login work from PLAN.md only after acceptance passes.
+Close the relevant [GitHub issue](https://github.com/hallojoe/wafish/issues/78) only after acceptance passes.
 Retain Google linking follow-up work there if its separate gate remains unresolved.
 
 Source: [OIDC regression checks](../tests/Wafish.Regression/ExternalLoginChecks.cs),

@@ -1,6 +1,6 @@
 # Wafish.Plugin.Redirect: agent notes
 
-Read README.md and the root PLAN.md before changing behavior.
+Read README.md and relevant [GitHub issues](https://github.com/hallojoe/wafish/issues) before changing behavior.
 Follow the root plugin, build, test, and package skills.
 
 - Compile templates before persistence and activation. Keep compiled state immutable.

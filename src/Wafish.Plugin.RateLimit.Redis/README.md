@@ -1,6 +1,6 @@
 # Wafish.Plugin.RateLimit.Redis
 
-[README](README.md) · [Agent notes](AGENTS.md) · [Proposed work](../../PLAN.md) · [Project index](../../docs/projects.md)
+[README](README.md) · [Agent notes](AGENTS.md) · [GitHub issues](https://github.com/hallojoe/wafish/issues) · [Project index](../../docs/projects.md)
 
 ## Intro
 
@@ -43,7 +43,7 @@ Direct project references: [Wafish.Plugin.Abstractions](../Wafish.Plugin.Abstrac
 
 Live Redis checks use `WAFISH_REDIS_SERVER` and the regression runner's `--redis` option.
 
-Build and verification commands are in [AGENTS.md](AGENTS.md). Future work is in [PLAN.md](../../PLAN.md).
+Build and verification commands are in [AGENTS.md](AGENTS.md). Future work is in [GitHub issues](https://github.com/hallojoe/wafish/issues).
 
 ## Review fixes 4–7
 

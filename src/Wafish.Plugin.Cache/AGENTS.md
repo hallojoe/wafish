@@ -1,7 +1,7 @@
 # Wafish.Plugin.Cache: agent notes
 
 These instructions apply to this project and its subdirectories.
-Read [README.md](README.md) for scope and [PLAN.md](../../PLAN.md) for proposals.
+Read [README.md](README.md) for scope and [GitHub issues](https://github.com/hallojoe/wafish/issues) for proposals.
 Proposals do not authorize implementation outside the current user request.
 
 ## Source map
@@ -48,7 +48,7 @@ For documentation-only changes, check links and Mermaid rendering instead of sta
 ## Documentation maintenance
 
 Update the README when behavior or scope changes.
-Keep future work in the root PLAN.md until its acceptance checks pass.
+Track future work in [GitHub issues](https://github.com/hallojoe/wafish/issues) until its acceptance checks pass.
 Record implementation evidence when completing a plan item.
 
 Charge both buffers during compaction. Keep evicted entries charged until all readers finish.

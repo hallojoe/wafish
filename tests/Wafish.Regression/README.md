@@ -1,6 +1,6 @@
 # Wafish.Regression
 
-[README](README.md) · [Agent notes](AGENTS.md) · [Proposed work](../../PLAN.md) · [Project index](../../docs/projects.md)
+[README](README.md) · [Agent notes](AGENTS.md) · [GitHub issues](https://github.com/hallojoe/wafish/issues) · [Project index](../../docs/projects.md)
 
 ## Intro
 
@@ -45,7 +45,7 @@ Options: `--storage`, `--redis`, and `--dashboard-routes`.
 Live Redis checks require `WAFISH_REDIS_SERVER` to identify a Redis server executable.
 Use `--group registration-migration` for legacy ownership, port replacement, lease protection, and failed migration checks.
 
-Build and verification commands are in [AGENTS.md](AGENTS.md). Future work is in [PLAN.md](../../PLAN.md).
+Build and verification commands are in [AGENTS.md](AGENTS.md). Future work is in [GitHub issues](https://github.com/hallojoe/wafish/issues).
 
 ## Review regression coverage
 

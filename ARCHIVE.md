@@ -2,7 +2,7 @@
 
 Historical records consolidated on 2026-11-26.
 These snapshots describe their original revisions. They are not current instructions or live verification results.
-Use [README.md](README.md) for setup and [PLAN.md](PLAN.md) for unresolved work.
+Use [README.md](README.md) for setup and [GitHub issues](https://github.com/hallojoe/wafish/issues) for unresolved work.
 Raw evidence, fixtures, images, logs, JSON, and CSV files remain at their original paths.
 Current guides retain operating and compatibility requirements.
 Mixed documents are preserved as complete snapshots to prevent information loss.
