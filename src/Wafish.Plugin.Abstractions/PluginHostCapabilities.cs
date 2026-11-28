@@ -11,7 +11,7 @@ public static class PluginHostCapabilities
     public static IReadOnlyDictionary<string, int> Versions { get; } = new Dictionary<string, int>
     {
         ["wafish.runtime"] = 1,
-        ["wafish.claims-transform"] = 1,
+        ["wafish.claims-transform"] = 2,
         ["wafish.route-authorization"] = 1,
         ["wafish.external-login"] = 1,
         ["wafish.request-aggregation"] = 1,

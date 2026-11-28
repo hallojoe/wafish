@@ -8,6 +8,7 @@ namespace Wafish.Services;
 public enum PluginExecutionStage
 {
     NativeConfiguration = 0,
+    PrincipalTransformation = 50,
     PreProxy = 100,
     RateLimit = 200,
     Redirect = 250,

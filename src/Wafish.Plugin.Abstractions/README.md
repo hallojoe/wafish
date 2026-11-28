@@ -74,5 +74,7 @@ Consumers must treat undescribed values as having unknown semantics, rather than
 ## Visitor identity boundary
 
 `GatewayVisitorIdentityFeature` identifies requests authenticated through external visitor login.
+`IGatewayPrincipalTransformer` is optional host integration after authentication and before authorization.
+It returns an HTTP rejection status on failure. Existing plugin contracts do not require its implementation.
 It contains the site identifier only. It carries no session handle, cookies, or tokens.
 The `wafish.external-login` capability identifies hosts with visitor authentication integration.

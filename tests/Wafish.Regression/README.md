@@ -254,3 +254,9 @@ The administration authorization matrix includes every new route.
 Run `--group github-login` for provider validation and OAuth callback/session checks.
 Set `WAFISH_EXTERNALLOGIN_REDIS` to isolated Redis for PKCE, callback rejection, identity verification, token privacy, and logout.
 These checks use a local HTTP handler for GitHub responses; they do not require OAuth credentials.
+
+## Principal rules
+
+Run `--group principal-claims` for schema 2 validation, identity isolation, host/scheme integration, authorization order,
+configuration replacement during authentication, and internal child isolation.
+Set `WAFISH_EXTERNALLOGIN_REDIS` to isolated Redis to include visitor fallback and stored-ticket isolation.

@@ -4,7 +4,7 @@ Updated: 2026-11-28. Reviewed against the current checkout.
 
 This backlog contains unresolved work only. Each item identifies current behavior, remaining scope, acceptance criteria, and source entry points.
 The [approved implementation specification](docs/visitor-login-implementation.md) records GitHub login and priorities 1–7.
-Direct GitHub login is implemented and verified. Priorities 1–7 remain approved and pending.
+Direct GitHub login and G06-FULL are implemented and verified. Priorities 2–7 remain approved and pending.
 R56 and broader provider certification remain deferred.
 Source files establish implementation status. Branch names and previous discussions do not establish completion.
 
@@ -20,12 +20,11 @@ The [competitor findings](docs/competitor-feature-gaps.md) record the original g
 | Item | Status | Remaining work | Source entry point |
 | --- | --- | --- | --- |
 | G01-EXT | APPROVED | Dependent calls, partial responses, custom composition, writes, streaming, and aggregate caching. | [Aggregation handler](src/Wafish.Plugin.Aggregation/AggregationHandler.cs) |
-| G06-FULL | APPROVED | Principal cloning, authentication integration, early stages, idempotence, issuer semantics, and snapshot ownership. | [Gateway pipeline](src/Wafish.Runtime/GatewayPipelineExtensions.cs) |
 
 Current: G06 downstream mappings, G13 route authorization, and G01 parallel JSON reads are implemented.
 Internal child execution retains configuration and runtime ownership.
-Full principal transformation is approved under G06-FULL.
-Acceptance: Each item meets the specification and scoped checks. Downstream mapping alone does not complete G06-FULL.
+G06-FULL now supports request-owned principal rules before authorization, host schemes, and isolated internal children.
+Acceptance: Each remaining item meets the specification and scoped checks.
 
 <a id="r56"></a>
 

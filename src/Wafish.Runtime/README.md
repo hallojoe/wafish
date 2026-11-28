@@ -191,3 +191,10 @@ Invalid paired windows are rejected for active and disabled bindings without cha
 The local limiter store supports atomic weighted acquisitions for ordinary partitions and named groups.
 Existing acquisition methods delegate with unit cost. Weighted leases preserve queue cancellation, bounded partitions, and deferred disposal.
 See [weighted route configuration](../Wafish.Plugin.RateLimit/README.md#weighted-request-costs).
+
+## Principal transformation
+
+Schema 2 claims-transform bindings run after authentication and before native authorization.
+The runtime pins configuration and plugin leases until request completion. Internal children use isolated principals.
+Register custom IPolicyEvaluator implementations before AddWafishRuntime. Built-in gateway authorization must remain enabled.
+See the [claims guide](../Wafish.Plugin.ClaimsTransform/README.md#schema-2-principal-rules).

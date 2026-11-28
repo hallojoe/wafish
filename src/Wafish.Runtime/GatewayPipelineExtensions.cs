@@ -1,4 +1,7 @@
 using Wafish.Plugin.ExternalLogin;
+using Wafish.Plugin.ClaimsTransform;
+using Wafish.Dashboard.Infrastructure.Plugin;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Wafish.Dashboard.Infrastructure.Deployment;
 using Wafish.Dashboard.Infrastructure.Middleware;
@@ -40,6 +43,10 @@ public static class GatewayPipelineExtensions
         // Resolve endpoint roles before using the normalized deployment mode.
         var resolver = app.ApplicationServices.GetService<EndpointRoleResolver>();
         var auto = options.AutoUseMiddleware ?? deployment.AutoUseMiddleware;
+        if (!options.AutoUseAuthorization || !options.UseBuiltInProxyPipeline)
+            app.ApplicationServices.GetRequiredService<Wafish.Services.RoutePolicyPipelineSupport>().DisablePrincipalTransformation();
+        app.Use((context, next) => context.RequestServices.GetRequiredService<PluginRuntimeDomainManager>()
+            .InvokePrincipalPipelineAsync(context, next));
         if (app.ApplicationServices.GetService<ExternalLoginCatalog>() != null)
         {
             if (!options.AutoUseAuthorization || !options.UseBuiltInProxyPipeline)
@@ -52,6 +59,42 @@ public static class GatewayPipelineExtensions
         {
             app.UseCors();
         }
+
+        app.Use(async (context, next) =>
+        {
+            if (PrincipalClaimTransformer.RequiresTransformation(context))
+            {
+                // Authentication middleware remains host-owned outside visitor login. Resolve a default scheme when needed.
+                if (!context.User.Identities.Any(i => i.IsAuthenticated))
+                {
+                    var schemes = context.RequestServices.GetService<IAuthenticationSchemeProvider>();
+                    if (schemes != null && await schemes.GetDefaultAuthenticateSchemeAsync() is { } scheme)
+                    {
+                        var result = await context.AuthenticateAsync(scheme.Name);
+                        if (result.Succeeded) context.User = result.Principal!;
+                    }
+                }
+                // Native policies transform through the policy evaluator after their authentication step.
+                var policyProvider = context.RequestServices.GetRequiredService<Microsoft.AspNetCore.Authorization.IAuthorizationPolicyProvider>();
+                var endpoint = context.GetEndpoint()!;
+                var policy = await Microsoft.AspNetCore.Authorization.AuthorizationPolicy.CombineAsync(policyProvider,
+                    endpoint.Metadata.GetOrderedMetadata<Microsoft.AspNetCore.Authorization.IAuthorizeData>(),
+                    endpoint.Metadata.GetOrderedMetadata<Microsoft.AspNetCore.Authorization.AuthorizationPolicy>());
+                if (policy == null)
+                {
+                    var error = context.RequestServices.GetRequiredService<Wafish.Plugins.IGatewayPrincipalTransformer>().Transform(context);
+                    if (error != null)
+                    {
+                        var schemes = context.RequestServices.GetService<IAuthenticationSchemeProvider>();
+                        if (error == 401 && schemes != null && await schemes.GetDefaultChallengeSchemeAsync() != null)
+                            await context.ChallengeAsync();
+                        else context.Response.StatusCode = error.Value;
+                        return;
+                    }
+                }
+            }
+            await next(context);
+        });
 
         if (options.AutoUseAuthorization)
         {

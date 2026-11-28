@@ -140,6 +140,8 @@ public static class GatewayRuntimeExtensions
         services.AddSingleton<IGatewayPlugin, HttpServiceDiscoveryPlugin>();
         services.AddSingleton<IGatewayPlugin, CompressionPlugin>();
         services.AddAuthorization();
+        services.TryAddSingleton<IGatewayPrincipalTransformer, PrincipalClaimTransformer>();
+        PrincipalPolicyEvaluator.Register(services);
         services.AddRateLimiter(_ => { });
         services.AddRequestTimeouts();
         services.AddSingleton<InternalRouteExecutor>();

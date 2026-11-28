@@ -130,7 +130,11 @@ public sealed class ExternalLoginRuntime : IDisposable
             routePolicy.Equals("default", StringComparison.OrdinalIgnoreCase) ? await policyProvider.GetDefaultPolicyAsync() : await policyProvider.GetPolicyAsync(routePolicy);
         if (nativePolicy?.AuthenticationSchemes.Any(s => s != ExternalLoginCatalog.CookieScheme(site.Id)) == true)
         { context.Response.StatusCode = 403; return; }
-        context.User = session.Ticket.Principal;
+        var principal = new ClaimsPrincipal(session.Ticket.Principal.Identities.Select(identity => new ClaimsIdentity(identity)));
+        var hostTransformation = context.RequestServices.GetService<IClaimsTransformation>();
+        context.User = hostTransformation == null ? principal : await hostTransformation.TransformAsync(principal);
+        var principalError = context.RequestServices.GetService<Wafish.Plugins.IGatewayPrincipalTransformer>()?.Transform(context);
+        if (principalError is { } error) { context.Response.StatusCode = error; return; }
         // Explicit visitor metadata replaces framework fallback selection. Preserve the host's fallback requirements here.
         if (routePolicy == null && nativePolicy != null &&
             !(await context.RequestServices.GetRequiredService<IAuthorizationService>().AuthorizeAsync(context.User, context, nativePolicy)).Succeeded)
