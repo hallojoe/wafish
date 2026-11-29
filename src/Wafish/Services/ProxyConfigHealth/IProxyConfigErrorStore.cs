@@ -27,11 +27,15 @@ public sealed class ProxyConfigError
     [JsonPropertyName("id")]
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
 
-    /// <summary>Best-effort attributed route id, if the error could be localized to a route.</summary>
+    /// <summary>
+    /// Best-effort attributed route id, if the error could be localized to a route.
+    /// </summary>
     [JsonPropertyName("routeId")]
     public string? RouteId { get; set; }
 
-    /// <summary>Best-effort attributed cluster id, if the error could be localized to a cluster.</summary>
+    /// <summary>
+    /// Best-effort attributed cluster id, if the error could be localized to a cluster.
+    /// </summary>
     [JsonPropertyName("clusterId")]
     public string? ClusterId { get; set; }
 
@@ -44,7 +48,9 @@ public sealed class ProxyConfigError
     [JsonPropertyName("occurredAt")]
     public DateTime OccurredAt { get; set; } = DateTime.UtcNow;
 
-    /// <summary>Origin of the capture: <c>"reload"</c> (YARP listener) or <c>"prevalidate"</c> (publisher pre-check).</summary>
+    /// <summary>
+    /// Origin of the capture: <c>"reload"</c> (YARP listener) or <c>"prevalidate"</c> (publisher pre-check).
+    /// </summary>
     [JsonPropertyName("source")]
     public string Source { get; set; } = "reload";
 }
@@ -66,7 +72,9 @@ public sealed class ProxyConfigHealthSnapshot
     [JsonPropertyName("lastHealthyAt")]
     public DateTime? LastHealthyAt { get; set; }
 
-    /// <summary>Most recent error (for the overview banner summary). Null when healthy.</summary>
+    /// <summary>
+    /// Most recent error (for the overview banner summary). Null when healthy.
+    /// </summary>
     [JsonPropertyName("firstError")]
     public ProxyConfigError? FirstError { get; set; }
 }
@@ -85,7 +93,9 @@ public sealed class ProxyConfigHealthSnapshot
 /// </remarks>
 public interface IProxyConfigErrorStore
 {
-    /// <summary>Current compact health summary.</summary>
+    /// <summary>
+    /// Current compact health summary.
+    /// </summary>
     ProxyConfigHealthSnapshot GetHealth();
 
     /// <summary>
@@ -100,8 +110,12 @@ public interface IProxyConfigErrorStore
     /// <paramref name="errors"/>. Recomputes health status. An empty sequence clears
     /// that source's errors.
     /// </summary>
+    /// <param name="source">The source used for proxy config error store.</param>
+    /// <param name="errors">The errors used for proxy config error store.</param>
     void ReplaceErrors(string source, IEnumerable<ProxyConfigError> errors);
 
-    /// <summary>Mark the proxy configuration as healthy and clear all stored errors.</summary>
+    /// <summary>
+    /// Mark the proxy configuration as healthy and clear all stored errors.
+    /// </summary>
     void MarkHealthy();
 }

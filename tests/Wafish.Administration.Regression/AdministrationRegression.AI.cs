@@ -10,6 +10,9 @@ using Wafish.Dashboard.Modules.Dashboard.Services;
 
 internal sealed partial class AdministrationRegressionSuite
 {
+    /// <summary>
+    /// Checks the required conditions for AI requests.
+    /// </summary>
     private async Task CheckAIRequestsAsync()
     {
         foreach (var (provider, parameter) in new[]
@@ -69,8 +72,12 @@ internal sealed partial class AdministrationRegressionSuite
                 Require(completion.ok && completion.content == "Hello", "Completion failed: " + completion.content);
                 var events = new List<AIStreamEvent>();
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+
                 await foreach (var item in service.StreamChatAsync(Guid.NewGuid().ToString("N"), "Hi", timeout.Token))
+                {
                     events.Add(item);
+                }
+
                 Require(events.All(item => item.Type != "error"), "Streaming failed.");
                 Require(events.Any(item => item.Type == "chunk" && item.Content == "Hello") && events.Last().Type == "done",
                     "Streaming content or completion event changed.");
@@ -85,6 +92,7 @@ internal sealed partial class AdministrationRegressionSuite
                 await api.StopAsync();
             });
         }
+
         await CheckAIReasoningCompatibilityAsync();
     }
 }

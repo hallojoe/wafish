@@ -26,7 +26,11 @@ public sealed class WafishProxyConfigProvider : IProxyConfigProvider
     private DateTime _lastHeartbeatCleanup = DateTime.Now;
     private static readonly TimeSpan HeartbeatCleanupInterval = TimeSpan.FromMinutes(5);
 
-    /// <summary>Initializes the provider with static routes/clusters from configuration.</summary>
+    /// <summary>
+    /// Initializes the provider with static routes/clusters from configuration.
+    /// </summary>
+    /// <param name="initialRoutes">The initial routes used for Wafish proxy config provider.</param>
+    /// <param name="initialClusters">The initial clusters used for Wafish proxy config provider.</param>
     public WafishProxyConfigProvider(
         IReadOnlyList<RouteConfig> initialRoutes,
         IReadOnlyList<ClusterConfig> initialClusters)
@@ -58,19 +62,28 @@ public sealed class WafishProxyConfigProvider : IProxyConfigProvider
         };
     }
 
-    /// <summary>Current immutable snapshot.</summary>
+    /// <summary>
+    /// Current immutable snapshot.
+    /// </summary>
     internal WafishProxyConfig Current => _current;
 
     /// <inheritdoc />
     public IProxyConfig GetConfig() => _current;
 
-    /// <summary>Get all current routes (lock-free).</summary>
+    /// <summary>
+    /// Get all current routes (lock-free).
+    /// </summary>
     public IReadOnlyList<RouteConfig> GetRoutes() => _current.Routes;
 
-    /// <summary>Get all current clusters (lock-free).</summary>
+    /// <summary>
+    /// Get all current clusters (lock-free).
+    /// </summary>
     public IReadOnlyList<ClusterConfig> GetClusters() => _current.Clusters;
 
-    /// <summary>Get a single cluster by id (lock-free).</summary>
+    /// <summary>
+    /// Get a single cluster by id (lock-free).
+    /// </summary>
+    /// <param name="clusterId">The configured ID of the destination cluster.</param>
     public ClusterConfig? GetCluster(string clusterId)
         => _current.Clusters.FirstOrDefault(c =>
             string.Equals(c.ClusterId, clusterId, StringComparison.OrdinalIgnoreCase));
@@ -103,6 +116,9 @@ public sealed class WafishProxyConfigProvider : IProxyConfigProvider
     /// Build a new snapshot from dynamic records, keeping native config references aliased so that
     /// YARP and the dashboard observe identical data.
     /// </summary>
+    /// <param name="dynRoutes">The dyn routes used for Wafish proxy config provider.</param>
+    /// <param name="dynClusters">The dyn clusters used for Wafish proxy config provider.</param>
+    /// <param name="version">The revision to read, validate, or assign.</param>
     internal WafishProxyConfig CreateSnapshot(
         IReadOnlyList<DynamicRouteConfig> dynRoutes,
         IReadOnlyList<DynamicClusterConfig> dynClusters,
@@ -119,7 +135,10 @@ public sealed class WafishProxyConfigProvider : IProxyConfigProvider
         };
     }
 
-    /// <summary>Atomically swap the snapshot and signal YARP to reload.</summary>
+    /// <summary>
+    /// Atomically swap the snapshot and signal YARP to reload.
+    /// </summary>
+    /// <param name="snapshot">The snapshot used for Wafish proxy config provider.</param>
     internal void ApplySnapshot(WafishProxyConfig snapshot)
     {
         CancellationTokenSource oldSource;
@@ -145,8 +164,11 @@ public sealed class WafishProxyConfigProvider : IProxyConfigProvider
         oldSource.Dispose();
     }
 
-    /// <summary>Update heartbeat for a cluster (lock-free, no YARP reload).
-    /// Also performs periodic cleanup of stale heartbeat entries.</summary>
+    /// <summary>
+    /// Update heartbeat for a cluster (lock-free, no YARP reload).
+    /// Also performs periodic cleanup of stale heartbeat entries.
+    /// </summary>
+    /// <param name="clusterId">The configured ID of the destination cluster.</param>
     public bool UpdateHeartbeat(string clusterId)
     {
         if (string.IsNullOrWhiteSpace(clusterId))
@@ -165,6 +187,7 @@ public sealed class WafishProxyConfigProvider : IProxyConfigProvider
             var activeClusterIds = new HashSet<string>(
                 _current.Clusters.Select(c => c.ClusterId ?? string.Empty),
                 StringComparer.OrdinalIgnoreCase);
+
             foreach (var kvp in _heartbeats)
             {
                 // Remove if cluster no longer exists in config OR entry is too old
@@ -182,6 +205,9 @@ public sealed class WafishProxyConfigProvider : IProxyConfigProvider
     /// Rebuild and apply a snapshot from a mutable working set of dynamic records, then signal YARP.
     /// The native config of each dynamic record becomes the YARP config (aliased reference).
     /// </summary>
+    /// <param name="dynRoutes">The dyn routes used for Wafish proxy config provider.</param>
+    /// <param name="dynClusters">The dyn clusters used for Wafish proxy config provider.</param>
+    /// <param name="version">The revision to read, validate, or assign.</param>
     public void ApplyFromDynamic(
         IReadOnlyList<DynamicRouteConfig> dynRoutes,
         IReadOnlyList<DynamicClusterConfig> dynClusters,
@@ -197,6 +223,8 @@ public sealed class WafishProxyConfigProvider : IProxyConfigProvider
     /// route/cluster lists while keeping existing dynamic metadata records aligned by id. New native
     /// entries get a fresh dynamic record; dynamic records without a matching native entry are dropped.
     /// </summary>
+    /// <param name="routes">The routes used for Wafish proxy config provider.</param>
+    /// <param name="clusters">The clusters used for Wafish proxy config provider.</param>
     public void Update(IReadOnlyList<RouteConfig> routes, IReadOnlyList<ClusterConfig> clusters)
     {
         var snap = _current;
@@ -204,6 +232,7 @@ public sealed class WafishProxyConfigProvider : IProxyConfigProvider
         var clusterMeta = snap.DynamicClusters.ToDictionary(c => c.Config.ClusterId ?? string.Empty, StringComparer.OrdinalIgnoreCase);
 
         var dynRoutes = new List<DynamicRouteConfig>(routes.Count);
+
         foreach (var r in routes)
         {
             var normalized = r.Order == null ? r with { Order = int.MaxValue } : r;
@@ -220,6 +249,7 @@ public sealed class WafishProxyConfigProvider : IProxyConfigProvider
         }
 
         var dynClusters = new List<DynamicClusterConfig>(clusters.Count);
+
         foreach (var c in clusters)
         {
             var id = c.ClusterId ?? string.Empty;

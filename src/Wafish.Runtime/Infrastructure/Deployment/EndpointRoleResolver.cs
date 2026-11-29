@@ -12,7 +12,11 @@ public class EndpointRoleResolver
 {
     private readonly Dictionary<int, EndpointRoleMap> _byPort = new();
 
-    /// <summary>Build the role map and normalize the deployment mode based on configured endpoints.</summary>
+    /// <summary>
+    /// Build the role map and normalize the deployment mode based on configured endpoints.
+    /// </summary>
+    /// <param name="config">The configuration source to read for this operation.</param>
+    /// <param name="options">The options used for endpoint role resolver.</param>
     public EndpointRoleResolver(IConfiguration config, DeploymentOptions options)
     {
         var kestrelSection = config.GetSection("Kestrel:Endpoints");
@@ -48,18 +52,34 @@ public class EndpointRoleResolver
         options.Mode = resolvedMode;
     }
 
-    /// <summary>Look up the role map by port. Returns null when the port is not registered.</summary>
+    /// <summary>
+    /// Look up the role map by port. Returns null when the port is not registered.
+    /// </summary>
+    /// <param name="port">The port used for endpoint role resolver.</param>
     public EndpointRoleMap? GetByPort(int port) =>
         _byPort.TryGetValue(port, out var map) ? map : null;
 
-    /// <summary>Enumerate all resolved endpoint maps.</summary>
+    /// <summary>
+    /// Enumerate all resolved endpoint maps.
+    /// </summary>
     public IEnumerable<EndpointRoleMap> GetAll() => _byPort.Values;
 
+    /// <summary>
+    /// Resolves mode using the available inputs.
+    /// </summary>
+    /// <param name="configured">The configured used for endpoint role resolver.</param>
+    /// <param name="count">The count used for endpoint role resolver.</param>
     private static DeploymentMode ResolveMode(DeploymentMode configured, int count) =>
         configured != DeploymentMode.Auto
             ? configured
             : (count > 1 ? DeploymentMode.Split : DeploymentMode.AllInOne);
 
+    /// <summary>
+    /// Resolves role using the available inputs.
+    /// </summary>
+    /// <param name="endpointName">The endpoint name used for endpoint role resolver.</param>
+    /// <param name="roles">The roles used for endpoint role resolver.</param>
+    /// <param name="mode">The mode used for endpoint role resolver.</param>
     private static string ResolveRole(string endpointName, Dictionary<string, string> roles, DeploymentMode mode)
     {
         if (roles.TryGetValue(endpointName, out var r) && !string.IsNullOrEmpty(r))
@@ -91,6 +111,10 @@ public class EndpointRoleResolver
         return mode == DeploymentMode.AllInOne ? "All" : "Proxy";
     }
 
+    /// <summary>
+    /// Tests for the public bind condition.
+    /// </summary>
+    /// <param name="host">The host used for endpoint role resolver.</param>
     private static bool IsPublicBind(string host) =>
         host == "0.0.0.0" || host == "*" || host == "::" || string.IsNullOrEmpty(host);
 }

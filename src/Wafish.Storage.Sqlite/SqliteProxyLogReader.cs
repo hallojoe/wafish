@@ -12,14 +12,28 @@ internal sealed class SqliteProxyLogReader
     private readonly SqliteConnectionFactory _connections;
     private readonly SqliteProxyLogBatchWriter _writer; // for MetaColumns access
 
+    /// <summary>
+    /// Creates an instance of <see cref="SqliteProxyLogReader"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="connections">The connections used for SQLite proxy log reader.</param>
+    /// <param name="writer">The writer used for SQLite proxy log reader.</param>
     public SqliteProxyLogReader(SqliteConnectionFactory connections, SqliteProxyLogBatchWriter writer)
     {
         _connections = connections;
         _writer = writer;
     }
 
+    /// <summary>
+    /// Checks for the presence of column.
+    /// </summary>
+    /// <param name="name">The name used for SQLite proxy log reader.</param>
     private bool HasColumn(string name) => _writer.MetaColumns.Contains(name);
 
+    /// <summary>
+    /// Returns body by meta ID for the current operation.
+    /// </summary>
+    /// <param name="metaId">The meta ID used for SQLite proxy log reader.</param>
+    /// <param name="ct">A token that cancels the read.</param>
     public async Task<ProxyLogBodyEntity?> GetBodyByMetaIdAsync(long metaId, CancellationToken ct)
     {
         await using var conn = await _connections.CreateConnectionAsync(ct);
@@ -31,6 +45,11 @@ internal sealed class SqliteProxyLogReader
         return await reader.ReadAsync(ct) ? MapBody(reader) : null;
     }
 
+    /// <summary>
+    /// Returns meta by ID for the current operation.
+    /// </summary>
+    /// <param name="metaId">The meta ID used for SQLite proxy log reader.</param>
+    /// <param name="ct">A token that cancels the read.</param>
     public async Task<ProxyLogMetaEntity?> GetMetaByIdAsync(long metaId, CancellationToken ct)
     {
         await using var conn = await _connections.CreateConnectionAsync(ct);
@@ -42,6 +61,21 @@ internal sealed class SqliteProxyLogReader
         return await reader.ReadAsync(ct) ? MapMeta(reader) : null;
     }
 
+    /// <summary>
+    /// Handles search SQLite proxy log reader.
+    /// </summary>
+    /// <param name="page">The page used for SQLite proxy log reader.</param>
+    /// <param name="pageSize">The page size used for SQLite proxy log reader.</param>
+    /// <param name="routeId">The configured ID of the gateway route.</param>
+    /// <param name="clusterId">The configured ID of the destination cluster.</param>
+    /// <param name="level">The level used for SQLite proxy log reader.</param>
+    /// <param name="statusCodeMin">The status code min used for SQLite proxy log reader.</param>
+    /// <param name="statusCodeMax">The status code max used for SQLite proxy log reader.</param>
+    /// <param name="startTime">The start time used for SQLite proxy log reader.</param>
+    /// <param name="endTime">The end time used for SQLite proxy log reader.</param>
+    /// <param name="keyword">The keyword used for SQLite proxy log reader.</param>
+    /// <param name="eventType">The event type used for SQLite proxy log reader.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "S2077",
         Justification = "BuildWhereClause selects only fixed SQL predicates. AddSearchParams binds every supplied filter and pagination value.")]
     public async Task<(List<ProxyLogMetaEntity> Items, int TotalCount)> SearchAsync(
@@ -94,6 +128,10 @@ internal sealed class SqliteProxyLogReader
 
     // ---- Helpers ----
 
+    /// <summary>
+    /// Maps meta to the form expected by the caller.
+    /// </summary>
+    /// <param name="r">The database reader positioned at the row to map.</param>
     private ProxyLogMetaEntity MapMeta(SqliteDataReader r) => new()
     {
         Id = r.GetInt64(r.GetOrdinal("Id")),
@@ -112,6 +150,10 @@ internal sealed class SqliteProxyLogReader
         DownstreamUrl = SafeReadString(r, "DownstreamUrl"),
     };
 
+    /// <summary>
+    /// Maps body to the form expected by the caller.
+    /// </summary>
+    /// <param name="r">The database reader positioned at the row to map.</param>
     private static ProxyLogBodyEntity MapBody(SqliteDataReader r) => new()
     {
         MetaId = r.GetInt64(r.GetOrdinal("MetaId")),
@@ -124,15 +166,30 @@ internal sealed class SqliteProxyLogReader
         Exception = ReadString(r, "Exception")
     };
 
+    /// <summary>
+    /// Reads string for the current operation.
+    /// </summary>
+    /// <param name="r">The database reader positioned at the row to map.</param>
+    /// <param name="name">The name used for SQLite proxy log reader.</param>
     private static string? ReadString(SqliteDataReader r, string name)
     {
         var ordinal = r.GetOrdinal(name);
         return r.IsDBNull(ordinal) ? null : r.GetString(ordinal);
     }
 
+    /// <summary>
+    /// Handles safe read string.
+    /// </summary>
+    /// <param name="r">The database reader positioned at the row to map.</param>
+    /// <param name="name">The name used for SQLite proxy log reader.</param>
     private string? SafeReadString(SqliteDataReader r, string name)
         => HasColumn(name) ? ReadString(r, name) : null;
 
+    /// <summary>
+    /// Handles safe read int32.
+    /// </summary>
+    /// <param name="r">The database reader positioned at the row to map.</param>
+    /// <param name="name">The name used for SQLite proxy log reader.</param>
     private int SafeReadInt32(SqliteDataReader r, string name)
     {
         if (!HasColumn(name))
@@ -144,6 +201,11 @@ internal sealed class SqliteProxyLogReader
         return r.IsDBNull(ordinal) ? 0 : r.GetInt32(ordinal);
     }
 
+    /// <summary>
+    /// Handles safe read double.
+    /// </summary>
+    /// <param name="r">The database reader positioned at the row to map.</param>
+    /// <param name="name">The name used for SQLite proxy log reader.</param>
     private double SafeReadDouble(SqliteDataReader r, string name)
     {
         if (!HasColumn(name))
@@ -155,6 +217,18 @@ internal sealed class SqliteProxyLogReader
         return r.IsDBNull(ordinal) ? 0 : r.GetDouble(ordinal);
     }
 
+    /// <summary>
+    /// Builds where clause from the supplied inputs.
+    /// </summary>
+    /// <param name="routeId">The configured ID of the gateway route.</param>
+    /// <param name="clusterId">The configured ID of the destination cluster.</param>
+    /// <param name="level">The level used for SQLite proxy log reader.</param>
+    /// <param name="statusCodeMin">The status code min used for SQLite proxy log reader.</param>
+    /// <param name="statusCodeMax">The status code max used for SQLite proxy log reader.</param>
+    /// <param name="startTime">The start time used for SQLite proxy log reader.</param>
+    /// <param name="endTime">The end time used for SQLite proxy log reader.</param>
+    /// <param name="keyword">The keyword used for SQLite proxy log reader.</param>
+    /// <param name="eventType">The event type used for SQLite proxy log reader.</param>
     private string BuildWhereClause(
         string? routeId, string? clusterId, string? level,
         int? statusCodeMin, int? statusCodeMax,
@@ -223,6 +297,19 @@ internal sealed class SqliteProxyLogReader
         return string.Join(" AND ", conditions);
     }
 
+    /// <summary>
+    /// Adds search params to the current configuration or collection.
+    /// </summary>
+    /// <param name="command">The command used for SQLite proxy log reader.</param>
+    /// <param name="routeId">The configured ID of the gateway route.</param>
+    /// <param name="clusterId">The configured ID of the destination cluster.</param>
+    /// <param name="level">The level used for SQLite proxy log reader.</param>
+    /// <param name="statusCodeMin">The status code min used for SQLite proxy log reader.</param>
+    /// <param name="statusCodeMax">The status code max used for SQLite proxy log reader.</param>
+    /// <param name="startTime">The start time used for SQLite proxy log reader.</param>
+    /// <param name="endTime">The end time used for SQLite proxy log reader.</param>
+    /// <param name="keyword">The keyword used for SQLite proxy log reader.</param>
+    /// <param name="eventType">The event type used for SQLite proxy log reader.</param>
     private void AddSearchParams(
         SqliteCommand command,
         string? routeId, string? clusterId, string? level,

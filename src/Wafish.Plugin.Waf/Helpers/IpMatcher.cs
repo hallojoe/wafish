@@ -14,7 +14,9 @@ namespace Wafish.Plugin.Waf.Helpers;
 /// </summary>
 public static class IpMatcher
 {
-    /// <summary>Ultra-tight timeout prevents catastrophic backtracking.</summary>
+    /// <summary>
+    /// Ultra-tight timeout prevents catastrophic backtracking.
+    /// </summary>
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(5);
 
     private static readonly ConcurrentDictionary<string, Regex> WildcardRegexCache = new();
@@ -33,6 +35,8 @@ public static class IpMatcher
     /// Matches a client IP against a pattern (exact, CIDR, or wildcard).
     /// Wildcard patterns use a cached compiled <see cref="Regex"/>.
     /// </summary>
+    /// <param name="pattern">The pattern used for IP matcher.</param>
+    /// <param name="clientIp">The client IP used for IP matcher.</param>
     public static bool Matches(string pattern, string clientIp)
     {
         if (pattern.Contains('/'))
@@ -57,6 +61,7 @@ public static class IpMatcher
     /// Checks if client IP is within a CIDR range using zero-allocation bit operations.
     /// Supports both IPv4 (uint bitmask) and IPv6 (full-byte prefix matching).
     /// </summary>
+    /// <param name="pattern">The pattern used for IP matcher.</param>
     public static bool IsValidPattern(string pattern)
     {
         pattern = pattern.Trim();
@@ -72,6 +77,11 @@ public static class IpMatcher
             prefix <= address.GetAddressBytes().Length * 8;
     }
 
+    /// <summary>
+    /// Tests for the in cidr range condition.
+    /// </summary>
+    /// <param name="cidr">The cidr used for IP matcher.</param>
+    /// <param name="clientIp">The client IP used for IP matcher.</param>
     public static bool IsInCidrRange(string cidr, string clientIp)
     {
         var slashIdx = cidr.IndexOf('/');
@@ -111,7 +121,7 @@ public static class IpMatcher
         {
             // IPv4: zero-allocation bit mask using inline bit operations
             uint baseUint = ((uint)baseBytes[0] << 24) | ((uint)baseBytes[1] << 16) | ((uint)baseBytes[2] << 8) | baseBytes[3];
-            uint clientUint = ((uint)clientBytes[0] << 24) | ((uint)clientBytes[1] << 16) | ((uint)clientBytes[2] << 8) | clientBytes[3];
+            var clientUint = ((uint)clientBytes[0] << 24) | ((uint)clientBytes[1] << 16) | ((uint)clientBytes[2] << 8) | clientBytes[3];
             uint mask = maskBits == 0 ? 0u : (~0u << (32 - maskBits));
             return (baseUint & mask) == (clientUint & mask);
         }
@@ -120,13 +130,15 @@ public static class IpMatcher
         {
             var fullBytes = maskBits / 8;
             var remainingBits = maskBits % 8;
-            for (int i = 0; i < fullBytes; i++)
+
+            for (var i = 0; i < fullBytes; i++)
             {
                 if (baseBytes[i] != clientBytes[i])
                 {
                     return false;
                 }
             }
+
             if (remainingBits > 0 && (baseBytes[fullBytes] & (0xFF << (8 - remainingBits))) !=
                 (clientBytes[fullBytes] & (0xFF << (8 - remainingBits))))
             {

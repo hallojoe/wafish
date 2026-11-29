@@ -1,6 +1,8 @@
 namespace Wafish.Storage;
 
-/// <summary>A single webhook endpoint (URL + optional secret) for a notification platform.</summary>
+/// <summary>
+/// A single webhook endpoint (URL + optional secret) for a notification platform.
+/// </summary>
 public sealed class WebhookEndpointConfig
 {
     public string Url { get; set; } = string.Empty;
@@ -14,7 +16,9 @@ public sealed class WebhookEndpointConfig
     public string? Secret { get; set; }
 }
 
-/// <summary>Aggregated webhook notification settings across all platforms.</summary>
+/// <summary>
+/// Aggregated webhook notification settings across all platforms.
+/// </summary>
 public sealed class WebhookSettingsData
 {
     /// <summary>
@@ -24,7 +28,9 @@ public sealed class WebhookSettingsData
     /// </summary>
     public Dictionary<string, List<WebhookEndpointConfig>> Platforms { get; set; } = new();
 
-    /// <summary>Config-change event types that trigger notifications globally (legacy, applies to platforms without per-platform subscription).</summary>
+    /// <summary>
+    /// Config-change event types that trigger notifications globally (legacy, applies to platforms without per-platform subscription).
+    /// </summary>
     public List<string> EnabledEvents { get; set; } = new();
 
     /// <summary>
@@ -33,17 +39,25 @@ public sealed class WebhookSettingsData
     /// </summary>
     public Dictionary<string, List<string>> PlatformEvents { get; set; } = new();
 
-    /// <summary>Cooldown window in seconds for identical event+target pairs (anti alert-storm). Default 60.</summary>
+    /// <summary>
+    /// Cooldown window in seconds for identical event+target pairs (anti alert-storm). Default 60.
+    /// </summary>
     public int CooldownSeconds { get; set; } = 60;
 
-    /// <summary>Retry attempts on failed delivery (exponential backoff 1s/4s/16s). Default 2.</summary>
+    /// <summary>
+    /// Retry attempts on failed delivery (exponential backoff 1s/4s/16s). Default 2.
+    /// </summary>
     public int RetryCount { get; set; } = 2;
 
-    /// <summary>HTTP timeout in seconds per delivery attempt. Default 10.</summary>
+    /// <summary>
+    /// HTTP timeout in seconds per delivery attempt. Default 10.
+    /// </summary>
     public int TimeoutSeconds { get; set; } = 10;
 }
 
-/// <summary>One recorded webhook delivery attempt result.</summary>
+/// <summary>
+/// One recorded webhook delivery attempt result.
+/// </summary>
 public sealed class WebhookDeliveryRecord
 {
     public long Id { get; set; }
@@ -60,22 +74,38 @@ public sealed class WebhookDeliveryRecord
 
     public string? Error { get; set; }
 
-    /// <summary>Total delivery duration in milliseconds (including retries).</summary>
+    /// <summary>
+    /// Total delivery duration in milliseconds (including retries).
+    /// </summary>
     public int DurationMs { get; set; }
 
     public DateTime CreatedAt { get; set; }
 }
 
-/// <summary>Persistence abstraction for webhook delivery history (bounded ring of recent records).</summary>
+/// <summary>
+/// Persistence abstraction for webhook delivery history (bounded ring of recent records).
+/// </summary>
 public interface IWebhookDeliveryRecordRepository
 {
-    /// <summary>Append a delivery record and prune the table down to <paramref name="maxRecords"/> rows.</summary>
+    /// <summary>
+    /// Append a delivery record and prune the table down to <paramref name="maxRecords"/> rows.
+    /// </summary>
+    /// <param name="record">The record used for webhook delivery record.</param>
+    /// <param name="maxRecords">The max records used for webhook delivery record.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     Task AddAsync(WebhookDeliveryRecord record, int maxRecords = 200, CancellationToken ct = default);
 
-    /// <summary>Return 1–500 delivery records by insertion ID descending.</summary>
+    /// <summary>
+    /// Return 1–500 delivery records by insertion ID descending.
+    /// </summary>
+    /// <param name="limit">The maximum value the operation allows.</param>
+    /// <param name="ct">A token that cancels the read.</param>
     Task<List<WebhookDeliveryRecord>> GetRecentAsync(int limit = 200, CancellationToken ct = default);
 
-    /// <summary>Delete all delivery records.</summary>
+    /// <summary>
+    /// Delete all delivery records.
+    /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     Task ClearAsync(CancellationToken ct = default);
 }
 
@@ -85,9 +115,16 @@ public interface IWebhookDeliveryRecordRepository
 /// </summary>
 public interface IWebhookSettingsRepository
 {
-    /// <summary>Load webhook settings. Never returns null; missing settings yield empty collections.</summary>
+    /// <summary>
+    /// Load webhook settings. Never returns null; missing settings yield empty collections.
+    /// </summary>
+    /// <param name="ct">A token that cancels the read.</param>
     Task<WebhookSettingsData> LoadAsync(CancellationToken ct = default);
 
-    /// <summary>Persist the full webhook settings document.</summary>
+    /// <summary>
+    /// Persist the full webhook settings document.
+    /// </summary>
+    /// <param name="settings">The settings to persist.</param>
+    /// <param name="ct">A token that cancels the write.</param>
     Task SaveAsync(WebhookSettingsData settings, CancellationToken ct = default);
 }

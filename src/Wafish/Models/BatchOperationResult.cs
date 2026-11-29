@@ -20,37 +20,62 @@ public sealed class BatchOperationResult
     public long? ActiveVersion { get; init; }
     public long? PersistedVersion { get; init; }
 
+    /// <summary>
+    /// Creates a value from the supplied batch operation result.
+    /// </summary>
+    /// <param name="items">The items used for batch operation result.</param>
+    /// <param name="commit">The commit used for batch operation result.</param>
     public static BatchOperationResult From(IEnumerable<BatchItemResult> items, RouteOperationResult commit)
     {
         var list = items.Select(item => item.Success && !commit.Success
             ? item with { Success = false, Message = commit.Message } : item).ToList();
         return new()
         {
-            Items = list, Succeeded = list.Count(i => i.Success), Failed = list.Count(i => !i.Success),
-            Message = commit.Message, Status = commit.Status,
-            ActiveVersion = commit.ActiveVersion, PersistedVersion = commit.PersistedVersion
+            Items = list,
+            Succeeded = list.Count(i => i.Success),
+            Failed = list.Count(i => !i.Success),
+            Message = commit.Message,
+            Status = commit.Status,
+            ActiveVersion = commit.ActiveVersion,
+            PersistedVersion = commit.PersistedVersion
         };
     }
 
-    /// <summary>True only when every item succeeded.</summary>
+    /// <summary>
+    /// True only when every item succeeded.
+    /// </summary>
     public bool Success => Failed == 0 && Items.Count > 0;
 
-    /// <summary>Number of items that succeeded.</summary>
+    /// <summary>
+    /// Number of items that succeeded.
+    /// </summary>
     public int Succeeded { get; init; }
 
-    /// <summary>Number of items that failed (including skipped-as-failure if applicable).</summary>
+    /// <summary>
+    /// Number of items that failed (including skipped-as-failure if applicable).
+    /// </summary>
     public int Failed { get; init; }
 
-    /// <summary>Total items processed.</summary>
+    /// <summary>
+    /// Total items processed.
+    /// </summary>
     public int Total => Items.Count;
 
-    /// <summary>Per-item results in input order.</summary>
+    /// <summary>
+    /// Per-item results in input order.
+    /// </summary>
     public IReadOnlyList<BatchItemResult> Items { get; init; } = Array.Empty<BatchItemResult>();
 
-    /// <summary>Aggregate human-readable message.</summary>
+    /// <summary>
+    /// Aggregate human-readable message.
+    /// </summary>
     public string Message { get; init; } = string.Empty;
 
-    /// <summary>Build a result from raw per-item outcomes.</summary>
+    /// <summary>
+    /// Build a result from raw per-item outcomes.
+    /// </summary>
+    /// <param name="items">The items used for batch operation result.</param>
+    /// <param name="summary">The summary used for batch operation result.</param>
     public static BatchOperationResult From(IEnumerable<BatchItemResult> items, string summary)
     {
         var list = items as IReadOnlyList<BatchItemResult> ?? items.ToList();

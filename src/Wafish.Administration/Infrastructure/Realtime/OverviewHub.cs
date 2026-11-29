@@ -17,6 +17,7 @@ public class OverviewHub : Hub
     /// <summary>
     /// Initializes a new instance of <see cref="OverviewHub"/>.
     /// </summary>
+    /// <param name="authorizationService">The authorization service used for overview hub.</param>
     public OverviewHub(IDashboardAuthorizationService authorizationService)
     {
         _authorizationService = authorizationService;

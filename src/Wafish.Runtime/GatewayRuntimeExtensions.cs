@@ -48,29 +48,57 @@ using Microsoft.AspNetCore.ResponseCompression;
 
 namespace Wafish.Runtime;
 
-/// <summary>Registers the gateway runtime without administration controllers or Razor views.</summary>
+/// <summary>
+/// Registers the gateway runtime without administration controllers or Razor views.
+/// </summary>
 public static class GatewayRuntimeExtensions
 {
+    /// <summary>
+    /// Adds Wafish runtime to the current configuration or collection.
+    /// </summary>
+    /// <param name="services">The host service collection that receives the registrations.</param>
+    /// <param name="enableRegistration">The enable registration used for gateway runtime.</param>
     public static IServiceCollection AddWafishRuntime(this IServiceCollection services, bool enableRegistration = false)
         => AddRuntime(services, enableRegistration, false);
 
+    /// <summary>
+    /// Adds managed runtime to the current configuration or collection.
+    /// </summary>
+    /// <param name="services">The host service collection that receives the registrations.</param>
     internal static IServiceCollection AddManagedRuntime(IServiceCollection services) => AddRuntime(services, false, true);
 
+    /// <summary>
+    /// Adds runtime to the current configuration or collection.
+    /// </summary>
+    /// <param name="services">The host service collection that receives the registrations.</param>
+    /// <param name="enableRegistration">The enable registration used for gateway runtime.</param>
+    /// <param name="managed">The managed used for gateway runtime.</param>
     private static IServiceCollection AddRuntime(IServiceCollection services, bool enableRegistration, bool managed)
     {
-        if (services.Any(d => d.ServiceType == typeof(Wafish.Runtime.Management.ControllerProcessRole)) ||
-            !managed && services.Any(d => d.ServiceType == typeof(Wafish.Runtime.Management.ManagedGatewayOptions)))
+        if (services.Any(d => d.ServiceType == typeof(Management.ControllerProcessRole)) ||
+            !managed && services.Any(d => d.ServiceType == typeof(Management.ManagedGatewayOptions)))
+        {
             throw new InvalidOperationException("Controller, managed gateway, and combined registration cannot be mixed.");
+        }
+
         if (services.Any(d => d.ServiceType == typeof(RuntimeMarker)))
         {
-            if (managed) throw new InvalidOperationException("Register managed runtime before ordinary runtime.");
+            if (managed)
+            {
+                throw new InvalidOperationException("Register managed runtime before ordinary runtime.");
+            }
+
             return services;
         }
 
-        Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddSingleton(services, TimeProvider.System);
+        ServiceCollectionDescriptorExtensions.TryAddSingleton(services, TimeProvider.System);
         services.AddSingleton<RuntimeMarker>();
         services.AddWafish(enableRegistration: enableRegistration);
-        if (managed) services.Replace(ServiceDescriptor.Singleton(new WafishProxyConfigProvider([], [])));
+        if (managed)
+        {
+            services.Replace(ServiceDescriptor.Singleton(new WafishProxyConfigProvider([], [])));
+        }
+
         services.AddMemoryCache();
         services.AddOptions<ResponseCacheBudgetOptions>().BindConfiguration("Gateway:ResponseCache");
         services.AddSingleton<ResponseCacheStore>();
@@ -103,7 +131,11 @@ public static class GatewayRuntimeExtensions
         services.TryAddSingleton<IDestinationMaintenanceStore, InMemoryDestinationMaintenanceStore>();
         services.TryAddSingleton<IDestinationCandidateCoordinator, Wafish.Dashboard.Infrastructure.Resilience.DestinationCandidateCoordinator>();
         services.TryAddSingleton<IRateLimiterStore, InMemoryRateLimiterStore>();
-        if (!managed) services.AddHostedService(sp => sp.GetRequiredService<DynamicYarpConfigService>());
+        if (!managed)
+        {
+            services.AddHostedService(sp => sp.GetRequiredService<DynamicYarpConfigService>());
+        }
+
         services.TryAddSingleton<ProxyLogRuntimeSettings>();
         services.AddSingleton<LogSettingsService>();
         services.AddHostedService(sp => sp.GetRequiredService<LogSettingsService>());
@@ -157,7 +189,7 @@ public static class GatewayRuntimeExtensions
         services.AddSingleton<InternalRouteExecutor>();
         services.AddSingleton<IInternalRouteExecutor>(sp => sp.GetRequiredService<InternalRouteExecutor>());
         services.AddSingleton<IInternalRouteGraphExecutor>(sp => sp.GetRequiredService<InternalRouteExecutor>());
-        services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(sp => sp.GetRequiredService<InternalRouteExecutor>());
+        services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<InternalRouteExecutor>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ITransformProvider, InternalForwarderTransformProvider>());
         services.TryAddSingleton<RoutePolicyPipelineSupport>();
         services.AddSingleton<IGatewayPlugin, AggregationPlugin>();
@@ -189,7 +221,11 @@ public static class GatewayRuntimeExtensions
         services.AddSingleton<PluginDashboardInitializer>();
         services.AddSingleton<IPluginRuntimeDomainManager, PluginRuntimeDomainManager>();
         services.AddSingleton<IConfigurationChangeSetRuntime, ConfigurationChangeSetRuntime>();
-        if (!managed) services.AddHostedService<RegistrationLeaseReaper>();
+        if (!managed)
+        {
+            services.AddHostedService<RegistrationLeaseReaper>();
+        }
+
         services.AddSingleton<IPluginBindingMutationService, PluginBindingMutationService>();
         services.AddSingleton(provider => (PluginRuntimeDomainManager)provider.GetRequiredService<IPluginRuntimeDomainManager>());
         services.AddSingleton<IPluginDrainDiagnostics>(provider => provider.GetRequiredService<PluginRuntimeDomainManager>());
@@ -218,6 +254,10 @@ public static class GatewayRuntimeExtensions
         return services;
     }
 
+    /// <summary>
+    /// Adds Wafish runtime to the host or request pipeline.
+    /// </summary>
+    /// <param name="app">The application pipeline builder that receives middleware.</param>
     public static IApplicationBuilder UseWafishRuntime(this IApplicationBuilder app)
     {
         app.Use((context, next) => context.RequestServices.GetRequiredService<PluginRuntimeDomainManager>()
@@ -225,6 +265,12 @@ public static class GatewayRuntimeExtensions
         return app;
     }
 
+    /// <summary>
+    /// Maps Wafish proxy to the form expected by the caller.
+    /// </summary>
+    /// <param name="endpoints">The route builder that receives the endpoint mappings.</param>
+    /// <param name="configure">The optional configure for this operation.</param>
+    /// <param name="useBuiltInPipeline">The use built in pipeline used for gateway runtime.</param>
     public static IEndpointConventionBuilder MapWafishProxy(this IEndpointRouteBuilder endpoints,
         Action<IReverseProxyApplicationBuilder>? configure = null, bool useBuiltInPipeline = true)
     {
@@ -233,11 +279,18 @@ public static class GatewayRuntimeExtensions
             endpoints.ServiceProvider.GetService<RoutePolicyPipelineSupport>()?.Disable();
             if (endpoints.ServiceProvider.GetService<IGatewaySnapshotPublisher>()?.Current.Routes.Any(r =>
                 r.Metadata?.ContainsKey("wafish:request-aggregation") == true || r.Metadata?.ContainsKey("wafish:route-authorization") == true || r.Metadata?.ContainsKey("wafish:claims-transform") == true || r.Metadata?.ContainsKey("wafish:external-login") == true) == true)
+            {
                 throw new InvalidOperationException("Active endpoint policies require the built-in proxy pipeline.");
+            }
         }
+
         var conventions = endpoints.MapReverseProxy(proxy =>
         {
-            proxy.Use((context, next) => { InternalRouteExecutor.RestoreProxyFeature(context); return next(context); });
+            proxy.Use((context, next) =>
+{
+    InternalRouteExecutor.RestoreProxyFeature(context);
+    return next(context);
+});
             proxy.UseMiddleware<Wafish.Dashboard.Infrastructure.Resilience.DestinationMaintenanceMiddleware>();
             if (useBuiltInPipeline)
             {
@@ -263,5 +316,8 @@ public static class GatewayRuntimeExtensions
         return conventions;
     }
 
+    /// <summary>
+    /// Identifies the gateway runtime assembly for host integration.
+    /// </summary>
     private sealed class RuntimeMarker;
 }

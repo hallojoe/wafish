@@ -38,6 +38,18 @@ public sealed class RequestRetryMiddleware : GatewayMiddlewareBase
         "POST", "PATCH", "PUT", "DELETE"
     };
 
+    /// <summary>
+    /// Creates an instance of <see cref="RequestRetryMiddleware"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="next">The next component in the HTTP request pipeline.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
+    /// <param name="dashOptions">The options that supply settings for request retry.</param>
+    /// <param name="pluginManager">The plugin manager used for request retry.</param>
+    /// <param name="memoryStreamManager">The memory stream manager used for request retry.</param>
+    /// <param name="circuitStore">The circuit store used for request retry.</param>
+    /// <param name="destinationCoordinator">The destination coordinator used for request retry.</param>
+    /// <param name="executionPlans">The provider of the policy plan pinned to the current request.</param>
+    /// <param name="yarpConfig">The optional YARP config for this operation.</param>
     public RequestRetryMiddleware(
         RequestDelegate next,
         ILogger<RequestRetryMiddleware> logger,
@@ -56,6 +68,10 @@ public sealed class RequestRetryMiddleware : GatewayMiddlewareBase
         _executionPlans = executionPlans;
     }
 
+    /// <summary>
+    /// Retries eligible proxy requests within the configured attempt, time, and body limits.
+    /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
     public async Task InvokeAsync(HttpContext context)
     {
         if (IsDashboardRequest(context))
@@ -85,6 +101,7 @@ public sealed class RequestRetryMiddleware : GatewayMiddlewareBase
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(retryConfig.TotalTimeoutSeconds), clock);
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(callerCancellation, deadline.Token);
         context.RequestAborted = lifetime.Token;
+
         try
         {
             await ExecuteAsync(context, proxyFeature, routeConfig, retryConfig, clock).ConfigureAwait(false);
@@ -92,12 +109,30 @@ public sealed class RequestRetryMiddleware : GatewayMiddlewareBase
         }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested && !callerCancellation.IsCancellationRequested)
         {
-            if (context.Response.HasStarted) { context.Abort(); }
-            else { context.Response.Clear(); context.Response.StatusCode = StatusCodes.Status504GatewayTimeout; }
+            if (context.Response.HasStarted)
+            {
+                context.Abort();
+            }
+            else
+            {
+                context.Response.Clear();
+                context.Response.StatusCode = StatusCodes.Status504GatewayTimeout;
+            }
         }
-        finally { context.RequestAborted = callerCancellation; }
+        finally
+        {
+            context.RequestAborted = callerCancellation;
+        }
     }
 
+    /// <summary>
+    /// Runs the pending request retry work and reports the result.
+    /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
+    /// <param name="proxyFeature">The proxy feature used for request retry.</param>
+    /// <param name="routeConfig">The YARP route configuration used for this operation.</param>
+    /// <param name="retryConfig">The retry config used for request retry.</param>
+    /// <param name="clock">The clock used to measure time and schedule delays.</param>
     private async Task ExecuteAsync(HttpContext context, IReverseProxyFeature? proxyFeature,
         RouteConfig routeConfig, ParsedRetryConfig retryConfig, TimeProvider clock)
     {
@@ -133,6 +168,7 @@ public sealed class RequestRetryMiddleware : GatewayMiddlewareBase
 
             return Task.CompletedTask;
         });
+
         try
         {
             var length = (int)(originalLength ?? 0);
@@ -142,6 +178,7 @@ public sealed class RequestRetryMiddleware : GatewayMiddlewareBase
                 using var preparationDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(retryConfig.TimeoutSeconds), clock);
                 using var preparationTimeout = CancellationTokenSource.CreateLinkedTokenSource(originalAborted, preparationDeadline.Token);
                 var read = 0;
+
                 while (read < length)
                 {
                     var count = await originalRequestBody.ReadAsync(requestBuffer.AsMemory(read, length - read), preparationTimeout.Token);
@@ -164,6 +201,7 @@ public sealed class RequestRetryMiddleware : GatewayMiddlewareBase
                     context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
                     return;
                 }
+
                 using var replay = requestBuffer is null ? null : new MemoryStream(requestBuffer, 0, length, writable: false);
                 if (replay != null)
                 {
@@ -177,6 +215,7 @@ public sealed class RequestRetryMiddleware : GatewayMiddlewareBase
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(originalAborted, attemptDeadline.Token);
                 context.RequestAborted = timeout.Token;
                 Exception? failure = null;
+
                 try
                 {
                     await Next(context);
@@ -197,6 +236,7 @@ public sealed class RequestRetryMiddleware : GatewayMiddlewareBase
                 _destinationCoordinator.MarkAttempted(context, destination);
 
 
+                // A retry is safe only while the current attempt can still discard its response.
                 if (attempt >= retryConfig.MaxRetries || response.Committed || context.Response.HasStarted ||
                     failure == null && !retryConfig.StatusCodes.Contains(context.Response.StatusCode))
                 {
@@ -208,17 +248,25 @@ public sealed class RequestRetryMiddleware : GatewayMiddlewareBase
                     await response.CommitAsync(originalAborted);
                     return;
                 }
+
                 var budget = context.RequestServices?.GetService<ClusterRetryBudget>() ?? _fallbackBudget;
                 if (!budget.TryAcquire(routeConfig.ClusterId))
                 {
-                    if (failure is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+                    if (failure is not null)
+                    {
+                        System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+                    }
+
                     await response.CommitAsync(originalAborted);
                     return;
                 }
+
+                // Keep the failed attempt's retry delay before resetting its response for the next attempt.
                 var retryAfter = context.Response.Headers.RetryAfter.ToString();
                 var nextAttempt = attempt + 1;
                 context.Response.StatusCode = StatusCodes.Status200OK;
                 context.Response.Headers.Clear();
+
                 foreach (var header in originalHeaders)
                 {
                     context.Response.Headers[header.Key] = header.Value;
@@ -259,6 +307,11 @@ public sealed class RequestRetryMiddleware : GatewayMiddlewareBase
 
     public const int MaxRetryBodySizeBytes = 1024 * 1024;
 
+    /// <summary>
+    /// Attempts to parse retry config and reports whether it succeeds.
+    /// </summary>
+    /// <param name="routeId">The configured ID of the gateway route.</param>
+    /// <param name="config">Receives the config when the operation succeeds.</param>
     private bool TryParseRetryConfig(string routeId, out ParsedRetryConfig config)
     {
         config = null!;
@@ -293,6 +346,20 @@ public sealed class RequestRetryMiddleware : GatewayMiddlewareBase
         return true;
     }
 
+    /// <summary>
+    /// Holds request retry limits, delays, and response conditions after validation.
+    /// </summary>
+    /// <param name="Enabled">Whether to enable parsed retry config.</param>
+    /// <param name="MaxRetries">The max retries to parse.</param>
+    /// <param name="BackoffBaseMs">The backoff base ms to parse.</param>
+    /// <param name="JitterMs">The jitter ms to parse.</param>
+    /// <param name="TimeoutSeconds">The timeout in seconds.</param>
+    /// <param name="RetryOnExceptions">The retry on exceptions to parse.</param>
+    /// <param name="UseDifferentDestination">The use different destination to parse.</param>
+    /// <param name="RetryNonIdempotent">The retry non idempotent to parse.</param>
+    /// <param name="TotalTimeoutSeconds">The total timeout in seconds.</param>
+    /// <param name="MaxRetryAfterSeconds">The max retry after in seconds.</param>
+    /// <param name="StatusCodes">The status codes to parse.</param>
     private sealed record ParsedRetryConfig(
         bool Enabled,
         int MaxRetries,

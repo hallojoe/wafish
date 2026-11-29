@@ -3,13 +3,16 @@ using static Wafish.Storage.Sqlite.Migrations.MigrationHelper;
 
 namespace Wafish.Storage.Sqlite.Migrations;
 
-/// <summary>Proxy log, notification, and WAF event tables.</summary>
+/// <summary>
+/// Proxy log, notification, and WAF event tables.
+/// </summary>
 internal sealed class Migration003_LogAndNotificationTables : ISchemaMigration
 {
     public int Version => 3;
     public string Id => "003_log_notification_tables";
     public string Description => "Create proxy log, notification and WAF event tables";
 
+    /// <inheritdoc/>
     public Task UpAsync(SqliteConnection conn, SqliteTransaction transaction, CancellationToken ct)
         => ExecuteAsync(conn, transaction, """
             CREATE TABLE IF NOT EXISTS proxy_logs (

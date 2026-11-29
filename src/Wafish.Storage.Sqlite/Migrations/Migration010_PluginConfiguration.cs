@@ -3,13 +3,16 @@ using static Wafish.Storage.Sqlite.Migrations.MigrationHelper;
 
 namespace Wafish.Storage.Sqlite.Migrations;
 
-/// <summary>Plugin schemas and route/cluster configuration bindings.</summary>
+/// <summary>
+/// Plugin schemas and route/cluster configuration bindings.
+/// </summary>
 internal sealed class Migration010_PluginConfiguration : ISchemaMigration
 {
     public int Version => 10;
     public string Id => "010_plugin_configuration";
     public string Description => "Create plugin schema and binding tables";
 
+    /// <inheritdoc/>
     public Task UpAsync(SqliteConnection conn, SqliteTransaction transaction, CancellationToken ct)
         => ExecuteAsync(conn, transaction, """
             CREATE TABLE IF NOT EXISTS plugin_schemas (

@@ -37,11 +37,15 @@ public sealed class LogSettingsResponse
     [JsonPropertyName("errorsOnly")]
     public bool ErrorsOnly { get; set; }
 
-    /// <summary>Log level name: Trace / Information / Warning / Error / Critical.</summary>
+    /// <summary>
+    /// Log level name: Trace / Information / Warning / Error / Critical.
+    /// </summary>
     [JsonPropertyName("minLogLevel")]
     public string MinLogLevel { get; set; } = "Information";
 
-    /// <summary>True when the current values have been overridden (persisted) rather than loaded from appsettings.</summary>
+    /// <summary>
+    /// True when the current values have been overridden (persisted) rather than loaded from appsettings.
+    /// </summary>
     [JsonPropertyName("isCustomized")]
     public bool IsCustomized { get; set; }
 }

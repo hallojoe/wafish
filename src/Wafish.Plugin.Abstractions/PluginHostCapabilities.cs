@@ -2,10 +2,16 @@ using System.Collections.Frozen;
 
 namespace Wafish.Plugins;
 
-/// <summary>Minimum supported contract version for a named host capability. Versions start at one.</summary>
+/// <summary>
+/// Minimum supported contract version for a named host capability. Versions start at one.
+/// </summary>
+/// <param name="Name">The host contract the plugin requires.</param>
+/// <param name="MinimumVersion">The oldest version of the host contract the plugin supports.</param>
 public sealed record PluginHostCapabilityRequirement(string Name, int MinimumVersion = 1);
 
-/// <summary>Capabilities implemented by this runtime version. Version increments preserve earlier capability contracts.</summary>
+/// <summary>
+/// Capabilities implemented by this runtime version. Version increments preserve earlier capability contracts.
+/// </summary>
 public static class PluginHostCapabilities
 {
     public static IReadOnlyDictionary<string, int> Versions { get; } = new Dictionary<string, int>

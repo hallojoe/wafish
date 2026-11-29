@@ -4,6 +4,9 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Wafish.Plugin.RateLimit;
 
+/// <summary>
+/// Registers the services and pipeline hooks for the rate limit plugin.
+/// </summary>
 public class RateLimitPlugin : IGatewayPlugin
 {
     public string PluginId => "rate-limit";
@@ -20,10 +23,21 @@ public class RateLimitPlugin : IGatewayPlugin
             """)],
         "Local request limiting with selectable algorithms and optional shared quota groups.");
 
-    public void ConfigureServices(IServiceCollection services, object? pluginOptions = null) { }
-    public void ConfigureMiddleware(IApplicationBuilder app) { }
+    /// <inheritdoc/>
+    public void ConfigureServices(IServiceCollection services, object? pluginOptions = null)
+    {
+    }
+
+    /// <inheritdoc/>
+    public void ConfigureMiddleware(IApplicationBuilder app)
+    {
+    }
+
+    /// <inheritdoc/>
     public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline) => proxyPipeline.UseMiddleware<RateLimitMiddleware>();
 
-    public void ConfigureDashboard(IPluginDashboardBuilder builder) { }
-
+    /// <inheritdoc/>
+    public void ConfigureDashboard(IPluginDashboardBuilder builder)
+    {
+    }
 }

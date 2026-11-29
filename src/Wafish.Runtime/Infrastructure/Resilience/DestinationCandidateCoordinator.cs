@@ -8,17 +8,30 @@ using Wafish.Services;
 
 namespace Wafish.Dashboard.Infrastructure.Resilience;
 
+/// <summary>
+/// Coordinates which destinations remain eligible across retries, health checks, and circuit state.
+/// </summary>
+/// <param name="circuitStateStore">The store that maintains i circuit state data.</param>
+/// <param name="planProvider">The provider of the policy plan pinned to the current request.</param>
 public sealed class DestinationCandidateCoordinator(
     ICircuitStateStore circuitStateStore,
     GatewayPluginExecutionPlanProvider planProvider) : IDestinationCandidateCoordinator
 {
     private readonly IDestinationMaintenanceStore? _maintenance;
+
+    /// <summary>
+    /// Creates an instance of <see cref="DestinationCandidateCoordinator"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="circuits">The circuits used for destination candidate coordinator.</param>
+    /// <param name="plans">The provider of the policy plan pinned to the current request.</param>
+    /// <param name="maintenance">The maintenance used for destination candidate coordinator.</param>
     public DestinationCandidateCoordinator(ICircuitStateStore circuits, GatewayPluginExecutionPlanProvider plans, IDestinationMaintenanceStore maintenance)
         : this(circuits, plans) => _maintenance = maintenance;
 
     private static readonly object InitialCandidatesKey = new();
     private static readonly object AttemptedDestinationsKey = new();
 
+    /// <inheritdoc/>
     public ValueTask<IReadOnlyList<DestinationState>> ApplyAsync(
         HttpContext context,
         bool excludeAttempted,
@@ -51,7 +64,11 @@ public sealed class DestinationCandidateCoordinator(
             }
 
             if (_maintenance is not null && !_maintenance.AllowsTraffic(clusterId, destination.DestinationId,
-                circuitConfig is { Enabled: true } && circuitStateStore is ICircuitRecoveryState recovery && recovery.IsRecoveryProbeEligible(clusterId, destination.DestinationId))) continue;
+                circuitConfig is { Enabled: true } && circuitStateStore is ICircuitRecoveryState recovery && recovery.IsRecoveryProbeEligible(clusterId, destination.DestinationId)))
+            {
+                continue;
+            }
+
             if (circuitConfig is not { Enabled: true } ||
                 !circuitStateStore.IsCircuitOpen(clusterId, destination.DestinationId))
             {
@@ -64,6 +81,7 @@ public sealed class DestinationCandidateCoordinator(
         return ValueTask.FromResult<IReadOnlyList<DestinationState>>(candidates);
     }
 
+    /// <inheritdoc/>
     public void MarkAttempted(HttpContext context, DestinationState? destination)
     {
         if (destination is not null)
@@ -72,6 +90,10 @@ public sealed class DestinationCandidateCoordinator(
         }
     }
 
+    /// <summary>
+    /// Returns attempted for the current operation.
+    /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
     private static HashSet<string> GetAttempted(HttpContext context)
     {
         if (context.Items.TryGetValue(AttemptedDestinationsKey, out var value))

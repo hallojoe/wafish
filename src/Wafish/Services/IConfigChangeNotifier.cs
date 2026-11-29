@@ -6,6 +6,8 @@ namespace Wafish.Services;
 /// </summary>
 public interface IConfigChangeNotifier
 {
-    /// <summary>Raised when a config change audit entry is recorded (success only).</summary>
+    /// <summary>
+    /// Raised when a config change audit entry is recorded (success only).
+    /// </summary>
     event Action<string, string, string?, object?>? OnConfigChanged;
 }

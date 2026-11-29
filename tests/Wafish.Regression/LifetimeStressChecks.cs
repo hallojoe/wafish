@@ -23,8 +23,15 @@ using Wafish.Dashboard.Infrastructure.State;
 using Wafish.Plugins;
 using Wafish.Models;
 
+/// <summary>
+/// Verifies lifetime stress behavior in the regression runner.
+/// </summary>
 internal static class LifetimeStressChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for lifetime stress.
+    /// </summary>
+    /// <param name="run">The run used for lifetime stress.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
         await run("Lifetime: copied leases release once and direct disposal drains requests", CheckLeaseAsync);
@@ -38,6 +45,9 @@ internal static class LifetimeStressChecks
         await run("Lifetime: partition churn preserves active quotas and bounds retained state", CheckChurnAsync);
     }
 
+    /// <summary>
+    /// Checks the required conditions for lease.
+    /// </summary>
     private static async Task CheckLeaseAsync()
     {
         var resource = new OwnedResource();
@@ -46,15 +56,20 @@ internal static class LifetimeStressChecks
         Check(domain.TryAcquire(out var first), "First lease acquisition failed.");
         Check(domain.TryAcquire(out var second), "Second lease acquisition failed.");
         var copy = first;
-        first.Dispose(); copy.Dispose();
+        first.Dispose();
+        copy.Dispose();
         var shutdown = domain.DisposeAsync().AsTask();
         Check(!shutdown.IsCompleted && !domain.TryAcquire(out _), "Disposal ignored the remaining request.");
-        second.Dispose(); second.Dispose();
+        second.Dispose();
+        second.Dispose();
         await shutdown.WaitAsync(TimeSpan.FromSeconds(5));
         await domain.DisposeAsync();
         Check(resource.Disposals == 1, "Resource disposal count changed.");
     }
 
+    /// <summary>
+    /// Checks the required conditions for replacement.
+    /// </summary>
     private static async Task CheckReplacementAsync()
     {
         var plugin = new OwnedPlugin();
@@ -68,6 +83,7 @@ internal static class LifetimeStressChecks
         await using var manager = new PluginRuntimeDomainManager(root, host, NullLogger<PluginRuntimeDomainManager>.Instance);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var requests = new List<Task>();
+
         try
         {
             for (var cycle = 0; cycle < 64; cycle++)
@@ -81,6 +97,7 @@ internal static class LifetimeStressChecks
                 }));
                 await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
             }
+
             var shutdown = manager.DisposeAsync().AsTask();
             Check(!shutdown.IsCompleted && plugin.Resources.All(r => r.Disposals == 0), "A request lost its provider.");
             release.SetResult();
@@ -88,20 +105,30 @@ internal static class LifetimeStressChecks
             await shutdown.WaitAsync(TimeSpan.FromSeconds(10));
             Check(plugin.Resources.Count == 64 && plugin.Resources.All(r => r.Disposals == 1), "Replacement leaked a provider.");
         }
-        finally { release.TrySetResult(); await Task.WhenAll(requests); }
+        finally
+        {
+            release.TrySetResult();
+            await Task.WhenAll(requests);
+        }
     }
 
+    /// <summary>
+    /// Checks the required conditions for collectible.
+    /// </summary>
     private static async Task CheckCollectibleAsync()
     {
         using var fixture = new PluginFixture();
         await using var host = fixture.Host();
         var retained = new List<ExternalPluginRuntimeLoad>();
         var weak = new List<WeakReference>();
+
         for (var cycle = 0; cycle < 16; cycle++)
         {
             var result = await LoadAndReleaseAsync(host, cycle % 2 == 1);
-            retained.Add(result.Owner); weak.Add(result.Context);
+            retained.Add(result.Owner);
+            weak.Add(result.Context);
         }
+
         await Task.Yield(); // Let the final disposal continuation leave the stack before forcing collection.
         await CollectAsync(weak);
         Check(weak.All(w => !w.IsAlive), "Disposed handles retained collectible cycles: " + string.Join(",", weak.Select((w, i) => (w, i)).Where(x => x.w.IsAlive).Select(x => x.i)));
@@ -110,6 +137,11 @@ internal static class LifetimeStressChecks
         GC.KeepAlive(retained);
     }
 
+    /// <summary>
+    /// Loads and release for the current operation.
+    /// </summary>
+    /// <param name="host">The host used for lifetime stress.</param>
+    /// <param name="fail">The fail used for lifetime stress.</param>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static async Task<(ExternalPluginRuntimeLoad Owner, WeakReference Context)> LoadAndReleaseAsync(ExternalGatewayPluginHost host, bool fail)
     {
@@ -125,14 +157,34 @@ internal static class LifetimeStressChecks
         var shutdown = owner.DisposeAsync().AsTask();
         Check(!shutdown.IsCompleted && ReferenceEquals(shutdown, owner.DisposeAsync().AsTask()), "Disposal did not retain its task.");
         release.SetResult();
-        try { await shutdown.WaitAsync(TimeSpan.FromSeconds(5)); Check(!fail, "Plugin failures were hidden."); }
-        catch (AggregateException failure) when (fail) { Check(failure.InnerExceptions.Count == 2, "Shutdown skipped disposal after stop failed."); }
+
+        try
+        {
+            await shutdown.WaitAsync(TimeSpan.FromSeconds(5));
+            Check(!fail, "Plugin failures were hidden.");
+        }
+        catch (AggregateException failure) when (fail)
+        {
+            Check(failure.InnerExceptions.Count == 2, "Shutdown skipped disposal after stop failed.");
+        }
+
         Check(events.SequenceEqual(["start", "stop-start", "stop-end", "dispose"]), "Plugin shutdown order changed.");
-        try { _ = owner.Plugin; throw new Exception("Disposed handle exposed a plugin."); }
-        catch (ObjectDisposedException) { }
+
+        try
+        {
+            _ = owner.Plugin;
+            throw new Exception("Disposed handle exposed a plugin.");
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+
         return (owner, weak);
     }
 
+    /// <summary>
+    /// Checks the required conditions for external domain.
+    /// </summary>
     private static async Task CheckExternalDomainAsync()
     {
         using var fixture = new PluginFixture();
@@ -149,33 +201,49 @@ internal static class LifetimeStressChecks
         Check(events.SequenceEqual(["stop-start", "stop-end", "dispose"]), "Domain stopped resources after their dependencies.");
     }
 
+    /// <summary>
+    /// Checks the required conditions for headers.
+    /// </summary>
     private static async Task CheckHeadersAsync()
     {
         foreach (var algorithm in new[] { "FixedWindow", "SlidingWindow", "TokenBucket", "Concurrency" })
         {
             var route = new RouteConfig { RouteId = "limit", Match = new() { Path = "/limit" } };
             var publisher = new GatewaySnapshotPublisher();
-            publisher.Publish(GatewaySnapshot.Empty with { Version = 1, Routes = [route],
+            publisher.Publish(GatewaySnapshot.Empty with
+            {
+                Version = 1,
+                Routes = [route],
                 RoutePlugins = ImmutableDictionary<string, ImmutableArray<PluginBindingSnapshot>>.Empty.Add(route.RouteId,
                     [new("limit", "rate-limit", PluginBindingScope.Route, route.RouteId,
                         JsonSerializer.Serialize(new { enabled = true, algorithm, permitLimit = 1, window = "00:01:00", queueLimit = 0,
-                            tokenLimit = 1, tokensPerPeriod = 1, replenishmentPeriod = "00:02:00" }), 1, 1, 0)]) });
+                            tokenLimit = 1, tokensPerPeriod = 1, replenishmentPeriod = "00:02:00" }), 1, 1, 0)])
+            });
             using var store = new InMemoryRateLimiterStore();
             var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var forwarded = 0;
-            var middleware = new RateLimitMiddleware(async _ => { Interlocked.Increment(ref forwarded); entered.TrySetResult(); await release.Task; },
+            var middleware = new RateLimitMiddleware(async _ =>
+{
+    Interlocked.Increment(ref forwarded);
+    entered.TrySetResult();
+    await release.Task;
+},
                 NullLogger<RateLimitMiddleware>.Instance, Options.Create(new GatewayMiddlewareOptions()), null!, store,
                 new GatewayPluginExecutionPlanProvider(publisher, NullLogger<GatewayPluginExecutionPlanProvider>.Instance));
+
             DefaultHttpContext Context()
             {
-                var context = new DefaultHttpContext(); context.Request.Path = "/limit";
+                var context = new DefaultHttpContext();
+                context.Request.Path = "/limit";
                 context.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
                 context.Response.Body = new MemoryStream();
                 context.Features.Set<IReverseProxyFeature>(new ReverseProxyFeature { Route = new RouteModel(route, null!, HttpTransformer.Default) });
                 return context;
             }
-            var first = Context(); var accepted = middleware.InvokeAsync(first);
+            var first = Context();
+            var accepted = middleware.InvokeAsync(first);
+
             try
             {
                 await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -189,10 +257,18 @@ internal static class LifetimeStressChecks
                     algorithm + " rejected request forwarded or returned inconsistent guidance.");
                 await rejected.Response.Body.DisposeAsync();
             }
-            finally { release.TrySetResult(); await accepted; await first.Response.Body.DisposeAsync(); }
+            finally
+            {
+                release.TrySetResult();
+                await accepted;
+                await first.Response.Body.DisposeAsync();
+            }
         }
     }
 
+    /// <summary>
+    /// Checks the required conditions for legacy.
+    /// </summary>
     private static async Task CheckLegacyAsync()
     {
         using var fixture = new PluginFixture();
@@ -203,6 +279,10 @@ internal static class LifetimeStressChecks
         GC.KeepAlive(result.Host);
     }
 
+    /// <summary>
+    /// Releases legacy so it can be reused or cleaned up.
+    /// </summary>
+    /// <param name="fixture">The fixture used for lifetime stress.</param>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static async Task<(ExternalGatewayPluginHost Host, WeakReference[] Contexts)> ReleaseLegacyAsync(PluginFixture fixture)
     {
@@ -213,11 +293,13 @@ internal static class LifetimeStressChecks
         var weak = host.LoadedPlugins.Select(p => new WeakReference(AssemblyLoadContext.GetLoadContext(p.GetType().Assembly))).ToArray();
         var events = new ConcurrentQueue<string>();
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
         foreach (var plugin in host.LoadedPlugins)
         {
             plugin.ConfigureServices(new ServiceCollection(), plugin.PluginId == "collectible-probe"
                 ? Tuple.Create<Action<string>, Task, bool>(events.Enqueue, release.Task, false) : (Action<string>)events.Enqueue);
         }
+
         var deactivate = host.DeactivateAsync("collectible-probe").AsTask();
         var shutdown = host.DisposeAsync().AsTask();
         Check(!shutdown.IsCompleted, "Host abandoned active deactivation.");
@@ -230,27 +312,46 @@ internal static class LifetimeStressChecks
         return (host, weak);
     }
 
+    /// <summary>
+    /// Checks the required conditions for probes.
+    /// </summary>
     private static async Task CheckProbesAsync()
     {
         var time = new ReviewReleaseChecks.ManualTime();
         var store = new InMemoryCircuitStateStore(time);
-        var policy = new CircuitBreakerConfig { Enabled = true, MinimumThroughput = 1, FailureRatio = .5,
-            RecoveryTimeoutSeconds = 30, HalfOpenMaxAttempts = 4 };
+        var policy = new CircuitBreakerConfig
+        {
+            Enabled = true,
+            MinimumThroughput = 1,
+            FailureRatio = .5,
+            RecoveryTimeoutSeconds = 30,
+            HalfOpenMaxAttempts = 4
+        };
         store.RecordOutcome("cluster", "destination", true, config: policy);
         Check(store.TryAcquireAttempt("cluster", "destination", policy) == null, "Open circuit admitted traffic.");
         time.Advance(TimeSpan.FromSeconds(30));
+
         for (var wave = 0; wave < 32; wave++)
         {
             var attempts = await Task.WhenAll(Enumerable.Range(0, 128).Select(_ => Task.Run(() => store.TryAcquireAttempt("cluster", "destination", policy))));
             Check(attempts.Count(a => a != null) == 4, "Half-open probe limit changed under contention.");
-            foreach (var attempt in attempts) { attempt?.Dispose(); attempt?.Dispose(); }
+
+            foreach (var attempt in attempts)
+            {
+                attempt?.Dispose();
+                attempt?.Dispose();
+            }
         }
+
         using var successful = store.TryAcquireAttempt("cluster", "destination", policy);
         Check(successful != null, "Cancellation consumed the remaining probe slots.");
         successful!.Complete(false);
         Check(!store.IsCircuitOpen("cluster", "destination"), "Successful probe did not close the circuit.");
     }
 
+    /// <summary>
+    /// Checks the required conditions for algorithms.
+    /// </summary>
     private static async Task CheckAlgorithmsAsync()
     {
         foreach (var algorithm in new[] { "fixed", "sliding", "token", "concurrency" })
@@ -264,40 +365,68 @@ internal static class LifetimeStressChecks
             };
             var leases = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(async () => await limiter.AcquireAsync(1))));
             Check(leases.All(l => l.IsAcquired), algorithm + " initial permits missing.");
-            using (var rejected = limiter.AttemptAcquire(1)) Check(!rejected.IsAcquired, algorithm + " exceeded its permit count.");
+            using (var rejected = limiter.AttemptAcquire(1))
+                Check(!rejected.IsAcquired, algorithm + " exceeded its permit count.");
             using var cancel = new CancellationTokenSource();
             var queued = Enumerable.Range(0, 8).Select(_ => limiter.AcquireAsync(1, cancel.Token).AsTask()).ToArray();
             Check(queued.All(q => !q.IsCompleted), algorithm + " queue did not hold requests.");
-            using (var rejected = await limiter.AcquireAsync(1)) Check(!rejected.IsAcquired, algorithm + " exceeded its queue limit.");
+            using (var rejected = await limiter.AcquireAsync(1))
+                Check(!rejected.IsAcquired, algorithm + " exceeded its queue limit.");
             cancel.Cancel();
+
             foreach (var request in queued)
             {
-                try { using var unexpected = await request; throw new Exception("Queued cancellation was ignored."); }
-                catch (OperationCanceledException) { }
+                try
+                {
+                    using var unexpected = await request;
+                    throw new Exception("Queued cancellation was ignored.");
+                }
+                catch (OperationCanceledException)
+                {
+                }
             }
+
             var replacement = limiter.AcquireAsync(1).AsTask();
-            foreach (var lease in leases) lease.Dispose();
+
+            foreach (var lease in leases)
+            {
+                lease.Dispose();
+            }
+
             if (limiter is ReplenishingRateLimiter replenishing)
             {
                 // Native limiters own their monotonic clock. Poll actual replenishment with a watchdog.
                 var deadline = System.Diagnostics.Stopwatch.StartNew();
+
                 while (!replacement.IsCompleted && deadline.Elapsed < TimeSpan.FromSeconds(5))
                 {
-                    replenishing.TryReplenish(); await Task.Yield();
+                    replenishing.TryReplenish();
+                    await Task.Yield();
                 }
             }
+
             using var acquired = await replacement.WaitAsync(TimeSpan.FromSeconds(5));
             Check(acquired.IsAcquired, algorithm + " did not replenish after cancellation.");
         }
     }
 
+    /// <summary>
+    /// Checks the required conditions for churn.
+    /// </summary>
     private static async Task CheckChurnAsync()
     {
         var time = new ReviewReleaseChecks.ManualTime();
         using var store = new InMemoryRateLimiterStore(time);
         var created = new ConcurrentBag<ControlledLimiter>();
-        RateLimiter Factory() { var limiter = new ControlledLimiter(); created.Add(limiter); return limiter; }
+
+        RateLimiter Factory()
+        {
+            var limiter = new ControlledLimiter();
+            created.Add(limiter);
+            return limiter;
+        }
         var active = await store.AcquireAsync("active", Factory);
+
         for (var wave = 0; wave < 3; wave++)
         {
             for (var partition = 0; partition < InMemoryRateLimiterStore.MaximumPartitions - 1; partition++)
@@ -305,87 +434,222 @@ internal static class LifetimeStressChecks
                 using var lease = await store.AcquireAsync($"{wave}:{partition}", Factory);
                 Check(lease?.IsAcquired == true, "Bounded partition admission failed.");
             }
+
             Check(await store.AcquireAsync("overflow", Factory) == null, "Partition admission exceeded its bound.");
             time.Advance(TimeSpan.FromMinutes(10));
             store.Cleanup(TimeSpan.FromMinutes(5), 0);
             Check(store.Count == 1 && active!.IsAcquired, "Cleanup removed an active partition.");
         }
+
         using var cancel = new CancellationTokenSource();
         var queued = store.AcquireAsync("active", Factory, cancel.Token).AsTask();
         Check(!queued.IsCompleted, "Active quota was reset during cleanup.");
         store.Dispose();
         Check(created.Count(c => c.Disposals == 0) == 1, "Shutdown disposed an owned limiter.");
         cancel.Cancel();
-        try { using var unexpected = await queued; throw new Exception("Queue cancellation failed."); }
-        catch (OperationCanceledException) { }
-        active!.Dispose(); active.Dispose();
+
+        try
+        {
+            using var unexpected = await queued;
+            throw new Exception("Queue cancellation failed.");
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        active!.Dispose();
+        active.Dispose();
         Check(created.Count == 5998 && created.All(c => c.Disposals == 1), "Partition churn leaked or repeated limiter disposal.");
     }
 
+    /// <summary>
+    /// Handles collect lifetime stress.
+    /// </summary>
+    /// <param name="references">The references used for lifetime stress.</param>
     private static async Task CollectAsync(IEnumerable<WeakReference> references)
     {
         for (var pass = 0; pass < 12 && references.Any(r => r.IsAlive); pass++)
         {
             await Task.Yield();
-            GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
         }
     }
+
+    /// <summary>
+    /// Coordinates plugin fixture operations for the test host.
+    /// </summary>
     private sealed class PluginFixture : IDisposable
     {
         private readonly string _path = Path.Combine(Path.GetTempPath(), "wafish-collectible-" + Guid.NewGuid().ToString("N"));
+
+        /// <summary>
+        /// Creates an instance of <see cref="PluginFixture"/> with the supplied inputs.
+        /// </summary>
         public PluginFixture()
         {
             var root = Directory.GetCurrentDirectory();
-            while (!File.Exists(Path.Combine(root, "Wafish.slnx"))) root = Directory.GetParent(root)!.FullName;
+
+            while (!File.Exists(Path.Combine(root, "Wafish.slnx")))
+                root = Directory.GetParent(root)!.FullName;
+
             var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
+
             foreach (var (id, type) in new[] { ("collectible-probe", "ProbePlugin"), ("collectible-sync", "SyncProbePlugin") })
             {
-                var directory = Path.Combine(_path, id); Directory.CreateDirectory(directory);
+                var directory = Path.Combine(_path, id);
+                Directory.CreateDirectory(directory);
                 File.Copy(Path.Combine(root, "tests/Fixtures/Wafish.CollectiblePlugin/bin", configuration, "net10.0/Wafish.CollectiblePlugin.dll"), Path.Combine(directory, "Wafish.CollectiblePlugin.dll"));
-                File.WriteAllText(Path.Combine(directory, "plugin.json"), JsonSerializer.Serialize(new { id, name = id, version = "1.0.0",
-                    entryAssembly = "Wafish.CollectiblePlugin.dll", entryType = "Wafish.RegressionFixtures." + type }));
+                File.WriteAllText(Path.Combine(directory, "plugin.json"), JsonSerializer.Serialize(new
+                {
+                    id,
+                    name = id,
+                    version = "1.0.0",
+                    entryAssembly = "Wafish.CollectiblePlugin.dll",
+                    entryType = "Wafish.RegressionFixtures." + type
+                }));
             }
         }
+
+        /// <summary>
+        /// Handles host plugin fixture.
+        /// </summary>
         public ExternalGatewayPluginHost Host() => new(new TestHostEnvironment(_path), new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?> { ["Gateway:Dashboard:PluginDirectory"] = _path }).Build(), NullLogger<ExternalGatewayPluginHost>.Instance);
+
+        /// <inheritdoc/>
         public void Dispose() => Directory.Delete(_path, true);
     }
+
+    /// <summary>
+    /// Registers the services and pipeline hooks for the owned plugin.
+    /// </summary>
     private sealed class OwnedPlugin : IGatewayPlugin
     {
         public List<OwnedResource> Resources { get; } = [];
         public string PluginId => "waf";
         public string DisplayName => "Lifetime fixture";
         public string Version => "1.0.0";
-        public void ConfigureServices(IServiceCollection services) => services.AddSingleton(_ => { var resource = new OwnedResource(); Resources.Add(resource); return resource; });
+
+        /// <summary>
+        /// Registers the services needed by owned.
+        /// </summary>
+        /// <param name="services">The host service collection that receives the registrations.</param>
+        public void ConfigureServices(IServiceCollection services) => services.AddSingleton(_ =>
+{
+    var resource = new OwnedResource();
+    Resources.Add(resource);
+    return resource;
+});
+
+        /// <inheritdoc/>
         public void ConfigureServices(IServiceCollection services, object? pluginOptions = null) => ConfigureServices(services);
+
+        /// <inheritdoc/>
         public void ConfigureMiddleware(IApplicationBuilder app)
         {
             var resource = app.ApplicationServices.GetRequiredService<OwnedResource>();
-            app.Use(async (_, next) => { Check(resource.Disposals == 0, "Disposed provider entered."); await next(); Check(resource.Disposals == 0, "Provider disposed during request."); });
+            app.Use(async (_, next) =>
+{
+    Check(resource.Disposals == 0, "Disposed provider entered.");
+    await next();
+    Check(resource.Disposals == 0, "Provider disposed during request.");
+});
         }
-        public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline) { }
+
+        /// <inheritdoc/>
+        public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline)
+        {
+        }
     }
+
+    /// <summary>
+    /// Coordinates owned resource operations for the test host.
+    /// </summary>
     private sealed class OwnedResource : IAsyncDisposable
     {
         public int Disposals;
-        public ValueTask DisposeAsync() { Interlocked.Increment(ref Disposals); return ValueTask.CompletedTask; }
+
+        /// <inheritdoc/>
+        public ValueTask DisposeAsync()
+        {
+            Interlocked.Increment(ref Disposals);
+            return ValueTask.CompletedTask;
+        }
     }
+
+    /// <summary>
+    /// Coordinates monitor operations for the test host.
+    /// </summary>
     private sealed class Monitor : IPluginResourceMonitor
     {
+        /// <inheritdoc/>
         public IReadOnlyList<PluginResourceUsage> GetAllUsage() => [];
+
+        /// <inheritdoc/>
         public PluginResourceUsage? GetUsage(string pluginId) => null;
-        public void RecordRequest(string pluginId, long elapsedMs, bool succeeded) { }
+
+        /// <inheritdoc/>
+        public void RecordRequest(string pluginId, long elapsedMs, bool succeeded)
+        {
+        }
+
+        /// <inheritdoc/>
         public PluginResourceUsageTotals GetTotals() => new(0, 0, 0, 0, 0, 0, 0);
     }
+
+    /// <summary>
+    /// Coordinates controlled limiter operations for the test host.
+    /// </summary>
     private sealed class ControlledLimiter : RateLimiter
     {
         private readonly ConcurrencyLimiter _inner = new(new() { PermitLimit = 1, QueueLimit = 1 });
         public int Disposals;
         public override TimeSpan? IdleDuration => TimeSpan.FromHours(1);
+
+        /// <summary>
+        /// Returns statistics for the current operation.
+        /// </summary>
         public override RateLimiterStatistics? GetStatistics() => _inner.GetStatistics();
+
+        /// <summary>
+        /// Handles attempt acquire core.
+        /// </summary>
+        /// <param name="permitCount">The permit count used for controlled limiter.</param>
         protected override RateLimitLease AttemptAcquireCore(int permitCount) => _inner.AttemptAcquire(permitCount);
+
+        /// <summary>
+        /// Handles acquire async core.
+        /// </summary>
+        /// <param name="permitCount">The permit count used for controlled limiter.</param>
+        /// <param name="cancellationToken">A token that cancels the operation.</param>
         protected override ValueTask<RateLimitLease> AcquireAsyncCore(int permitCount, CancellationToken cancellationToken) => _inner.AcquireAsync(permitCount, cancellationToken);
-        protected override void Dispose(bool disposing) { if (disposing) { Interlocked.Increment(ref Disposals); _inner.Dispose(); } }
+
+        /// <summary>
+        /// Releases resources held by controlled limiter according to the disposal mode.
+        /// </summary>
+        /// <param name="disposing">Whether to release managed resources as part of disposal.</param>
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                Interlocked.Increment(ref Disposals);
+                _inner.Dispose();
+            }
+        }
     }
-    private static void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
+
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="condition">The condition that must be true for the check to pass.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
+    private static void Check(bool condition, string message)
+    {
+        if (!condition)
+        {
+            throw new Exception(message);
+        }
+    }
 }

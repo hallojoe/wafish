@@ -1,6 +1,8 @@
 namespace Wafish.Storage;
 
-/// <summary>Config History entity for database storage.</summary>
+/// <summary>
+/// Config History entity for database storage.
+/// </summary>
 public class ConfigHistoryEntity
 {
     public string VersionId { get; set; } = string.Empty;

@@ -10,6 +10,7 @@ public sealed class RequestSizeRuleChecker : IWafRuleChecker
     public string RuleId => "request-limits";
     public static readonly RequestSizeRuleChecker Instance = new();
 
+    /// <inheritdoc/>
     public WafCheckResult Check(WafCheckContext context)
     {
         if (!context.Options.EnableRequestSizeValidation)

@@ -12,7 +12,11 @@ public static class TotpHelper
     private const int PeriodSeconds = 30;
     private const int Digits = 6;
 
-    /// <summary>Generate a TOTP code from a base32-encoded secret key.</summary>
+    /// <summary>
+    /// Generate a TOTP code from a base32-encoded secret key.
+    /// </summary>
+    /// <param name="base32Secret">The base32 secret used for TOTP helper.</param>
+    /// <param name="timestamp">The recorded time for this value.</param>
     public static string GenerateCode(string base32Secret, DateTimeOffset? timestamp = null)
     {
         var secret = Base32Decode(base32Secret);
@@ -20,7 +24,11 @@ public static class TotpHelper
         return GenerateCode(secret, counter);
     }
 
-    /// <summary>Validate a TOTP code with a ±1 period window.</summary>
+    /// <summary>
+    /// Validate a TOTP code with a ±1 period window.
+    /// </summary>
+    /// <param name="base32Secret">The base32 secret to check before use.</param>
+    /// <param name="code">The code to check before use.</param>
     public static bool ValidateCode(string base32Secret, string code)
     {
         if (string.IsNullOrWhiteSpace(code) || code.Length != Digits)
@@ -29,6 +37,7 @@ public static class TotpHelper
         }
 
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
         for (var offset = -1; offset <= 1; offset++)
         {
             var counter = (now / PeriodSeconds) + offset;
@@ -40,22 +49,35 @@ public static class TotpHelper
                 return true;
             }
         }
+
         return false;
     }
 
-    /// <summary>Generate a new random base32 secret (32 chars = 20 bytes).</summary>
+    /// <summary>
+    /// Generate a new random base32 secret (32 chars = 20 bytes).
+    /// </summary>
     public static string GenerateSecret()
     {
         var bytes = RandomNumberGenerator.GetBytes(20);
         return Base32Encode(bytes);
     }
 
-    /// <summary>Build an otpauth:// URI for QR code generation.</summary>
+    /// <summary>
+    /// Build an otpauth:// URI for QR code generation.
+    /// </summary>
+    /// <param name="issuer">The issuer used for TOTP helper.</param>
+    /// <param name="account">The account used for TOTP helper.</param>
+    /// <param name="base32Secret">The base32 secret used for TOTP helper.</param>
     public static string BuildOtpAuthUri(string issuer, string account, string base32Secret)
     {
         return $"otpauth://totp/{Uri.EscapeDataString(issuer)}:{Uri.EscapeDataString(account)}?secret={base32Secret}&issuer={Uri.EscapeDataString(issuer)}&algorithm=SHA1&digits={Digits}&period={PeriodSeconds}";
     }
 
+    /// <summary>
+    /// Handles generate code.
+    /// </summary>
+    /// <param name="secret">The secret used for TOTP helper.</param>
+    /// <param name="counter">The counter used for TOTP helper.</param>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "S4790",
         Justification = "RFC 6238 HMAC-SHA1 is required by existing authenticator enrollments. This is keyed authentication, not collision-sensitive hashing.")]
     private static string GenerateCode(byte[] secret, long counter)
@@ -77,6 +99,10 @@ public static class TotpHelper
         return code.ToString().PadLeft(Digits, '0');
     }
 
+    /// <summary>
+    /// Handles base32 decode.
+    /// </summary>
+    /// <param name="base32">The base32 used for TOTP helper.</param>
     private static byte[] Base32Decode(string base32)
     {
         const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -106,6 +132,10 @@ public static class TotpHelper
         return bytes;
     }
 
+    /// <summary>
+    /// Handles base32 encode.
+    /// </summary>
+    /// <param name="bytes">The bytes used for TOTP helper.</param>
     private static string Base32Encode(byte[] bytes)
     {
         const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -117,6 +147,7 @@ public static class TotpHelper
         {
             buffer = (buffer << 8) | b;
             bitsLeft += 8;
+
             while (bitsLeft >= 5)
             {
                 result.Append(alphabet[(buffer >> (bitsLeft - 5)) & 0x1F]);
@@ -131,5 +162,4 @@ public static class TotpHelper
 
         return result.ToString();
     }
-
 }

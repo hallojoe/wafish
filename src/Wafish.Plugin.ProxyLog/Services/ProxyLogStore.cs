@@ -71,6 +71,9 @@ public sealed class ProxyLogStore : IProxyLogStore
     /// </summary>
     public ChannelReader<LogEntry> PersistenceReader => _persistenceChannel.Reader;
 
+    /// <summary>
+    /// Handles complete persistence.
+    /// </summary>
     public void CompletePersistence() => _persistenceChannel.Writer.TryComplete();
 
     /// <summary>
@@ -79,7 +82,17 @@ public sealed class ProxyLogStore : IProxyLogStore
     public long SubmittedCount => Interlocked.Read(ref _submittedCount);
     public long PersistedCount => Interlocked.Read(ref _persistedCount);
     public long PendingCount => Math.Max(0, SubmittedCount - PersistedCount - DroppedCount);
+
+    /// <summary>
+    /// Records persisted for later reporting.
+    /// </summary>
+    /// <param name="count">The count used for proxy log store.</param>
     internal void RecordPersisted(int count) => Interlocked.Add(ref _persistedCount, count);
+
+    /// <summary>
+    /// Records discarded for later reporting.
+    /// </summary>
+    /// <param name="count">The count used for proxy log store.</param>
     internal void RecordDiscarded(int count) => Interlocked.Add(ref _droppedCount, count);
 
     public long DroppedCount => Volatile.Read(ref _droppedCount);
@@ -87,6 +100,7 @@ public sealed class ProxyLogStore : IProxyLogStore
     /// <summary>
     /// Rounds up to the next power of 2.
     /// </summary>
+    /// <param name="value">The value used for proxy log store.</param>
     private static int NextPowerOf2(int value)
     {
         if (value <= 1)
@@ -107,6 +121,7 @@ public sealed class ProxyLogStore : IProxyLogStore
     /// Fast modulo using bit-masking (requires power-of-2 capacity).
     /// This is ~2-3x faster than the % operator.
     /// </summary>
+    /// <param name="index">The index used for proxy log store.</param>
     private int FastModulo(int index) => index & _bufferMask;
 
     /// <summary>
@@ -158,7 +173,7 @@ public sealed class ProxyLogStore : IProxyLogStore
         var take = Math.Min(actualCount, Math.Max(1, count));
         var entries = new List<LogEntry>(take);
 
-        for (int i = 0; i < take; i++)
+        for (var i = 0; i < take; i++)
         {
             var idx = head - 1 - i;
             // Fast wrap-around using bit masking
@@ -175,9 +190,7 @@ public sealed class ProxyLogStore : IProxyLogStore
         };
     }
 
-    /// <summary>
-    /// Clear all entries. Thread-safe.
-    /// </summary>
+    /// <inheritdoc/>
     public void Clear()
     {
         // Reset head to 0; new writes will overwrite old entries

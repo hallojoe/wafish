@@ -9,8 +9,17 @@ using Microsoft.Extensions.Hosting;
 using Wafish.Dashboard.Infrastructure.Notifications;
 using Wafish.Storage;
 
+/// <summary>
+/// Verifies shutdown behavior in the regression runner.
+/// </summary>
 internal static class ShutdownChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for shutdown.
+    /// </summary>
+    /// <param name="run">The run used for shutdown.</param>
+    /// <param name="start">The start used for shutdown.</param>
+    /// <param name="password">The password used for shutdown.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run,
         Func<Action<IServiceCollection>, Task<WebApplication>> start, string password)
     {
@@ -29,7 +38,10 @@ internal static class ShutdownChecks
             var dispatcher = host.Services.GetRequiredService<NotificationDispatcher>();
             dispatcher.EnqueueConfigChange("shutdown-test", "committed-revision", "fixture");
             await handler.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            for (var index = 0; index < 100; index++) dispatcher.EnqueueConfigChange("shutdown-test", "committed-revision", "fixture");
+
+            for (var index = 0; index < 100; index++)
+                dispatcher.EnqueueConfigChange("shutdown-test", "committed-revision", "fixture");
+
             var overviewClosed = ReadUntilClosed(overview, password);
             var trafficClosed = ReadUntilClosed(traffic, password);
             await host.StopAsync().WaitAsync(TimeSpan.FromSeconds(10));
@@ -42,9 +54,16 @@ internal static class ShutdownChecks
         });
     }
 
+    /// <summary>
+    /// Handles connect shutdown.
+    /// </summary>
+    /// <param name="address">The address used for shutdown.</param>
+    /// <param name="hub">The hub used for shutdown.</param>
+    /// <param name="password">The password used for shutdown.</param>
     private static async Task<ClientWebSocket> Connect(Uri address, string hub, string password)
     {
         var socket = new ClientWebSocket();
+
         try
         {
             socket.Options.SetRequestHeader("X-Api-Key", password);
@@ -55,12 +74,23 @@ internal static class ShutdownChecks
             Require(handshake.MessageType == WebSocketMessageType.Text, "Hub handshake failed.");
             return socket;
         }
-        catch { socket.Dispose(); throw; }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
     }
+
+    /// <summary>
+    /// Reads until closed for the current operation.
+    /// </summary>
+    /// <param name="socket">The socket used for shutdown.</param>
+    /// <param name="secret">The secret used for shutdown.</param>
     private static async Task ReadUntilClosed(ClientWebSocket socket, string secret)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var buffer = new byte[65536];
+
         try
         {
             while (true)
@@ -74,25 +104,52 @@ internal static class ShutdownChecks
                 Require(!Encoding.UTF8.GetString(buffer, 0, response.Count).Contains(secret, StringComparison.Ordinal), "Hub exposed credentials.");
             }
         }
-        catch (WebSocketException) { } // Server shutdown may abort the transport after its grace period.
+        catch (WebSocketException)
+        {
+        } // Server shutdown may abort the transport after its grace period.
     }
+
+    /// <summary>
+    /// Holds the settings that control gateway services.
+    /// </summary>
     private sealed class Settings : IWebhookSettingsRepository
     {
+        /// <inheritdoc/>
         public Task<WebhookSettingsData> LoadAsync(CancellationToken ct = default) => Task.FromResult(new WebhookSettingsData
         {
             Platforms = new() { ["generic"] = [new() { Url = "https://example.test/shutdown" }] },
-            EnabledEvents = ["shutdown-test"], RetryCount = 0, CooldownSeconds = 0
+            EnabledEvents = ["shutdown-test"],
+            RetryCount = 0,
+            CooldownSeconds = 0
         });
+
+        /// <inheritdoc/>
         public Task SaveAsync(WebhookSettingsData settings, CancellationToken ct = default) => Task.CompletedTask;
     }
+
+    /// <summary>
+    /// Creates gateway services instances for callers.
+    /// </summary>
+    /// <param name="handler">The handler included in this factory.</param>
     private sealed class Factory(HttpMessageHandler handler) : IHttpClientFactory
     {
+        /// <inheritdoc/>
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
     }
+
+    /// <summary>
+    /// Controls HTTP responses used by the blocked delivery checks.
+    /// </summary>
     private sealed class BlockedDelivery : HttpMessageHandler
     {
         public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string Body = "";
+
+        /// <summary>
+        /// Sends blocked delivery to its target.
+        /// </summary>
+        /// <param name="request">The outgoing HTTP request and its headers.</param>
+        /// <param name="cancellationToken">A token that cancels the operation.</param>
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Body = await request.Content!.ReadAsStringAsync(cancellationToken);
@@ -101,5 +158,17 @@ internal static class ShutdownChecks
             return new(HttpStatusCode.OK);
         }
     }
-    private static void Require(bool condition, string message) { if (!condition) throw new Exception(message); }
+
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="condition">The condition that must be true for the check to pass.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
+    private static void Require(bool condition, string message)
+    {
+        if (!condition)
+        {
+            throw new Exception(message);
+        }
+    }
 }

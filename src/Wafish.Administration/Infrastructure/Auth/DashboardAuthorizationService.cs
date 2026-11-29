@@ -21,11 +21,17 @@ public sealed class DashboardAuthorizationService : IDashboardAuthorizationServi
     /// <summary>
     /// Creates the authorization service.
     /// </summary>
+    /// <param name="options">The options that supply settings for dashboard authorization.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
+    /// <param name="policy">The optional policy for this operation.</param>
+    /// <param name="attempts">The optional attempts for this operation.</param>
+    /// <param name="sessions">The optional sessions for this operation.</param>
+    /// <param name="clock">The clock used to measure time and schedule delays.</param>
     public DashboardAuthorizationService(IOptions<DashboardOptions> options, ILogger<DashboardAuthorizationService> logger, ControlPlaneAccessPolicy? policy = null, AuthenticationAttemptLimiter? attempts = null, DashboardSessionStore? sessions = null, TimeProvider? clock = null)
     {
         _options = options.Value;
         _attempts = attempts ?? new AuthenticationAttemptLimiter();
-        _policy = policy ?? new ControlPlaneAccessPolicy(Options.Create(new Wafish.Models.ControlPlaneSecurityOptions()));
+        _policy = policy ?? new ControlPlaneAccessPolicy(Options.Create(new Models.ControlPlaneSecurityOptions()));
         _logger = logger;
         _sessions = sessions;
         _clock = clock ?? TimeProvider.System;
@@ -48,6 +54,7 @@ public sealed class DashboardAuthorizationService : IDashboardAuthorizationServi
                 context.Items[DashboardPermissionService.ActorKey] = context.User.Identity?.Name ?? "custom-caller";
                 DashboardUserIdentity.Principal(context);
             }
+
             return authorized;
         }
 
@@ -65,7 +72,11 @@ public sealed class DashboardAuthorizationService : IDashboardAuthorizationServi
             if (valid)
             {
                 refund();
-                if (_options.Auth.AuthMode == DashboardAuthMode.BasicAuth) DashboardUserIdentity.Account(context, "basic", _options.Auth.JwtUsername);
+                if (_options.Auth.AuthMode == DashboardAuthMode.BasicAuth)
+                {
+                    DashboardUserIdentity.Account(context, "basic", _options.Auth.JwtUsername);
+                }
+
                 context.Items[DashboardPermissionService.ActorKey] = _options.Auth.AuthMode == DashboardAuthMode.ApiKey ? "api-key" : _options.Auth.JwtUsername ?? "basic-user";
             }
 
@@ -104,13 +115,14 @@ public sealed class DashboardAuthorizationService : IDashboardAuthorizationServi
     /// <summary>
     /// Checks API key authorization.
     /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
     private bool CheckApiKey(HttpContext context)
     {
         var apiKey = _options.Auth.ApiKey!;
         var headerName = _options.Auth.ApiKeyHeaderName;
 
         // Check header
-        if (context.Request.Headers.TryGetValue(headerName, out var hv) && 
+        if (context.Request.Headers.TryGetValue(headerName, out var hv) &&
             hv.Count == 1 && ControlPlaneCredentials.Equal(apiKey, hv[0]))
         {
             return true;
@@ -124,6 +136,7 @@ public sealed class DashboardAuthorizationService : IDashboardAuthorizationServi
     /// <summary>
     /// Checks JWT authorization.
     /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
     private bool CheckJwt(HttpContext context)
     {
         var secret = _options.Auth.JwtSecret;
@@ -153,9 +166,14 @@ public sealed class DashboardAuthorizationService : IDashboardAuthorizationServi
             context.Items[DashboardPermissionService.ActorKey] = username ?? "jwt-user";
             DashboardUserIdentity.Account(context, _options.Auth.AuthMode.ToString(), username);
         }
+
         return valid;
     }
 
+    /// <summary>
+    /// Extracts JWT token from the supplied data.
+    /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
     internal string? ExtractJwtToken(HttpContext context)
     {
         // Authorization header (for XHR/API calls)

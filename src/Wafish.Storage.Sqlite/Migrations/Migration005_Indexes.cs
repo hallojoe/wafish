@@ -3,13 +3,16 @@ using static Wafish.Storage.Sqlite.Migrations.MigrationHelper;
 
 namespace Wafish.Storage.Sqlite.Migrations;
 
-/// <summary>All indexes for performance.</summary>
+/// <summary>
+/// All indexes for performance.
+/// </summary>
 internal sealed class Migration005_Indexes : ISchemaMigration
 {
     public int Version => 5;
     public string Id => "005_indexes";
     public string Description => "Create all performance indexes";
 
+    /// <inheritdoc/>
     public Task UpAsync(SqliteConnection conn, SqliteTransaction transaction, CancellationToken ct)
         => ExecuteAsync(conn, transaction, """
             CREATE INDEX IF NOT EXISTS ix_routes_cluster ON yarp_routes(cluster_id);

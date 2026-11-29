@@ -7,14 +7,20 @@ namespace Wafish.Dashboard.Modules.Dashboard.Controllers;
 /// <summary>
 /// Exposes per-plugin resource usage statistics (memory, requests, errors, health).
 /// </summary>
+/// <param name="monitor">The monitor included in this plugin resources.</param>
 [ApiController]
 [Route("api/plugin-resources")]
 public sealed class PluginResourcesController(IPluginResourceMonitor monitor) : ControllerBase
 {
+    /// <summary>
+    /// Resolves locale using the available inputs.
+    /// </summary>
     private string ResolveLocale() =>
         DashboardI18n.ResolveLocale(Request);
 
-    /// <summary>Get resource usage for all plugins with localized display names.</summary>
+    /// <summary>
+    /// Get resource usage for all plugins with localized display names.
+    /// </summary>
     [HttpGet]
     public IActionResult GetAll()
     {
@@ -44,7 +50,10 @@ public sealed class PluginResourcesController(IPluginResourceMonitor monitor) : 
         return Ok(new { items = localizedItems, totals });
     }
 
-    /// <summary>Get resource usage for a specific plugin.</summary>
+    /// <summary>
+    /// Get resource usage for a specific plugin.
+    /// </summary>
+    /// <param name="pluginId">The unique ID of the gateway plugin.</param>
     [HttpGet("{pluginId}")]
     public IActionResult GetOne(string pluginId)
     {
@@ -57,7 +66,9 @@ public sealed class PluginResourcesController(IPluginResourceMonitor monitor) : 
         return Ok(usage);
     }
 
-    /// <summary>Get aggregated totals across all plugins.</summary>
+    /// <summary>
+    /// Get aggregated totals across all plugins.
+    /// </summary>
     [HttpGet("totals")]
     public IActionResult GetTotals()
     {

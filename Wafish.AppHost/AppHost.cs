@@ -18,11 +18,22 @@ var dataDirectory = topology.DataDirectory;
 // Direct loopback HTTP avoids HTTP/1 and h2c negotiation on one listener.
 // Production administration still requires HTTPS outside direct loopback access.
 IResourceBuilder<ProjectResource> AddGateway(string name, bool registration) => builder.AddProject<Projects.SampleGateway>(name, project =>
-    { project.ExcludeLaunchProfile = true; project.ExcludeKestrelEndpoints = true; })
+    {
+        project.ExcludeLaunchProfile = true;
+        project.ExcludeKestrelEndpoints = true;
+    })
     .WithHttpEndpoint(name: "http", env: "GATEWAY_HTTP_PORT", isProxied: false)
     .WithHttpEndpoint(name: "grpc", env: "GATEWAY_GRPC_PORT", isProxied: false)
-    .WithEndpoint("grpc", endpoint => { endpoint.Transport = "http2"; endpoint.ExcludeReferenceEndpoint = true; })
-    .WithUrlForEndpoint("http", url => { url.Url = "/console"; url.DisplayText = "Gateway console"; })
+    .WithEndpoint("grpc", endpoint =>
+{
+    endpoint.Transport = "http2";
+    endpoint.ExcludeReferenceEndpoint = true;
+})
+    .WithUrlForEndpoint("http", url =>
+{
+    url.Url = "/console";
+    url.DisplayText = "Gateway console";
+})
     .WithUrlForEndpoint("grpc", url =>
     {
         url.DisplayText = "gRPC (HTTP/2 clients only)";
@@ -45,18 +56,31 @@ var googleLogin = builder.Configuration.GetValue<bool>("EnableGoogleLogin");
 if (githubLogin || googleLogin)
 {
     if (builder.Configuration.GetValue<bool>("EnableExternalLogin"))
+    {
         throw new InvalidOperationException("Select direct GitHub/Google login or EnableExternalLogin.");
+    }
+
     builder.AddDirectLogin(topology, githubLogin, googleLogin);
 }
-else if (builder.Configuration.GetValue<bool>("EnableExternalLogin")) builder.AddExternalLogin(topology);
+else if (builder.Configuration.GetValue<bool>("EnableExternalLogin"))
+{
+    builder.AddExternalLogin(topology);
+}
 
 if (builder.Configuration.GetValue<bool>("EnableNetworkFaults"))
 {
     // The controlled transport fixture uses loopback HTTP and needs no container runtime.
     var faults = builder.AddProject<Projects.Backend>("fault-backend", project =>
-        { project.ExcludeLaunchProfile = true; project.ExcludeKestrelEndpoints = true; })
+        {
+            project.ExcludeLaunchProfile = true;
+            project.ExcludeKestrelEndpoints = true;
+        })
         .WithHttpEndpoint(name: "http", isProxied: false)
-        .WithUrlForEndpoint("http", url => { url.Url = "/benchmark/manifest"; url.DisplayText = "Fault fixture"; })
+        .WithUrlForEndpoint("http", url =>
+{
+    url.Url = "/benchmark/manifest";
+    url.DisplayText = "Fault fixture";
+})
         .WithHttpHealthCheck("/health");
     faults.WithArgs(context =>
     {
@@ -71,9 +95,16 @@ var backends = new List<IResourceBuilder<ProjectResource>>();
 foreach (var instance in new[] { "backend-one", "backend-two" })
 {
     var backend = builder.AddProject<Projects.SampleLocalService>(instance, project =>
-        { project.ExcludeLaunchProfile = true; project.ExcludeKestrelEndpoints = true; })
+        {
+            project.ExcludeLaunchProfile = true;
+            project.ExcludeKestrelEndpoints = true;
+        })
         .WithHttpEndpoint(name: "http", env: "BACKEND_HTTP_PORT", isProxied: false)
-        .WithUrlForEndpoint("http", url => { url.Url = "/api/local-service/instance"; url.DisplayText = "Backend instance"; })
+        .WithUrlForEndpoint("http", url =>
+{
+    url.Url = "/api/local-service/instance";
+    url.DisplayText = "Backend instance";
+})
         .WithEnvironment("Sample__Orchestrated", "true")
         .WithEnvironment("Sample__TelemetryDiagnostics", telemetryDiagnostics)
         .WithEnvironment("Gateway__Registration__Enabled", "true")
@@ -97,14 +128,24 @@ foreach (var instance in new[] { "backend-one", "backend-two" })
 if (builder.Configuration.GetValue<bool>("EnableServiceDiscovery"))
 {
     var catalog = builder.AddProject<Projects.SampleDiscoveryCatalog>("discovery-catalog", project =>
-        { project.ExcludeLaunchProfile = true; project.ExcludeKestrelEndpoints = true; })
+        {
+            project.ExcludeLaunchProfile = true;
+            project.ExcludeKestrelEndpoints = true;
+        })
         .WithHttpEndpoint(name: "http", env: "CATALOG_HTTP_PORT", isProxied: false)
         .WithEnvironment("Sample__Orchestrated", "true")
         .WithEnvironment("Sample__TelemetryDiagnostics", telemetryDiagnostics)
-        .WithUrlForEndpoint("http", url => { url.Url = "/catalog"; url.DisplayText = "HTTP JSON catalog"; })
+        .WithUrlForEndpoint("http", url =>
+{
+    url.Url = "/catalog";
+    url.DisplayText = "HTTP JSON catalog";
+})
         .WithHttpHealthCheck("/health");
+
     foreach (var backend in backends)
+    {
         catalog.WithEnvironment($"Catalog__Backends__{backend.Resource.Name}", backend.GetEndpoint("http")).WaitFor(backend);
+    }
 }
 
 IResourceBuilder<ProjectResource>? secondGateway = null;
@@ -114,6 +155,7 @@ if (builder.Configuration.GetValue<bool>("EnableSecondGateway"))
         .WithEnvironment("ReverseProxy__Routes__sample-service-path0__ClusterId", "sample-service")
         .WithEnvironment("ReverseProxy__Routes__sample-service-path0__Match__Path", "/api/local-service/{**catch-all}")
         .WithEnvironment("ReverseProxy__Clusters__sample-service__LoadBalancingPolicy", "RoundRobin");
+
     foreach (var backend in backends)
     {
         secondGateway.WithEnvironment($"ReverseProxy__Clusters__sample-service__Destinations__{backend.Resource.Name}__Address", backend.GetEndpoint("http"))
@@ -125,8 +167,15 @@ if (builder.Configuration.GetValue<bool>("EnableSecondGateway"))
 if (builder.Configuration.GetValue<bool>("EnableRedis"))
 {
     var redis = builder.AddRedis("rate-limit");
-    if (topology.Legacy) redis.WithDataVolume();
-    else redis.WithDataVolume(topology.Volume("rate-limit-data"));
+    if (topology.Legacy)
+    {
+        redis.WithDataVolume();
+    }
+    else
+    {
+        redis.WithDataVolume(topology.Volume("rate-limit-data"));
+    }
+
     gateway.WithEnvironment("Gateway__RateLimit__Redis__ConnectionString", redis.Resource.ConnectionStringExpression)
         .WaitFor(redis);
     secondGateway?.WithEnvironment("Gateway__RateLimit__Redis__ConnectionString", redis.Resource.ConnectionStringExpression).WaitFor(redis);

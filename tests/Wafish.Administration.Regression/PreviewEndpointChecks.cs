@@ -7,8 +7,17 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Wafish.Services;
 
+/// <summary>
+/// Verifies preview endpoint behavior in the regression runner.
+/// </summary>
 internal static class PreviewEndpointChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for preview endpoint.
+    /// </summary>
+    /// <param name="run">The run used for preview endpoint.</param>
+    /// <param name="start">The start used for preview endpoint.</param>
+    /// <param name="credential">The credential used for preview endpoint.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run, Func<Task<WebApplication>> start, string credential)
     {
         await run("Administration: configuration preview and idempotent apply preserve HTTP results", async () =>
@@ -49,11 +58,29 @@ internal static class PreviewEndpointChecks
             Require(absent.StatusCode == HttpStatusCode.BadRequest, "Missing plugin list accepted.");
         });
     }
+
+    /// <summary>
+    /// Handles client preview endpoint.
+    /// </summary>
+    /// <param name="host">The host used for preview endpoint.</param>
+    /// <param name="credential">The credential used for preview endpoint.</param>
     private static HttpClient Client(WebApplication host, string credential)
     {
         var client = new HttpClient { BaseAddress = new Uri(host.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single()) };
         client.DefaultRequestHeaders.Add("X-Api-Key", credential);
         return client;
     }
-    private static void Require(bool value, string message) { if (!value) throw new Exception(message); }
+
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="value">The value used for preview endpoint.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
+    private static void Require(bool value, string message)
+    {
+        if (!value)
+        {
+            throw new Exception(message);
+        }
+    }
 }

@@ -39,6 +39,10 @@ public static class ConfigEntityMapper
         ConfigJson = Serialization.YarpJsonConfig.SerializeRoute(route.Config)
     };
 
+    /// <summary>
+    /// Converts the supplied data to route config.
+    /// </summary>
+    /// <param name="entity">The entity extended by this method.</param>
     public static DynamicRouteConfig ToRouteConfig(this RouteEntity entity)
     {
         var route = new DynamicRouteConfig
@@ -58,6 +62,7 @@ public static class ConfigEntityMapper
     /// Rebuild the native RouteConfig: prefer the full ConfigJson (carries all advanced
     /// properties); fall back to scattered columns for legacy rows without ConfigJson.
     /// </summary>
+    /// <param name="entity">The entity used for config entity mapper.</param>
     private static RouteConfig BuildRouteConfig(RouteEntity entity)
     {
         if (!string.IsNullOrEmpty(entity.ConfigJson))
@@ -83,6 +88,10 @@ public static class ConfigEntityMapper
         };
     }
 
+    /// <summary>
+    /// Converts the supplied data to route configs.
+    /// </summary>
+    /// <param name="entities">The entities extended by this method.</param>
     public static List<DynamicRouteConfig> ToRouteConfigs(this IEnumerable<RouteEntity> entities)
         => entities.Select(e => e.ToRouteConfig()).ToList();
 
@@ -109,6 +118,10 @@ public static class ConfigEntityMapper
         ConfigJson = Serialization.YarpJsonConfig.SerializeCluster(cluster.Config)
     };
 
+    /// <summary>
+    /// Converts the supplied data to cluster config.
+    /// </summary>
+    /// <param name="entity">The entity extended by this method.</param>
     public static DynamicClusterConfig ToClusterConfig(this ClusterEntity entity)
     {
         return new DynamicClusterConfig
@@ -128,6 +141,7 @@ public static class ConfigEntityMapper
     /// properties); fall back to scattered columns for legacy rows. Destinations are loaded
     /// separately from the destination repository and overwritten by the caller.
     /// </summary>
+    /// <param name="entity">The entity used for config entity mapper.</param>
     private static ClusterConfig BuildClusterConfig(ClusterEntity entity)
     {
         if (!string.IsNullOrEmpty(entity.ConfigJson))
@@ -146,6 +160,10 @@ public static class ConfigEntityMapper
         };
     }
 
+    /// <summary>
+    /// Converts the supplied data to cluster configs.
+    /// </summary>
+    /// <param name="entities">The entities extended by this method.</param>
     public static List<DynamicClusterConfig> ToClusterConfigs(this IEnumerable<ClusterEntity> entities)
         => entities.Select(e => e.ToClusterConfig()).ToList();
 
@@ -156,6 +174,8 @@ public static class ConfigEntityMapper
     /// <summary>
     /// Converts a native YARP destination to its lossless storage representation.
     /// </summary>
+    /// <param name="dest">The dest extended by this method.</param>
+    /// <param name="clusterId">The configured ID of the destination cluster.</param>
     public static DestinationEntity ToEntity(this KeyValuePair<string, DestinationConfig> dest, string clusterId) => new()
     {
         DestinationId = dest.Key,
@@ -169,6 +189,10 @@ public static class ConfigEntityMapper
             : null
     };
 
+    /// <summary>
+    /// Converts the supplied data to destinations.
+    /// </summary>
+    /// <param name="entities">The entities extended by this method.</param>
     public static Dictionary<string, DestinationConfig> ToDestinations(this IEnumerable<DestinationEntity> entities)
         => entities.ToDictionary(
             e => e.DestinationId,
@@ -209,6 +233,10 @@ public static class ConfigEntityMapper
         Timestamp = audit.Timestamp
     };
 
+    /// <summary>
+    /// Converts the supplied data to config change audit.
+    /// </summary>
+    /// <param name="entity">The entity extended by this method.</param>
     public static ConfigChangeAudit ToConfigChangeAudit(this AuditLogEntity entity) => new()
     {
         Id = entity.Id,
@@ -223,6 +251,10 @@ public static class ConfigEntityMapper
         Timestamp = entity.Timestamp
     };
 
+    /// <summary>
+    /// Converts the supplied data to config change audits.
+    /// </summary>
+    /// <param name="entities">The entities extended by this method.</param>
     public static List<ConfigChangeAudit> ToConfigChangeAudits(this IEnumerable<AuditLogEntity> entities)
         => entities.Select(e => e.ToConfigChangeAudit()).ToList();
     #endregion

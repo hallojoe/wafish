@@ -14,8 +14,17 @@ using Microsoft.Extensions.Options;
 using Wafish.Dashboard.Infrastructure;
 using Wafish.Dashboard.Infrastructure.Auth;
 
+/// <summary>
+/// Verifies authentication security behavior in the regression runner.
+/// </summary>
 internal static class AuthenticationSecurityChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for authentication security.
+    /// </summary>
+    /// <param name="run">The run used for authentication security.</param>
+    /// <param name="start">The start used for authentication security.</param>
+    /// <param name="password">The password used for authentication security.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run,
         Func<string, X509Certificate2, Task<WebApplication>> start, string password)
     {
@@ -41,9 +50,11 @@ internal static class AuthenticationSecurityChecks
             });
             Require(accepted == AuthenticationAttemptLimiter.AttemptLimit, "Concurrent attempts exceeded the limit.");
             Require(limiter.TryAcquire(Context("192.0.2.2"), "login", out var refund), "Another source was blocked.");
-            refund(); refund();
+            refund();
+            refund();
             clock.Advance(TimeSpan.FromMinutes(1));
             Require(limiter.TryAcquire(Context("192.0.2.1"), "login", out _), "Window did not expire.");
+
             for (var i = 0; i < 100; i++)
             {
                 Require(limiter.TryAcquireAccount(Context("192.0.2.3")), "Account quota too small.");
@@ -51,6 +62,7 @@ internal static class AuthenticationSecurityChecks
 
             Require(!limiter.TryAcquireAccount(Context("192.0.2.4")), "Distributed account attempts bypassed the limit.");
             var bounded = new AuthenticationAttemptLimiter(clock);
+
             for (var i = 0; i < AuthenticationAttemptLimiter.PartitionLimit; i++)
             {
                 Require(bounded.TryAcquire(Context($"2001:db8::{i:x}"), "login", out _), "Premature capacity rejection.");
@@ -68,6 +80,7 @@ internal static class AuthenticationSecurityChecks
                 {
                     Auth = new() { AuthMode = mode, ApiKey = password, JwtUsername = "admin", JwtPassword = password }
                 }), NullLogger<DashboardAuthorizationService>.Instance);
+
                 for (var i = 0; i < 50; i++)
                 {
                     var valid = Context("192.0.2.1");
@@ -82,6 +95,7 @@ internal static class AuthenticationSecurityChecks
 
                     Require(await service.IsAuthorizedAsync(valid), "Successful requests consumed the failure budget.");
                 }
+
                 for (var i = 0; i < AuthenticationAttemptLimiter.AttemptLimit; i++)
                 {
                     Require(!await service.IsAuthorizedAsync(Context("192.0.2.1")), "Missing credentials passed.");
@@ -104,7 +118,8 @@ internal static class AuthenticationSecurityChecks
             var cookies = new CookieContainer();
             using var handler = new HttpClientHandler
             {
-                CookieContainer = cookies, AllowAutoRedirect = false,
+                CookieContainer = cookies,
+                AllowAutoRedirect = false,
                 ServerCertificateCustomValidationCallback = (_, cert, _, _) => cert?.GetCertHashString() == certificate.GetCertHashString()
             };
             using var client = new HttpClient(handler) { BaseAddress = https, Timeout = TimeSpan.FromSeconds(10) };
@@ -147,9 +162,15 @@ internal static class AuthenticationSecurityChecks
                     auth.EnableTwoFactor = true;
                     auth.TwoFactorSecret = TotpHelper.GenerateSecret();
                 }
+
                 var address = host.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single(a => a.StartsWith("https:"));
-                using var client = new HttpClient(new HttpClientHandler { UseCookies = false,
-                    ServerCertificateCustomValidationCallback = (_, cert, _, _) => cert?.GetCertHashString() == certificate.GetCertHashString() }) { BaseAddress = new Uri(address) };
+                using var client = new HttpClient(new HttpClientHandler
+                {
+                    UseCookies = false,
+                    ServerCertificateCustomValidationCallback = (_, cert, _, _) => cert?.GetCertHashString() == certificate.GetCertHashString()
+                })
+                { BaseAddress = new Uri(address) };
+
                 for (var i = 0; i <= AuthenticationAttemptLimiter.AttemptLimit; i++)
                 {
                     using var response = mode is "DefaultJwt" or "Totp"
@@ -162,10 +183,15 @@ internal static class AuthenticationSecurityChecks
 
                     Require(!response.Headers.Contains("Set-Cookie"), "Failed attempts issued a cookie.");
                 }
+
                 await host.StopAsync();
             }
         });
     }
+
+    /// <summary>
+    /// Handles expired token.
+    /// </summary>
     private static string ExpiredToken()
     {
         static string Encode(byte[] data) => Convert.ToBase64String(data).TrimEnd('=').Replace('+', '-').Replace('/', '_');
@@ -173,19 +199,47 @@ internal static class AuthenticationSecurityChecks
             Encode(JsonSerializer.SerializeToUtf8Bytes(new { sub = "admin", iss = "Wafish.Dashboard", exp = 1 }));
         return input + "." + Encode(HMACSHA256.HashData(Encoding.UTF8.GetBytes(new string('x', 64)), Encoding.ASCII.GetBytes(input)));
     }
+
+    /// <summary>
+    /// Handles context authentication security.
+    /// </summary>
+    /// <param name="ip">The IP used for authentication security.</param>
     private static DefaultHttpContext Context(string ip)
     {
-        var context = new DefaultHttpContext(); context.Request.Scheme = "https";
-        context.Connection.RemoteIpAddress = IPAddress.Parse(ip); return context;
+        var context = new DefaultHttpContext();
+        context.Request.Scheme = "https";
+        context.Connection.RemoteIpAddress = IPAddress.Parse(ip);
+        return context;
     }
+
+    /// <summary>
+    /// Provides a controlled clock for manual clock checks.
+    /// </summary>
     private sealed class ManualClock : TimeProvider
     {
         private long _ticks;
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        /// <summary>
+        /// Returns timestamp for the current operation.
+        /// </summary>
         public override long GetTimestamp() => _ticks;
+
+        /// <summary>
+        /// Moves the manual clock clock forward by the supplied interval.
+        /// </summary>
+        /// <param name="duration">The duration used for manual clock.</param>
         public void Advance(TimeSpan duration) => _ticks += duration.Ticks;
     }
-    private static void Require(bool condition, string message) { if (!condition)
+
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="condition">The condition that must be true for the check to pass.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
+    private static void Require(bool condition, string message)
+    {
+        if (!condition)
         {
             throw new InvalidOperationException(message);
         }

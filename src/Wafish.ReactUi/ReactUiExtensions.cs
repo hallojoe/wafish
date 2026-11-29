@@ -14,14 +14,24 @@ using Microsoft.Extensions.Options;
 
 namespace Wafish.ReactUi;
 
+/// <summary>
+/// Holds the settings that control react UI.
+/// </summary>
 public sealed class ReactUiOptions
 {
     public string RoutePrefix { get; set; } = "console";
 }
 
-/// <summary>Hosts the compiled React client. Administration APIs are mapped separately.</summary>
+/// <summary>
+/// Hosts the compiled React client. Administration APIs are mapped separately.
+/// </summary>
 public static class ReactUiExtensions
 {
+    /// <summary>
+    /// Adds Wafish react UI to the current configuration or collection.
+    /// </summary>
+    /// <param name="services">The host service collection that receives the registrations.</param>
+    /// <param name="configure">The optional configure for this operation.</param>
     public static IServiceCollection AddWafishReactUi(this IServiceCollection services, Action<ReactUiOptions>? configure = null)
     {
         services.AddWafishAdministration();
@@ -34,12 +44,16 @@ public static class ReactUiExtensions
             services.Configure(configure);
         }
 
-        services.AddOptions<Wafish.Infrastructure.Middleware.GatewayMiddlewareOptions>()
+        services.AddOptions<Infrastructure.Middleware.GatewayMiddlewareOptions>()
             .Configure<IOptions<ReactUiOptions>>((runtime, options) =>
                 runtime.AdditionalAdministrationPrefixes = runtime.AdditionalAdministrationPrefixes.Append(options.Value.RoutePrefix).Distinct().ToArray());
         return services;
     }
 
+    /// <summary>
+    /// Maps Wafish react UI to the form expected by the caller.
+    /// </summary>
+    /// <param name="endpoints">The route builder that receives the endpoint mappings.</param>
     public static IEndpointRouteBuilder MapWafishReactUi(this IEndpointRouteBuilder endpoints)
     {
         var ui = endpoints.ServiceProvider.GetRequiredService<IOptions<ReactUiOptions>>().Value;
@@ -58,25 +72,37 @@ public static class ReactUiExtensions
         endpoints.MapGet(uiBase + "/version", (HttpContext context) =>
         {
             var policy = context.RequestServices.GetRequiredService<ControlPlaneAccessPolicy>();
-            if (!policy.IsAllowed(context, dashboard.Auth.AuthMode == DashboardAuthMode.None)) return Results.StatusCode(403);
+            if (!policy.IsAllowed(context, dashboard.Auth.AuthMode == DashboardAuthMode.None))
+            {
+                return Results.StatusCode(403);
+            }
+
             context.Response.Headers.CacheControl = "no-store";
             return Results.Json(ReactUiBuildInfo.Current);
         });
         endpoints.MapGet(uiBase + "/assets/{**asset}", async context =>
         {
             var file = "assets/" + context.Request.RouteValues["asset"];
-            if (!assets.TryGetValue(file, out var resource)) { context.Response.StatusCode = 404; return; }
+            if (!assets.TryGetValue(file, out var resource))
+            {
+                context.Response.StatusCode = 404;
+                return;
+            }
             context.Response.ContentType = contentTypes.TryGetContentType(file, out var type) ? type : "application/octet-stream";
             context.Response.Headers.CacheControl = "public,max-age=31536000,immutable";
             context.Response.Headers.XContentTypeOptions = "nosniff";
             await using var stream = assembly.GetManifestResourceStream(resource)!;
             await stream.CopyToAsync(context.Response.Body, context.RequestAborted);
         });
+
         async Task Shell(HttpContext context)
         {
             var policy = context.RequestServices.GetRequiredService<ControlPlaneAccessPolicy>();
             if (!policy.IsAllowed(context, dashboard.Auth.AuthMode == DashboardAuthMode.None))
-            { context.Response.StatusCode = 403; return; }
+            {
+                context.Response.StatusCode = 403;
+                return;
+            }
             if (!assets.TryGetValue("index.html", out var index))
             {
                 throw new InvalidOperationException("React assets are missing. Run npm ci and npm run build in ClientApp.");
@@ -88,11 +114,16 @@ public static class ReactUiExtensions
             var configuration = JsonSerializer.Serialize(new
             {
                 uiBase = context.Request.PathBase.Add(new PathString(uiBase)).ToUriComponent(),
-                apiBase = context.Request.PathBase.Add(new PathString(apiBase)).ToUriComponent(), authMode = dashboard.Auth.AuthMode.ToString(),
-                apiKeyHeader = dashboard.Auth.ApiKeyHeaderName, locale = "en-US",
-                ai = features?.Ai ?? false, mcp = features?.Mcp ?? false,
-                visitorProviders = context.RequestServices.GetService<Wafish.Administration.Management.VisitorProviderAdministrationOptions>() != null,
-                controller = context.RequestServices.GetService<Wafish.Runtime.Management.ControllerProcessRole>() != null, webAuthn = dashboard.Auth.WebAuthn.Enabled, build = ReactUiBuildInfo.Current
+                apiBase = context.Request.PathBase.Add(new PathString(apiBase)).ToUriComponent(),
+                authMode = dashboard.Auth.AuthMode.ToString(),
+                apiKeyHeader = dashboard.Auth.ApiKeyHeaderName,
+                locale = "en-US",
+                ai = features?.Ai ?? false,
+                mcp = features?.Mcp ?? false,
+                visitorProviders = context.RequestServices.GetService<Administration.Management.VisitorProviderAdministrationOptions>() != null,
+                controller = context.RequestServices.GetService<Runtime.Management.ControllerProcessRole>() != null,
+                webAuthn = dashboard.Auth.WebAuthn.Enabled,
+                build = ReactUiBuildInfo.Current
             });
             var html = (await reader.ReadToEndAsync(context.RequestAborted))
                 .Replace("<!--APP_CONFIG-->", $"<base href=\"{HtmlEncoder.Default.Encode(context.Request.PathBase.Add(new PathString(uiBase)).ToUriComponent())}/\"><script type=\"application/json\" id=\"app-config\">{configuration}</script>");

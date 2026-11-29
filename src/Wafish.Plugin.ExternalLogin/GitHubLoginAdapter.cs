@@ -9,10 +9,23 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Wafish.Plugin.ExternalLogin;
 
+/// <summary>
+/// Adapts GitHub visitor authentication to the gateway's provider integration.
+/// </summary>
 internal static class GitHubLoginAdapter
 {
     internal const string Issuer = "https://github.com";
 
+    /// <summary>
+    /// Registers git hub login adapter so callers can use it.
+    /// </summary>
+    /// <param name="authentication">The authentication used for git hub login adapter.</param>
+    /// <param name="site">The site used for git hub login adapter.</param>
+    /// <param name="provider">The provider used for git hub login adapter.</param>
+    /// <param name="catalog">The catalog used for git hub login adapter.</param>
+    /// <param name="protection">The protection used for git hub login adapter.</param>
+    /// <param name="clientId">The client ID used for git hub login adapter.</param>
+    /// <param name="clientSecret">The client secret used for git hub login adapter.</param>
     internal static void Register(AuthenticationBuilder authentication, ExternalLoginSite site,
         ExternalLoginProvider provider, ExternalLoginCatalog catalog, IDataProtectionProvider protection,
         string clientId, string clientSecret)
@@ -23,17 +36,31 @@ internal static class GitHubLoginAdapter
             new VisitorProviderOptionsSetup<Microsoft.AspNetCore.Authentication.OAuth.OAuthOptions>(name,
                 oauth => Configure(oauth, site, provider, catalog, protection, clientId, clientSecret)));
     }
+
+    /// <summary>
+    /// Configures git hub login adapter for the host.
+    /// </summary>
+    /// <param name="oauth">The OAuth used for git hub login adapter.</param>
+    /// <param name="site">The site used for git hub login adapter.</param>
+    /// <param name="provider">The provider used for git hub login adapter.</param>
+    /// <param name="catalog">The catalog used for git hub login adapter.</param>
+    /// <param name="protection">The protection used for git hub login adapter.</param>
+    /// <param name="clientId">The client ID used for git hub login adapter.</param>
+    /// <param name="clientSecret">The client secret used for git hub login adapter.</param>
+    /// <param name="stamp">The optional stamp for this operation.</param>
     internal static void Configure(Microsoft.AspNetCore.Authentication.OAuth.OAuthOptions oauth, ExternalLoginSite site,
         ExternalLoginProvider provider, ExternalLoginCatalog catalog, IDataProtectionProvider protection,
         string clientId, string clientSecret, string? stamp = null)
     {
-        oauth.ClientId = clientId; oauth.ClientSecret = clientSecret;
+        oauth.ClientId = clientId;
+        oauth.ClientSecret = clientSecret;
         oauth.SignInScheme = ExternalLoginCatalog.CookieScheme(site.Id);
         oauth.CallbackPath = ExternalLoginCatalog.Callback(site.Id, provider.Id);
         oauth.AuthorizationEndpoint = Issuer + "/login/oauth/authorize";
         oauth.TokenEndpoint = Issuer + "/login/oauth/access_token";
         oauth.UserInformationEndpoint = "https://api.github.com/user";
-        oauth.UsePkce = true; oauth.SaveTokens = false;
+        oauth.UsePkce = true;
+        oauth.SaveTokens = false;
         oauth.ClaimsIssuer = Issuer;
         oauth.DataProtectionProvider = protection;
         oauth.BackchannelTimeout = TimeSpan.FromSeconds(10);
@@ -49,7 +76,10 @@ internal static class GitHubLoginAdapter
         {
             if (ExternalLoginRuntime.Origin(context.Request) != site.Origin ||
                 !string.Equals(context.TokenType, "Bearer", StringComparison.OrdinalIgnoreCase))
+            {
                 throw new InvalidOperationException("Invalid GitHub authentication response.");
+            }
+
             using var request = new HttpRequestMessage(HttpMethod.Get, oauth.UserInformationEndpoint);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", context.AccessToken);
             request.Headers.Accept.ParseAdd("application/vnd.github+json");
@@ -63,12 +93,22 @@ internal static class GitHubLoginAdapter
             using var json = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(deadline.Token));
             var root = json.RootElement;
             if (!root.TryGetProperty("id", out var id) || !id.TryGetInt64(out var numericId) || numericId <= 0)
+            {
                 throw new InvalidOperationException("GitHub did not return a stable identity.");
+            }
+
             var subject = numericId.ToString(CultureInfo.InvariantCulture);
             var name = root.TryGetProperty("name", out var display) && display.ValueKind == JsonValueKind.String ? display.GetString() : null;
             if (string.IsNullOrWhiteSpace(name))
+            {
                 name = root.TryGetProperty("login", out var login) && login.ValueKind == JsonValueKind.String ? login.GetString() : subject;
-            if (name?.Length > 256) throw new InvalidOperationException("GitHub display name exceeds the limit.");
+            }
+
+            if (name?.Length > 256)
+            {
+                throw new InvalidOperationException("GitHub display name exceeds the limit.");
+            }
+
             context.Principal = new ClaimsPrincipal(new ClaimsIdentity([
                 new("sub", subject, ClaimValueTypes.String, Issuer),
                 new(ClaimTypes.NameIdentifier, subject, ClaimValueTypes.String, Issuer),
@@ -82,16 +122,26 @@ internal static class GitHubLoginAdapter
                 context.Properties?.Items.GetItem(RedisVisitorSessionStore.SiteKey) != site.Id ||
                 context.Properties.Items.GetItem(RedisVisitorSessionStore.ProviderKey) != provider.Id ||
                 !catalog.Accepts(site.Id, provider.Id, context.Properties.Items.GetItem(".wafish-profile")) ||
-                !ExternalLoginRuntime.VisitorReturn(site, context.ReturnUri)) ExternalLoginRuntime.RejectTicket(context);
-            else { await VisitorAccounts.AssignAsync(context, catalog, site); if (context.Result == null) ExternalLoginRuntime.Count("login_succeeded"); }
+                !ExternalLoginRuntime.VisitorReturn(site, context.ReturnUri))
+            {
+                ExternalLoginRuntime.RejectTicket(context);
+            }
+            else
+            {
+                await VisitorAccounts.AssignAsync(context, catalog, site);
+                if (context.Result == null)
+                {
+                    ExternalLoginRuntime.Count("login_succeeded");
+                }
+            }
         };
         oauth.Events.OnRemoteFailure = async context =>
         {
             ExternalLoginRuntime.Count("login_failed");
-            context.HandleResponse(); context.Response.StatusCode = 400;
+            context.HandleResponse();
+            context.Response.StatusCode = 400;
             context.Response.Headers.CacheControl = "no-store";
             await context.Response.WriteAsync("Authentication failed. Start a new login.");
         };
-
     }
 }

@@ -8,8 +8,17 @@ using Wafish.Dashboard.Infrastructure.Auth;
 using Wafish.Services;
 using Wafish.Storage;
 
+/// <summary>
+/// Verifies need six endpoint behavior in the regression runner.
+/// </summary>
 internal static class NeedSixEndpointChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for need six endpoint.
+    /// </summary>
+    /// <param name="run">The run used for need six endpoint.</param>
+    /// <param name="start">The start used for need six endpoint.</param>
+    /// <param name="key">The key used for need six endpoint.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run, Func<Action<IServiceCollection>?, Task<WebApplication>> start, string key)
     {
         await run("Change set API: preview requires read access and apply requires configuration and plugin permissions", async () =>
@@ -51,12 +60,16 @@ internal static class NeedSixEndpointChecks
             await using var command = connection.CreateCommand();
             command.CommandText = "CREATE TRIGGER reject_combined_api BEFORE UPDATE ON configuration_version BEGIN SELECT RAISE(ABORT, 'injected'); END;";
             await command.ExecuteNonQueryAsync();
+
             try
             {
                 Check((await client.PostAsJsonAsync("/ops/api/config/change-sets", fresh)).StatusCode == HttpStatusCode.InternalServerError, "Storage failure reported success.");
             }
-            finally { command.CommandText = "DROP TRIGGER reject_combined_api;"; await command.ExecuteNonQueryAsync(); }
-
+            finally
+            {
+                command.CommandText = "DROP TRIGGER reject_combined_api;";
+                await command.ExecuteNonQueryAsync();
+            }
         });
         await run("Maintenance API: authorization, actor, reason, expiry, and cancellation are enforced", async () =>
         {
@@ -82,7 +95,18 @@ internal static class NeedSixEndpointChecks
             Check((await client.DeleteAsync("/ops/api/circuit-breaker/maintenance?clusterId=maintenance-test&destinationId=one")).StatusCode == HttpStatusCode.NoContent, "Maintenance cancellation failed.");
             Check((await client.DeleteAsync("/ops/api/circuit-breaker/maintenance?clusterId=maintenance-test&destinationId=one")).StatusCode == HttpStatusCode.NotFound, "Missing cancellation reported success.");
         });
-
     }
-    private static void Check(bool value, string message) { if (!value) throw new Exception(message); }
+
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="value">The value used for need six endpoint.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
+    private static void Check(bool value, string message)
+    {
+        if (!value)
+        {
+            throw new Exception(message);
+        }
+    }
 }

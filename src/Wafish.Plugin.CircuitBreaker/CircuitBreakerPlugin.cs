@@ -4,6 +4,9 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Wafish.Plugin.CircuitBreaker;
 
+/// <summary>
+/// Registers the services and pipeline hooks for the circuit breaker plugin.
+/// </summary>
 public class CircuitBreakerPlugin : IGatewayPlugin
 {
     public string PluginId => "circuit-breaker";
@@ -20,17 +23,26 @@ public class CircuitBreakerPlugin : IGatewayPlugin
             """)],
         "Cluster-scoped circuit breaker with per-destination runtime state.");
 
-    public void ConfigureServices(IServiceCollection services, object? pluginOptions = null) { }
-    public void ConfigureMiddleware(IApplicationBuilder app) { }
+    /// <inheritdoc/>
+    public void ConfigureServices(IServiceCollection services, object? pluginOptions = null)
+    {
+    }
+
+    /// <inheritdoc/>
+    public void ConfigureMiddleware(IApplicationBuilder app)
+    {
+    }
+
+    /// <inheritdoc/>
     public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline)
     {
         proxyPipeline.Use(async (context, next) =>
         {
             var feature = context.Features.Get<Yarp.ReverseProxy.Model.IReverseProxyFeature>();
-            var plans = context.RequestServices.GetRequiredService<Wafish.Services.GatewayPluginExecutionPlanProvider>();
+            var plans = context.RequestServices.GetRequiredService<Services.GatewayPluginExecutionPlanProvider>();
             if (feature != null && plans.Current.CircuitBreakerByCluster.TryGetValue(feature.Cluster.Config.ClusterId, out var config) && config.Enabled)
             {
-                var store = context.RequestServices.GetRequiredService<Wafish.Infrastructure.State.ICircuitStateStore>();
+                var store = context.RequestServices.GetRequiredService<Infrastructure.State.ICircuitStateStore>();
                 feature.AvailableDestinations = feature.AvailableDestinations
                     .Where(d => !store.IsCircuitOpen(feature.Cluster.Config.ClusterId, d.DestinationId)).ToArray();
             }
@@ -40,6 +52,8 @@ public class CircuitBreakerPlugin : IGatewayPlugin
         proxyPipeline.UseMiddleware<CircuitBreakerMiddleware>();
     }
 
-    public void ConfigureDashboard(IPluginDashboardBuilder builder) { }
-
+    /// <inheritdoc/>
+    public void ConfigureDashboard(IPluginDashboardBuilder builder)
+    {
+    }
 }

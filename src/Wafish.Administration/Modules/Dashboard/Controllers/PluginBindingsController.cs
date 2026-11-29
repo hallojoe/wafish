@@ -11,9 +11,11 @@ using Wafish.Dashboard.Infrastructure.I18n;
 
 namespace Wafish.Dashboard.Modules.Dashboard.Controllers;
 
-/// <summary>Manages plugin configuration bindings for routes and clusters.</summary>
+/// <summary>
+/// Manages plugin configuration bindings for routes and clusters.
+/// </summary>
 [ApiController]
-[Wafish.Filters.ConfigurationMutation]
+[Filters.ConfigurationMutation]
 [Route("api/plugin-bindings")]
 public sealed partial class PluginBindingsController : ControllerBase
 {
@@ -31,6 +33,20 @@ public sealed partial class PluginBindingsController : ControllerBase
     private readonly IGatewaySnapshotPublisher _snapshotPublisher;
     private readonly IPluginRuntimeDomainManager _runtimeDomains;
 
+    /// <summary>
+    /// Creates an instance of <see cref="PluginBindingsController"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="repository">The repository used for plugin bindings.</param>
+    /// <param name="pluginManager">The plugin manager used for plugin bindings.</param>
+    /// <param name="dynamicConfig">The dynamic config used for plugin bindings.</param>
+    /// <param name="schemaValidator">The schema validator used for plugin bindings.</param>
+    /// <param name="migrationService">The migration service used for plugin bindings.</param>
+    /// <param name="routeRepository">The route repository used for plugin bindings.</param>
+    /// <param name="clusterRepository">The cluster repository used for plugin bindings.</param>
+    /// <param name="snapshotCompiler">The snapshot compiler used for plugin bindings.</param>
+    /// <param name="snapshotPublisher">The snapshot publisher used for plugin bindings.</param>
+    /// <param name="runtimeDomains">The runtime domains used for plugin bindings.</param>
+    /// <param name="configProvider">The optional config provider for this operation.</param>
     public PluginBindingsController(
         IPluginConfigurationRepository repository,
         IGatewayPluginManager pluginManager,
@@ -56,16 +72,26 @@ public sealed partial class PluginBindingsController : ControllerBase
         _runtimeDomains = runtimeDomains;
     }
 
+    /// <summary>
+    /// Resolves locale using the available inputs.
+    /// </summary>
     private string ResolveLocale() =>
         DashboardI18n.ResolveLocale(Request);
 
+    /// <summary>
+    /// Handles localize plugin bindings.
+    /// </summary>
+    /// <param name="i18nKey">The i18n key used for plugin bindings.</param>
+    /// <param name="fallback">The fallback used for plugin bindings.</param>
     private string Localize(string i18nKey, string fallback)
     {
         var dict = DashboardI18n.GetDict(ResolveLocale());
         return dict.TryGetValue(i18nKey, out var localized) ? localized : fallback;
     }
 
-    /// <summary>Returns installed plugins and their current enabled state.</summary>
+    /// <summary>
+    /// Returns installed plugins and their current enabled state.
+    /// </summary>
     [HttpGet("plugins")]
     public IActionResult GetInstalledPlugins()
     {
@@ -88,7 +114,12 @@ public sealed partial class PluginBindingsController : ControllerBase
         return Ok(new { code = 200, data = plugins });
     }
 
-    /// <summary>Returns bindings, optionally filtered by a route or cluster.</summary>
+    /// <summary>
+    /// Returns bindings, optionally filtered by a route or cluster.
+    /// </summary>
+    /// <param name="scope">The scope used for plugin bindings.</param>
+    /// <param name="scopeId">The scope ID used for plugin bindings.</param>
+    /// <param name="ct">A token that cancels the read.</param>
     [HttpGet]
     public async Task<IActionResult> GetBindings(
         [FromQuery] string? scope,
@@ -108,7 +139,11 @@ public sealed partial class PluginBindingsController : ControllerBase
         return Ok(new { code = 200, data = await _repository.GetBindingsAsync(parsedScope, scopeId.Trim(), ct) });
     }
 
-    /// <summary>Returns one plugin binding.</summary>
+    /// <summary>
+    /// Returns one plugin binding.
+    /// </summary>
+    /// <param name="id">The ID used for plugin bindings.</param>
+    /// <param name="ct">A token that cancels the read.</param>
     [HttpGet("{id}")]
     public async Task<IActionResult> GetBinding(string id, CancellationToken ct)
     {
@@ -118,7 +153,11 @@ public sealed partial class PluginBindingsController : ControllerBase
             : Ok(new { code = 200, data = binding });
     }
 
-    /// <summary>Creates a plugin binding.</summary>
+    /// <summary>
+    /// Creates a plugin binding.
+    /// </summary>
+    /// <param name="request">The request used for plugin bindings.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     [HttpPost]
     public async Task<IActionResult> CreateBinding([FromBody] SavePluginBindingRequest request, CancellationToken ct)
     {
@@ -158,7 +197,12 @@ public sealed partial class PluginBindingsController : ControllerBase
         return CreatedAtAction(nameof(GetBinding), new { id = binding.Id }, new { code = 201, data = binding });
     }
 
-    /// <summary>Updates an existing plugin binding.</summary>
+    /// <summary>
+    /// Updates an existing plugin binding.
+    /// </summary>
+    /// <param name="id">The ID used for plugin bindings.</param>
+    /// <param name="request">The request used for plugin bindings.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     [HttpPut("{id}")]
     public async Task<IActionResult> UpdateBinding(
         string id,
@@ -222,7 +266,11 @@ public sealed partial class PluginBindingsController : ControllerBase
         return Ok(new { code = 200, data = candidate });
     }
 
-    /// <summary>Deletes a plugin binding.</summary>
+    /// <summary>
+    /// Deletes a plugin binding.
+    /// </summary>
+    /// <param name="id">The ID used for plugin bindings.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     [HttpDelete("{id}")]
     public async Task<IActionResult> DeleteBinding(string id, CancellationToken ct)
     {
@@ -230,7 +278,11 @@ public sealed partial class PluginBindingsController : ControllerBase
             _snapshotCompiler, _snapshotPublisher, _runtimeDomains, _configProvider);
         var previous = await _repository.GetBindingAsync(id, ct);
         var deleted = await mutations.DeleteAsync(id, ct);
-        if (deleted) AuditExclusions(previous, null);
+        if (deleted)
+        {
+            AuditExclusions(previous, null);
+        }
+
         return deleted
             ? Ok(new { code = 200, message = "Plugin binding deleted." })
             : NotFound(new { code = 404, message = $"Plugin binding '{id}' was not found." });
@@ -242,6 +294,8 @@ public sealed partial class PluginBindingsController : ControllerBase
     /// Existing bindings for the same (pluginId, scope, scopeId) are skipped by default;
     /// set <c>overwriteExisting</c> to overwrite their ConfigJson/Enabled/Order.
     /// </summary>
+    /// <param name="request">The request used for plugin bindings.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     [HttpPost("batch-create")]
     public async Task<IActionResult> BatchCreateBindings([FromBody] BatchCreateBindingsRequest request, CancellationToken ct)
     {
@@ -291,6 +345,7 @@ public sealed partial class PluginBindingsController : ControllerBase
         }
 
         await PublishGate.WaitAsync(ct);
+
         try
         {
             var now = DateTime.UtcNow;
@@ -395,6 +450,8 @@ public sealed partial class PluginBindingsController : ControllerBase
     /// <summary>
     /// Batch-enable or batch-disable existing plugin bindings in one atomic cycle.
     /// </summary>
+    /// <param name="request">The request used for plugin bindings.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     [HttpPost("batch-enabled")]
     public async Task<IActionResult> BatchSetBindingsEnabled([FromBody] BatchSetBindingsEnabledRequest request, CancellationToken ct)
     {
@@ -404,6 +461,7 @@ public sealed partial class PluginBindingsController : ControllerBase
         }
 
         await PublishGate.WaitAsync(ct);
+
         try
         {
             var stored = await _repository.GetBindingsSnapshotAsync(ct);
@@ -462,6 +520,8 @@ public sealed partial class PluginBindingsController : ControllerBase
     /// <summary>
     /// Batch-delete plugin bindings in one atomic cycle.
     /// </summary>
+    /// <param name="request">The request used for plugin bindings.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     [HttpPost("batch-delete")]
     public async Task<IActionResult> BatchDeleteBindings([FromBody] BatchDeleteBindingsRequest request, CancellationToken ct)
     {
@@ -471,6 +531,7 @@ public sealed partial class PluginBindingsController : ControllerBase
         }
 
         await PublishGate.WaitAsync(ct);
+
         try
         {
             var stored = await _repository.GetBindingsSnapshotAsync(ct);
@@ -481,6 +542,7 @@ public sealed partial class PluginBindingsController : ControllerBase
 
             var items = new List<BatchItemResult>(request.BindingIds.Count);
             var deletedBindings = new List<PluginBindingEntity>();
+
             foreach (var id in request.BindingIds.Where(i => !string.IsNullOrWhiteSpace(i)).Select(i => i!.Trim()))
             {
                 var match = existing.FirstOrDefault(b => string.Equals(b.Id, id, StringComparison.Ordinal));
@@ -514,14 +576,22 @@ public sealed partial class PluginBindingsController : ControllerBase
         }
     }
 
-    /// <summary>Compile, prepare, atomically store, and activate while the caller holds the publication gate.</summary>
+    /// <summary>
+    /// Compile, prepare, atomically store, and activate while the caller holds the publication gate.
+    /// </summary>
+    /// <param name="stored">The stored used for plugin bindings.</param>
+    /// <param name="candidateBindings">The candidate bindings used for plugin bindings.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async Task<(bool ok, string? error)> CompilePrepareAndApplyAsync(
         PluginBindingsSnapshot stored, IReadOnlyList<PluginBindingEntity> candidateBindings, CancellationToken ct)
     {
         var coordinator = GatewayPublicationCoordinator.For(_snapshotPublisher);
         var raw = _dynamicConfig.GetDynamicConfig();
-        var clusters = _dynamicConfig.GetClusters().Select(cluster => cluster with { Destinations =
-            raw?.Clusters.FirstOrDefault(c => c.Config.ClusterId == cluster.ClusterId)?.Config.Destinations ?? cluster.Destinations }).ToArray();
+        var clusters = _dynamicConfig.GetClusters().Select(cluster => cluster with
+        {
+            Destinations =
+            raw?.Clusters.FirstOrDefault(c => c.Config.ClusterId == cluster.ClusterId)?.Config.Destinations ?? cluster.Destinations
+        }).ToArray();
         var snapshot = coordinator.PreserveDiscovery(await _snapshotCompiler.CompileAsync(
             _snapshotPublisher.Current.Routes, clusters, _snapshotPublisher.Current.Version + 1, ct, candidateBindings));
         await using var runtimePreparation = await _runtimeDomains.PrepareAsync(GetEnabledPluginIds(candidateBindings.ToArray()), ct);
@@ -534,6 +604,7 @@ public sealed partial class PluginBindingsController : ControllerBase
         var deleted = stored.Bindings.Select(b => b.Id).Except(candidateBindings.Select(b => b.Id)).ToArray();
         var inserted = candidateBindings.Select(b => b.Id).Except(stored.Bindings.Select(b => b.Id)).ToArray();
         var revision = await _repository.CommitBindingsAsync(stored.Revision, candidateBindings, deleted, ct);
+
         try
         {
             await runtimePreparation.CommitAsync(CancellationToken.None);
@@ -541,9 +612,17 @@ public sealed partial class PluginBindingsController : ControllerBase
             coordinator.Published(snapshot);
             coordinator.ActiveBindingRevision = revision;
             _configProvider?.Update(snapshot.Routes, snapshot.Clusters);
+
             foreach (var candidate in candidateBindings)
+            {
                 AuditExclusions(stored.Bindings.FirstOrDefault(b => b.Id == candidate.Id), candidate);
-            foreach (var previous in stored.Bindings.Where(b => deleted.Contains(b.Id))) AuditExclusions(previous, null);
+            }
+
+            foreach (var previous in stored.Bindings.Where(b => deleted.Contains(b.Id)))
+            {
+                AuditExclusions(previous, null);
+            }
+
             return (true, null);
         }
         catch
@@ -553,6 +632,11 @@ public sealed partial class PluginBindingsController : ControllerBase
         }
     }
 
+    /// <summary>
+    /// Builds batch response from the supplied inputs.
+    /// </summary>
+    /// <param name="items">The items used for plugin bindings.</param>
+    /// <param name="summary">The summary used for plugin bindings.</param>
     private static object BuildBatchResponse(List<BatchItemResult> items, string summary)
     {
         var succeeded = items.Count(x => x.Success);
@@ -571,6 +655,12 @@ public sealed partial class PluginBindingsController : ControllerBase
         };
     }
 
+    /// <summary>
+    /// Validates request before it is used.
+    /// </summary>
+    /// <param name="request">The request to check before use.</param>
+    /// <param name="scope">Receives the scope when the operation succeeds.</param>
+    /// <param name="normalizedJson">Receives the normalized JSON when the operation succeeds.</param>
     private BadRequestObjectResult? ValidateRequest(
         SavePluginBindingRequest request,
         out PluginBindingScope scope,
@@ -625,6 +715,12 @@ public sealed partial class PluginBindingsController : ControllerBase
         return null;
     }
 
+    /// <summary>
+    /// Resolves target using the available inputs.
+    /// </summary>
+    /// <param name="scope">The scope used for plugin bindings.</param>
+    /// <param name="targetUid">The target UID used for plugin bindings.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async Task<(string uid, string currentId)?> ResolveTargetAsync(
         PluginBindingScope scope, string targetUid, CancellationToken ct)
     {
@@ -652,6 +748,11 @@ public sealed partial class PluginBindingsController : ControllerBase
         return cluster == null ? null : (cluster.ClusterUid, cluster.ClusterId);
     }
 
+    /// <summary>
+    /// Handles persist and publish.
+    /// </summary>
+    /// <param name="candidate">The stored plugin configuration and its target.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async Task PersistAndPublishAsync(PluginBindingEntity candidate, CancellationToken ct)
     {
         var previous = await _repository.GetBindingAsync(candidate.Id, ct);
@@ -660,6 +761,10 @@ public sealed partial class PluginBindingsController : ControllerBase
         AuditExclusions(previous, candidate);
     }
 
+    /// <summary>
+    /// Returns enabled plugin IDs for the current operation.
+    /// </summary>
+    /// <param name="bindings">The bindings used for plugin bindings.</param>
     private string[] GetEnabledPluginIds(IReadOnlyCollection<PluginBindingEntity> bindings)
     {
         var knownIds = _pluginManager.GetAllManifests().Select(m => m.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -671,6 +776,10 @@ public sealed partial class PluginBindingsController : ControllerBase
             .ToArray();
     }
 
+    /// <summary>
+    /// Copies binding so changes can be made independently.
+    /// </summary>
+    /// <param name="source">The stored plugin configuration and its target.</param>
     private static PluginBindingEntity CloneBinding(PluginBindingEntity source) => new()
     {
         Id = source.Id,
@@ -689,10 +798,18 @@ public sealed partial class PluginBindingsController : ControllerBase
         UpdatedAt = source.UpdatedAt
     };
 
+    /// <summary>
+    /// Returns supported scopes for the current operation.
+    /// </summary>
+    /// <param name="pluginId">The unique ID of the gateway plugin.</param>
     private PluginBindingScope[] GetSupportedScopes(string pluginId) =>
         _pluginManager.GetManifest(pluginId)?.Scopes.Select(ToStorageScope).ToArray()
         ?? Array.Empty<PluginBindingScope>();
 
+    /// <summary>
+    /// Converts the supplied data to storage scope.
+    /// </summary>
+    /// <param name="scope">The scope used for plugin bindings.</param>
     private static PluginBindingScope ToStorageScope(PluginScope scope) => scope switch
     {
         PluginScope.Route => PluginBindingScope.Route,
@@ -700,13 +817,20 @@ public sealed partial class PluginBindingsController : ControllerBase
         _ => throw new ArgumentOutOfRangeException(nameof(scope), scope, null)
     };
 
+    /// <summary>
+    /// Attempts to parse scope and reports whether it succeeds.
+    /// </summary>
+    /// <param name="value">The value to parse.</param>
+    /// <param name="scope">Receives the scope when the operation succeeds.</param>
     private static bool TryParseScope(string? value, out PluginBindingScope scope)
     {
         return Enum.TryParse(value, true, out scope) && Enum.IsDefined(scope);
     }
-
 }
 
+/// <summary>
+/// Carries the input for the save plugin binding request.
+/// </summary>
 public sealed class SavePluginBindingRequest
 {
     public string PluginId { get; set; } = string.Empty;
@@ -718,22 +842,38 @@ public sealed class SavePluginBindingRequest
     public int Order { get; set; } = 0;
 }
 
-/// <summary>Request body for batch-creating plugin bindings across multiple routes/clusters.</summary>
+/// <summary>
+/// Request body for batch-creating plugin bindings across multiple routes/clusters.
+/// </summary>
 public sealed class BatchCreateBindingsRequest
 {
-    /// <summary>Plugin id to bind (e.g. "CircuitBreaker").</summary>
+    /// <summary>
+    /// Plugin id to bind (e.g. "CircuitBreaker").
+    /// </summary>
     public string PluginId { get; set; } = string.Empty;
-    /// <summary>"Route" or "Cluster".</summary>
+    /// <summary>
+    /// "Route" or "Cluster".
+    /// </summary>
     public string Scope { get; set; } = string.Empty;
-    /// <summary>Route/cluster UIDs (or current ids) to bind the plugin to.</summary>
+    /// <summary>
+    /// Route/cluster UIDs (or current ids) to bind the plugin to.
+    /// </summary>
     public List<string> ScopeIds { get; set; } = new();
-    /// <summary>Shared configuration JSON for all bindings in this batch.</summary>
+    /// <summary>
+    /// Shared configuration JSON for all bindings in this batch.
+    /// </summary>
     public string ConfigJson { get; set; } = "{}";
-    /// <summary>Whether the new bindings should be enabled.</summary>
+    /// <summary>
+    /// Whether the new bindings should be enabled.
+    /// </summary>
     public bool Enabled { get; set; } = true;
-    /// <summary>Plugin configuration schema version.</summary>
+    /// <summary>
+    /// Plugin configuration schema version.
+    /// </summary>
     public int SchemaVersion { get; set; } = 1;
-    /// <summary>Execution order for the bindings.</summary>
+    /// <summary>
+    /// Execution order for the bindings.
+    /// </summary>
     public int Order { get; set; } = 0;
     /// <summary>
     /// When true, existing bindings for the same (pluginId, scope, scopeId) are overwritten
@@ -742,7 +882,9 @@ public sealed class BatchCreateBindingsRequest
     public bool OverwriteExisting { get; set; } = false;
 }
 
-/// <summary>Request body for batch enabling/disabling plugin bindings.</summary>
+/// <summary>
+/// Request body for batch enabling/disabling plugin bindings.
+/// </summary>
 public sealed class BatchSetBindingsEnabledRequest
 {
     public List<string> BindingIds { get; set; } = new();
@@ -750,12 +892,28 @@ public sealed class BatchSetBindingsEnabledRequest
     public bool Enabled { get; set; }
 }
 
-/// <summary>Request body for batch deleting plugin bindings.</summary>
+/// <summary>
+/// Request body for batch deleting plugin bindings.
+/// </summary>
 public sealed class BatchDeleteBindingsRequest
 {
     public List<string> BindingIds { get; set; } = new();
 }
 
+/// <summary>
+/// Carries installed plugin data between components.
+/// </summary>
+/// <param name="PluginId">The unique ID of the gateway plugin.</param>
+/// <param name="DisplayName">The display name included in this installed plugin model.</param>
+/// <param name="Description">The description included in this installed plugin model.</param>
+/// <param name="Version">The version included in this installed plugin model.</param>
+/// <param name="Installed">The installed included in this installed plugin model.</param>
+/// <param name="Enabled">Whether to enable installed plugin model.</param>
+/// <param name="Scopes">The scopes included in this installed plugin model.</param>
+/// <param name="Capabilities">The capabilities included in this installed plugin model.</param>
+/// <param name="Order">The order included in this installed plugin model.</param>
+/// <param name="Resources">The resources included in this installed plugin model.</param>
+/// <param name="Schemas">The schemas included in this installed plugin model.</param>
 public sealed record InstalledPluginModel(
     string PluginId,
     string DisplayName,

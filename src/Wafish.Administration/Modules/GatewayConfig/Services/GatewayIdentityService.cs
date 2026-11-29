@@ -10,8 +10,22 @@ using Wafish.Infrastructure.State;
 
 namespace Wafish.Dashboard.Modules.GatewayConfig.Services;
 
+/// <summary>
+/// Provides the gateway identity used in configuration snapshots.
+/// </summary>
 public interface IGatewayIdentityService
 {
+    /// <summary>
+    /// Handles rename cluster.
+    /// </summary>
+    /// <param name="oldClusterId">The old cluster ID used for gateway identity.</param>
+    /// <param name="newClusterId">The new cluster ID used for gateway identity.</param>
+    /// <param name="destinations">The destinations used for gateway identity.</param>
+    /// <param name="loadBalancingPolicy">The optional load balancing policy for this operation.</param>
+    /// <param name="healthCheck">The optional health check for this operation.</param>
+    /// <param name="clientIp">The optional client IP for this operation.</param>
+    /// <param name="operatorName">The operator name used for gateway identity.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     Task<RouteOperationResult> RenameClusterAsync(
         string oldClusterId,
         string newClusterId,
@@ -22,6 +36,15 @@ public interface IGatewayIdentityService
         string? operatorName = "dashboard-user",
         CancellationToken ct = default);
 
+    /// <summary>
+    /// Handles rename route.
+    /// </summary>
+    /// <param name="oldRouteId">The old route ID used for gateway identity.</param>
+    /// <param name="newRouteId">The new route ID used for gateway identity.</param>
+    /// <param name="request">The request used for gateway identity.</param>
+    /// <param name="clientIp">The optional client IP for this operation.</param>
+    /// <param name="operatorName">The operator name used for gateway identity.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     Task<RouteOperationResult> RenameRouteAsync(
         string oldRouteId,
         string newRouteId,
@@ -30,7 +53,20 @@ public interface IGatewayIdentityService
         string? operatorName = "dashboard-user",
         CancellationToken ct = default);
 
+    /// <summary>
+    /// Handles after cluster renamed.
+    /// </summary>
+    /// <param name="oldClusterId">The old cluster ID used for gateway identity.</param>
+    /// <param name="newClusterId">The new cluster ID used for gateway identity.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     Task AfterClusterRenamedAsync(string oldClusterId, string newClusterId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Handles after route renamed.
+    /// </summary>
+    /// <param name="oldRouteId">The old route ID used for gateway identity.</param>
+    /// <param name="newRouteId">The new route ID used for gateway identity.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     Task AfterRouteRenamedAsync(string oldRouteId, string newRouteId, CancellationToken ct = default);
 }
 
@@ -47,6 +83,14 @@ public sealed class GatewayIdentityService : IGatewayIdentityService
     private readonly ILogger<GatewayIdentityService> _logger;
     private readonly SemaphoreSlim _renameLock = new(1, 1);
 
+    /// <summary>
+    /// Creates an instance of <see cref="GatewayIdentityService"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="pluginConfigurationRepository">The plugin configuration repository used for gateway identity.</param>
+    /// <param name="persistenceService">The persistence service used for gateway identity.</param>
+    /// <param name="dynamicConfig">The dynamic config used for gateway identity.</param>
+    /// <param name="circuitStore">The circuit store used for gateway identity.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public GatewayIdentityService(
         IPluginConfigurationRepository pluginConfigurationRepository,
         IConfigPersistenceService persistenceService,
@@ -61,6 +105,7 @@ public sealed class GatewayIdentityService : IGatewayIdentityService
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public async Task<RouteOperationResult> RenameClusterAsync(
         string oldClusterId,
         string newClusterId,
@@ -73,6 +118,7 @@ public sealed class GatewayIdentityService : IGatewayIdentityService
     {
         await _renameLock.WaitAsync(ct);
         ConfigSnapshot? rollbackSnapshot = null;
+
         try
         {
             rollbackSnapshot = await _persistenceService.SaveSnapshotAsync(
@@ -107,6 +153,7 @@ public sealed class GatewayIdentityService : IGatewayIdentityService
         }
     }
 
+    /// <inheritdoc/>
     public async Task<RouteOperationResult> RenameRouteAsync(
         string oldRouteId,
         string newRouteId,
@@ -117,6 +164,7 @@ public sealed class GatewayIdentityService : IGatewayIdentityService
     {
         await _renameLock.WaitAsync(ct);
         ConfigSnapshot? rollbackSnapshot = null;
+
         try
         {
             rollbackSnapshot = await _persistenceService.SaveSnapshotAsync(
@@ -149,6 +197,7 @@ public sealed class GatewayIdentityService : IGatewayIdentityService
         }
     }
 
+    /// <inheritdoc/>
     public Task AfterClusterRenamedAsync(string oldClusterId, string newClusterId, CancellationToken ct = default)
     {
         // Binding identities were updated in the configuration transaction.
@@ -156,6 +205,7 @@ public sealed class GatewayIdentityService : IGatewayIdentityService
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc/>
     public Task AfterRouteRenamedAsync(string oldRouteId, string newRouteId, CancellationToken ct = default)
         => Task.CompletedTask;
 }

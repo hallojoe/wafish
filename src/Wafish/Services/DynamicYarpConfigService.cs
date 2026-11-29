@@ -28,6 +28,17 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
     private readonly IGatewaySnapshotCompiler _snapshotCompiler;
     private readonly IGatewaySnapshotPublisher _snapshotPublisher;
 
+    /// <summary>
+    /// Creates an instance of <see cref="DynamicYarpConfigService"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="configProvider">The config provider used for dynamic YARP config.</param>
+    /// <param name="snapshots">The snapshots used for dynamic YARP config.</param>
+    /// <param name="auditLog">The audit log used for dynamic YARP config.</param>
+    /// <param name="loggerFactory">The logger used to record events and failures.</param>
+    /// <param name="snapshotCompiler">The snapshot compiler used for dynamic YARP config.</param>
+    /// <param name="snapshotPublisher">The snapshot publisher used for dynamic YARP config.</param>
+    /// <param name="configValidator">The config validator used for dynamic YARP config.</param>
+    /// <param name="errorStore">The error store used for dynamic YARP config.</param>
     public DynamicYarpConfigService(
         WafishProxyConfigProvider configProvider,
         IConfigurationSnapshotRepository snapshots,
@@ -73,25 +84,29 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
     /// <summary>
     /// Initializes a new instance of the <see cref="DynamicYarpConfigService"/> class.
     /// </summary>
+    /// <param name="cancellationToken">A token that cancels the startup.</param>
     async Task IHostedService.StartAsync(CancellationToken cancellationToken) => await LoadDynamicConfigAsync(cancellationToken);
 
     /// <summary>
     /// Stops the hosted service.
     /// </summary>
+    /// <param name="cancellationToken">A token that cancels the shutdown.</param>
     Task IHostedService.StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     /// <summary>
     /// Loads the dynamic configuration from persistence on startup.
     /// </summary>
+    /// <param name="cancellationToken">A token that cancels the read.</param>
     private async Task LoadDynamicConfigAsync(CancellationToken cancellationToken)
     {
         await _semaphore.WaitAsync(cancellationToken);
+
         try
         {
             _state.Config = await _persister.LoadAsync(cancellationToken);
             _state.PersistedVersion = _state.Version;
             await MarkStaticConfigAsync(cancellationToken);
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("Loaded {RouteCount} routes and {ClusterCount} clusters (dynamic + static) on startup",
                     _state.Config.Routes.Count, _state.Config.Clusters.Count);
@@ -102,12 +117,16 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
             _logger.LogError(ex, "Failed to load dynamic config on startup");
             throw;
         }
-        finally { _semaphore.Release(); }
+        finally
+        {
+            _semaphore.Release();
+        }
     }
 
     /// <summary>
     /// Marks static routes and clusters from the appsettings config.
     /// </summary>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
     private async Task MarkStaticConfigAsync(CancellationToken cancellationToken)
     {
         try
@@ -139,7 +158,11 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
                 {
                     config.Routes.Add(new DynamicRouteConfig { Config = normalizedRoute, ClusterUid = DynamicConfigState.ResolveClusterUid(config, route.ClusterId ?? string.Empty), Source = "config", CreatedAt = DateTime.Now, CreatedBy = "appsettings.json" });
                 }
-                else { existing.Config = normalizedRoute; existing.ClusterUid = DynamicConfigState.ResolveClusterUid(config, route.ClusterId ?? string.Empty); }
+                else
+                {
+                    existing.Config = normalizedRoute;
+                    existing.ClusterUid = DynamicConfigState.ResolveClusterUid(config, route.ClusterId ?? string.Empty);
+                }
             }
 
             foreach (var cluster in _state.StaticClusters)
@@ -173,13 +196,17 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
                 throw new ConfigurationUpdateException(result);
             }
 
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Debug))
+            if (_logger.IsEnabled(LogLevel.Debug))
             {
                 _logger.LogDebug("Synced {TotalRoutes} routes and {TotalClusters} clusters. Static route IDs: [{StaticRoutes}], Static cluster IDs: [{StaticClusters}]",
                     config.Routes.Count, config.Clusters.Count, string.Join(", ", _state.StaticRouteIds), string.Join(", ", _state.StaticClusterIds));
             }
         }
-        catch (Exception ex) { _logger.LogError(ex, "Failed to mark static config"); throw; }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to mark static config");
+            throw;
+        }
     }
 
     #endregion
@@ -188,79 +215,107 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
 
     /// <inheritdoc />
     public IReadOnlyList<RouteConfig> GetRoutes() => _routeManager.GetRoutes();
+
+    /// <inheritdoc/>
     public IReadOnlyList<ClusterConfig> GetClusters() => _clusterManager.GetClusters();
+
+    /// <inheritdoc/>
     public ClusterConfig? GetCluster(string clusterId) => _clusterManager.GetCluster(clusterId);
+
+    /// <inheritdoc/>
     public GatewayDynamicConfig? GetDynamicConfig() => DynamicConfigState.Clone(_state.Config);
 
+    /// <inheritdoc/>
     public Task<RouteOperationResult> TryAddRoute(RegisterRouteRequest request, string source = "dynamic", string? createdBy = null)
         => TryAddRoute(request, source, createdBy, CancellationToken.None);
 
+    /// <inheritdoc/>
     public Task<RouteOperationResult> TryAddRoute(RegisterRouteRequest request, string source, string? createdBy, CancellationToken cancellationToken)
         => _routeManager.TryAddRoute(request, source, createdBy, cancellationToken);
 
+    /// <inheritdoc/>
     public Task<RouteOperationResult> TryAddRouteConfig(RouteConfig route, string source = "dashboard", string? createdBy = "dashboard-user")
         => TryAddRouteConfig(route, source, createdBy, CancellationToken.None);
 
+    /// <inheritdoc/>
     public Task<RouteOperationResult> TryAddRouteConfig(RouteConfig route, string source, string? createdBy, CancellationToken cancellationToken)
         => _routeManager.TryAddRouteConfig(route, source, createdBy, cancellationToken);
 
+    /// <inheritdoc/>
     public Task<RouteOperationResult> TryRemoveRoute(string routeName, string? clientIp = null, bool removeOrphanedCluster = true)
         => TryRemoveRoute(routeName, clientIp, removeOrphanedCluster, CancellationToken.None);
 
+    /// <inheritdoc/>
     public Task<RouteOperationResult> TryRemoveRoute(string routeName, string? clientIp, bool removeOrphanedCluster, CancellationToken cancellationToken)
         => _routeManager.TryRemoveRoute(routeName, clientIp, removeOrphanedCluster, cancellationToken);
 
+    /// <inheritdoc/>
     public Task<RouteOperationResult> TryRenameRoute(string oldRouteId, string newRouteId, RegisterRouteRequest request, string source = "dashboard", string? createdBy = "dashboard-user")
         => TryRenameRoute(oldRouteId, newRouteId, request, source, createdBy, CancellationToken.None);
 
+    /// <inheritdoc/>
     public Task<RouteOperationResult> TryRenameRoute(string oldRouteId, string newRouteId, RegisterRouteRequest request, string source, string? createdBy, CancellationToken cancellationToken)
         => _routeManager.TryRenameRoute(oldRouteId, newRouteId, request, source, createdBy, cancellationToken);
 
+    /// <inheritdoc/>
     public Task<RouteOperationResult> TrySetRouteEnabled(string routeId, bool enabled, string? createdBy = "dashboard-user")
         => TrySetRouteEnabled(routeId, enabled, createdBy, CancellationToken.None);
 
+    /// <inheritdoc/>
     public Task<RouteOperationResult> TrySetRouteEnabled(string routeId, bool enabled, string? createdBy, CancellationToken cancellationToken)
         => _routeManager.TrySetRouteEnabled(routeId, enabled, createdBy, cancellationToken);
 
+    /// <inheritdoc/>
     public Task<RouteOperationResult> TryAddClusterConfig(ClusterConfig cluster, string source = "dashboard", string? createdBy = "dashboard-user")
         => TryAddClusterConfig(cluster, source, createdBy, CancellationToken.None);
 
+    /// <inheritdoc/>
     public Task<RouteOperationResult> TryAddClusterConfig(ClusterConfig cluster, string source, string? createdBy, CancellationToken cancellationToken)
         => _clusterManager.TryAddClusterConfig(cluster, source, createdBy, cancellationToken);
 
+    /// <inheritdoc/>
     public Task<RouteOperationResult> TryAddCluster(string clusterId, Dictionary<string, string> destinations,
         string? loadBalancingPolicy = null, Models.HealthCheckConfig? healthCheck = null, string source = "dynamic", string? createdBy = null,
         Dictionary<string, string>? metadata = null)
         => TryAddCluster(clusterId, destinations, loadBalancingPolicy, healthCheck, source, createdBy, metadata, CancellationToken.None);
 
+    /// <inheritdoc/>
     public Task<RouteOperationResult> TryAddCluster(string clusterId, Dictionary<string, string> destinations,
         string? loadBalancingPolicy, Models.HealthCheckConfig? healthCheck, string source, string? createdBy,
         Dictionary<string, string>? metadata, CancellationToken cancellationToken)
         => _clusterManager.TryAddCluster(clusterId, destinations, loadBalancingPolicy, healthCheck, source, createdBy, metadata, cancellationToken);
 
+    /// <inheritdoc/>
     public Task<RouteOperationResult> TryAddCluster(CreateClusterRequest request, string source = "dynamic", string? createdBy = null)
         => TryAddCluster(request, source, createdBy, CancellationToken.None);
 
+    /// <inheritdoc/>
     public Task<RouteOperationResult> TryAddCluster(CreateClusterRequest request, string source, string? createdBy, CancellationToken cancellationToken)
         => _clusterManager.TryAddCluster(request, source, createdBy, cancellationToken);
 
+    /// <inheritdoc/>
     public Task<RouteOperationResult> TryUpdateCluster(string clusterId, UpdateClusterRequest request)
         => TryUpdateCluster(clusterId, request, CancellationToken.None);
 
+    /// <inheritdoc/>
     public Task<RouteOperationResult> TryUpdateCluster(string clusterId, UpdateClusterRequest request, CancellationToken cancellationToken)
         => _clusterManager.TryUpdateCluster(clusterId, request, cancellationToken);
 
+    /// <inheritdoc/>
     public Task<RouteOperationResult> TryRemoveCluster(string clusterId)
         => TryRemoveCluster(clusterId, CancellationToken.None);
 
+    /// <inheritdoc/>
     public Task<RouteOperationResult> TryRemoveCluster(string clusterId, CancellationToken cancellationToken)
         => _clusterManager.TryRemoveCluster(clusterId, cancellationToken);
 
+    /// <inheritdoc/>
     public Task<RouteOperationResult> TryRenameCluster(string oldClusterId, string newClusterId,
         Dictionary<string, string> destinations, string? loadBalancingPolicy = null,
         Models.HealthCheckConfig? healthCheck = null, string source = "dashboard", string? createdBy = "dashboard-user")
         => TryRenameCluster(oldClusterId, newClusterId, destinations, loadBalancingPolicy, healthCheck, source, createdBy, CancellationToken.None);
 
+    /// <inheritdoc/>
     public Task<RouteOperationResult> TryRenameCluster(string oldClusterId, string newClusterId,
         Dictionary<string, string> destinations, string? loadBalancingPolicy,
         Models.HealthCheckConfig? healthCheck, string source, string? createdBy, CancellationToken cancellationToken)
@@ -270,25 +325,38 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
 
     #region RefreshConfig / SaveDynamicConfig
 
-    /// <summary>
-    /// Refreshes the configuration by republishing the current state.
-    /// </summary>
+    /// <inheritdoc/>
     public void RefreshConfig() => RefreshConfigAsync().GetAwaiter().GetResult();
 
+    /// <inheritdoc/>
     public async Task RefreshConfigAsync(CancellationToken cancellationToken = default)
     {
         await _semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try { await _publisher.PublishAsync(_state.Config, _state.Version, cancellationToken).ConfigureAwait(false); }
-        finally { _semaphore.Release(); }
+
+        try
+        {
+            await _publisher.PublishAsync(_state.Config, _state.Version, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _semaphore.Release();
+        }
     }
 
-    /// <summary>Reload committed storage after an activation failure, then publish under exclusive ownership.</summary>
+    /// <summary>
+    /// Reload committed storage after an activation failure, then publish under exclusive ownership.
+    /// </summary>
     public Task ReconcileAsync()
         => ReconcileAsync(CancellationToken.None);
 
+    /// <summary>
+    /// Attempts to make the active gateway configuration match the stored revision after an activation failure.
+    /// </summary>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
     public async Task ReconcileAsync(CancellationToken cancellationToken)
     {
         await _semaphore.WaitAsync(cancellationToken);
+
         try
         {
             var stored = await _persister.LoadAsync(cancellationToken);
@@ -296,18 +364,21 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
             _state.Config = stored;
             _state.PersistedVersion = stored.Version;
         }
-        finally { _semaphore.Release(); }
+        finally
+        {
+            _semaphore.Release();
+        }
     }
 
-    /// <summary>
-    /// Saves the dynamic configuration to persistence.
-    /// </summary>
+    /// <inheritdoc/>
     public Task SaveDynamicConfig()
         => SaveDynamicConfig(CancellationToken.None);
 
+    /// <inheritdoc/>
     public async Task SaveDynamicConfig(CancellationToken cancellationToken)
     {
         await _semaphore.WaitAsync(cancellationToken);
+
         try
         {
             using var mutation = BeginMutation(cancellationToken);
@@ -317,7 +388,10 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
                 throw new ConfigurationUpdateException(result);
             }
         }
-        finally { _semaphore.Release(); }
+        finally
+        {
+            _semaphore.Release();
+        }
     }
 
     #endregion
@@ -328,11 +402,17 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
     /// Batch add-or-update clusters and routes under a single lock with one
     /// version bump, one publish, and one persistence pass.
     /// </summary>
+    /// <param name="clusters">The clusters used for dynamic YARP config.</param>
+    /// <param name="routes">The routes used for dynamic YARP config.</param>
+    /// <param name="source">The source used for dynamic YARP config.</param>
+    /// <param name="createdBy">The created by used for dynamic YARP config.</param>
+    /// <param name="routeActivation">The optional route activation for this operation.</param>
     public Task<RouteOperationResult> ImportBatchAsync(
         IReadOnlyList<ClusterConfig> clusters, IReadOnlyList<RouteConfig> routes,
         string source = "import", string? createdBy = "dashboard-user", IReadOnlyDictionary<string, bool>? routeActivation = null)
         => ImportBatchAsync(clusters, routes, source, createdBy, routeActivation, CancellationToken.None);
 
+    /// <inheritdoc/>
     public async Task<RouteOperationResult> ImportBatchAsync(
         IReadOnlyList<ClusterConfig> clusters, IReadOnlyList<RouteConfig> routes,
         string source, string? createdBy, IReadOnlyDictionary<string, bool>? routeActivation, CancellationToken cancellationToken)
@@ -343,6 +423,7 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
         }
 
         await _semaphore.WaitAsync(cancellationToken);
+
         try
         {
             using var mutation = BeginMutation(cancellationToken);
@@ -351,7 +432,10 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
             if (source == "grpc" && config.Clusters.Any(c => c.Config.Destinations?.Values.Any(HasLease) == true &&
                 (clusters.Any(candidate => string.Equals(candidate.ClusterId, c.Config.ClusterId, StringComparison.OrdinalIgnoreCase)) ||
                  config.Routes.Any(r => r.Config.ClusterId == c.Config.ClusterId && routes.Any(candidate => candidate.RouteId == r.Config.RouteId)))))
+            {
                 return new(false, "Leased registrations require instance ownership.");
+            }
+
             var clusterMap = config.Clusters.ToDictionary(
                 c => c.Config.ClusterId ?? string.Empty, c => c, StringComparer.OrdinalIgnoreCase);
 
@@ -365,7 +449,7 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
                 else
                 {
                     var dc = new DynamicClusterConfig
-                        { Config = cluster, Source = source, CreatedAt = DateTime.Now, CreatedBy = createdBy };
+                    { Config = cluster, Source = source, CreatedAt = DateTime.Now, CreatedBy = createdBy };
                     config.Clusters.Add(dc);
                     clusterMap[id] = dc;
                 }
@@ -415,7 +499,7 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
                 config.Routes[ri].Config = DynamicYarpConfigHelpers.NormalizeTransforms(config.Routes[ri].Config);
             }
 
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("Batch import applied: {Clusters} cluster(s), {Routes} route(s)",
                     clusters.Count, routes.Count);
@@ -425,7 +509,10 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
             return await mutation.CommitAsync("ImportBatchAsync", "full config",
                 $"Imported {clusters.Count} cluster(s), {routes.Count} route(s)");
         }
-        finally { _semaphore.Release(); }
+        finally
+        {
+            _semaphore.Release();
+        }
     }
 
     #endregion
@@ -437,6 +524,7 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
         IReadOnlyList<string> clusterIds, string? createdBy = "dashboard-user")
         => BatchDeleteClustersAsync(clusterIds, createdBy, CancellationToken.None);
 
+    /// <inheritdoc/>
     public async Task<BatchOperationResult> BatchDeleteClustersAsync(
         IReadOnlyList<string> clusterIds, string? createdBy, CancellationToken cancellationToken)
     {
@@ -446,6 +534,7 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
         }
 
         await _semaphore.WaitAsync(cancellationToken);
+
         try
         {
             using var mutation = BeginMutation(cancellationToken);
@@ -494,7 +583,7 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
 
             if (deletedClusters.Count > 0)
             {
-                if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+                if (_logger.IsEnabled(LogLevel.Information))
                 {
                     _logger.LogInformation("Batch deleted {Count} cluster(s)", deletedClusters.Count);
                 }
@@ -504,7 +593,10 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
 
             return BatchOperationResult.From(items, "Batch delete clusters");
         }
-        finally { _semaphore.Release(); }
+        finally
+        {
+            _semaphore.Release();
+        }
     }
 
     /// <inheritdoc />
@@ -513,6 +605,7 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
         string? createdBy = "dashboard-user")
         => BatchDeleteRoutesAsync(routeIds, removeOrphanedClusters, createdBy, CancellationToken.None);
 
+    /// <inheritdoc/>
     public async Task<BatchOperationResult> BatchDeleteRoutesAsync(
         IReadOnlyList<string> routeIds, bool removeOrphanedClusters,
         string? createdBy, CancellationToken cancellationToken)
@@ -523,6 +616,7 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
         }
 
         await _semaphore.WaitAsync(cancellationToken);
+
         try
         {
             using var mutation = BeginMutation(cancellationToken);
@@ -583,7 +677,7 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
 
             if (items.Any(x => x.Success))
             {
-                if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+                if (_logger.IsEnabled(LogLevel.Information))
                 {
                     _logger.LogInformation("Batch deleted {Count} route(s) (orphan cleanup: {Cleanup})",
                         items.Count(x => x.Success), removeOrphanedClusters);
@@ -594,7 +688,10 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
 
             return BatchOperationResult.From(items, "Batch delete routes");
         }
-        finally { _semaphore.Release(); }
+        finally
+        {
+            _semaphore.Release();
+        }
     }
 
     /// <inheritdoc />
@@ -602,6 +699,7 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
         IReadOnlyList<string> routeIds, bool enabled, string? createdBy = "dashboard-user")
         => BatchSetRoutesEnabledAsync(routeIds, enabled, createdBy, CancellationToken.None);
 
+    /// <inheritdoc/>
     public async Task<BatchOperationResult> BatchSetRoutesEnabledAsync(
         IReadOnlyList<string> routeIds, bool enabled, string? createdBy, CancellationToken cancellationToken)
     {
@@ -611,6 +709,7 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
         }
 
         await _semaphore.WaitAsync(cancellationToken);
+
         try
         {
             using var mutation = BeginMutation(cancellationToken);
@@ -651,7 +750,7 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
             var changed = items.Count(x => x.Success);
             if (changed > 0)
             {
-                if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+                if (_logger.IsEnabled(LogLevel.Information))
                 {
                     _logger.LogInformation("Batch {Action} {Count} route(s)", action, changed);
                 }
@@ -661,7 +760,10 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
 
             return BatchOperationResult.From(items, $"Batch {action} routes");
         }
-        finally { _semaphore.Release(); }
+        finally
+        {
+            _semaphore.Release();
+        }
     }
 
     #endregion
@@ -681,10 +783,12 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
         string source = "rollback", string? createdBy = "dashboard-user", IReadOnlyDictionary<string, bool>? routeActivation = null)
         => ReplaceAllConfig(newRoutes, newClusters, source, createdBy, routeActivation, CancellationToken.None);
 
+    /// <inheritdoc/>
     public async Task ReplaceAllConfig(IReadOnlyList<RouteConfig> newRoutes, IReadOnlyList<ClusterConfig> newClusters,
         string source, string? createdBy, IReadOnlyDictionary<string, bool>? routeActivation, CancellationToken cancellationToken)
     {
         await _semaphore.WaitAsync(cancellationToken);
+
         try
         {
             using var mutation = BeginMutation(cancellationToken);
@@ -696,16 +800,26 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
 
             foreach (var cluster in newClusters)
             {
-                if (existingClusters.TryGetValue(cluster.ClusterId ?? string.Empty, out var ec)) { ec.Config = cluster; config.Clusters.Add(ec); }
+                if (existingClusters.TryGetValue(cluster.ClusterId ?? string.Empty, out var ec))
+                {
+                    ec.Config = cluster;
+                    config.Clusters.Add(ec);
+                }
                 else
                 {
                     config.Clusters.Add(new DynamicClusterConfig { Config = cluster, Source = source, CreatedAt = DateTime.Now, CreatedBy = createdBy });
                 }
             }
+
             foreach (var route in newRoutes)
             {
                 var nr = route.Order == null ? route with { Order = int.MaxValue } : route;
-                if (existingRoutes.TryGetValue(route.RouteId ?? string.Empty, out var er)) { er.Config = nr; er.ClusterUid = DynamicConfigState.ResolveClusterUid(config, route.ClusterId); config.Routes.Add(er); }
+                if (existingRoutes.TryGetValue(route.RouteId ?? string.Empty, out var er))
+                {
+                    er.Config = nr;
+                    er.ClusterUid = DynamicConfigState.ResolveClusterUid(config, route.ClusterId);
+                    config.Routes.Add(er);
+                }
                 else
                 {
                     config.Routes.Add(new DynamicRouteConfig { Config = nr, ClusterUid = DynamicConfigState.ResolveClusterUid(config, route.ClusterId), Source = source, CreatedAt = DateTime.Now, CreatedBy = createdBy });
@@ -723,7 +837,7 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
                 }
             }
 
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("Configuration replaced: {Routes} routes, {Clusters} clusters", newRoutes.Count, newClusters.Count);
             }
@@ -734,11 +848,18 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
                 throw new ConfigurationUpdateException(result);
             }
         }
-        finally { _semaphore.Release(); }
+        finally
+        {
+            _semaphore.Release();
+        }
     }
 
     #endregion
 
+    /// <summary>
+    /// Starts a scope for mutation.
+    /// </summary>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
     private ConfigurationMutation BeginMutation(CancellationToken cancellationToken = default) => new(_state, _persister, _publisher, _auditLog, cancellationToken);
 
     #region Heartbeat
@@ -752,6 +873,7 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
     public bool UpdateHeartbeat(string routeName, string? clientIp = null)
     {
         _semaphore.Wait();
+
         try
         {
             _state.EnsureInitialized();
@@ -763,10 +885,19 @@ public partial class DynamicYarpConfigService : IDynamicYarpConfigService, IHost
             }
 
             var cluster = config.Clusters.FirstOrDefault(c => (c.Config.ClusterId ?? string.Empty).Equals(route.Config.ClusterId ?? string.Empty, StringComparison.OrdinalIgnoreCase));
-            if (cluster != null) { cluster.LastHeartbeat = DateTime.Now; _state.Config = config; return true; }
+            if (cluster != null)
+            {
+                cluster.LastHeartbeat = DateTime.Now;
+                _state.Config = config;
+                return true;
+            }
+
             return false;
         }
-        finally { _semaphore.Release(); }
+        finally
+        {
+            _semaphore.Release();
+        }
     }
 
     #endregion

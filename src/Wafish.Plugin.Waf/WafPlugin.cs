@@ -4,6 +4,9 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Wafish.Plugin.Waf;
 
+/// <summary>
+/// Registers the services and pipeline hooks for the WAF plugin.
+/// </summary>
 public class WafPlugin : IGatewayPlugin
 {
     public string PluginId => "waf";
@@ -20,10 +23,21 @@ public class WafPlugin : IGatewayPlugin
             """)],
         "Route-scoped request inspection, blocking, audit, and configuration management.");
 
-    public void ConfigureServices(IServiceCollection services, object? pluginOptions = null) { }
+    /// <inheritdoc/>
+    public void ConfigureServices(IServiceCollection services, object? pluginOptions = null)
+    {
+    }
+
+    /// <inheritdoc/>
     public void ConfigureMiddleware(IApplicationBuilder app) => app.UseMiddleware<WafMiddleware>();
-    public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline) { }
 
-    public void ConfigureDashboard(IPluginDashboardBuilder builder) { }
+    /// <inheritdoc/>
+    public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline)
+    {
+    }
 
+    /// <inheritdoc/>
+    public void ConfigureDashboard(IPluginDashboardBuilder builder)
+    {
+    }
 }

@@ -30,6 +30,17 @@ public sealed class YarpRequestCaptureMiddleware
     private readonly ProxyLogRuntimeSettings _runtimeSettings;
     private readonly GatewayPluginExecutionPlanProvider _executionPlans;
 
+    /// <summary>
+    /// Creates an instance of <see cref="YarpRequestCaptureMiddleware"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="next">The next component in the HTTP request pipeline.</param>
+    /// <param name="filter">The filter used for YARP request capture.</param>
+    /// <param name="capture">The capture used for YARP request capture.</param>
+    /// <param name="sanitizer">The sanitizer used for YARP request capture.</param>
+    /// <param name="memoryStreamManager">The memory stream manager used for YARP request capture.</param>
+    /// <param name="statistics">The statistics used for YARP request capture.</param>
+    /// <param name="runtimeSettings">The runtime settings used for YARP request capture.</param>
+    /// <param name="executionPlans">The provider of the policy plan pinned to the current request.</param>
     public YarpRequestCaptureMiddleware(
         RequestDelegate next,
         ILogFilter filter,
@@ -54,6 +65,7 @@ public sealed class YarpRequestCaptureMiddleware
     /// Captures request/response info. Skips Dashboard paths, gRPC, static files.
     /// Log entries are added only after ShouldLog passes (P0 fix: sampling/filtering effective).
     /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
     public async Task InvokeAsync(HttpContext context)
     {
         // RouteModel endpoint metadata is populated by endpoint routing before the YARP proxy pipeline runs.
@@ -119,14 +131,14 @@ public sealed class YarpRequestCaptureMiddleware
             var downstreamText = requestText;
             var downstreamTruncated = requestTruncated;
 
-        var sanitizedResponseBody = settings.Redactor.Body(_sanitizer.SanitizeBody(responseBodyText, context.Response.ContentType));
-        var responseText = TruncateText(sanitizedResponseBody, settings.MaxBodyLength, out var responseTruncated);
-        var requestHeaders = settings.CaptureRequestHeaders
-            ? settings.Redactor.Headers(_sanitizer.SanitizeHeaders(context.Request.Headers))
-            : new HeaderList();
-        var responseHeaders = settings.CaptureResponseHeaders
-            ? settings.Redactor.Headers(_sanitizer.SanitizeHeaders(context.Response.Headers))
-            : new HeaderList();
+            var sanitizedResponseBody = settings.Redactor.Body(_sanitizer.SanitizeBody(responseBodyText, context.Response.ContentType));
+            var responseText = TruncateText(sanitizedResponseBody, settings.MaxBodyLength, out var responseTruncated);
+            var requestHeaders = settings.CaptureRequestHeaders
+                ? settings.Redactor.Headers(_sanitizer.SanitizeHeaders(context.Request.Headers))
+                : new HeaderList();
+            var responseHeaders = settings.CaptureResponseHeaders
+                ? settings.Redactor.Headers(_sanitizer.SanitizeHeaders(context.Response.Headers))
+                : new HeaderList();
 
 
             // ── Phase 6: Build and store log entries ──
@@ -159,6 +171,12 @@ public sealed class YarpRequestCaptureMiddleware
         }
     }
 
+    /// <summary>
+    /// Limits text to the allowed length.
+    /// </summary>
+    /// <param name="text">The input text to inspect or convert.</param>
+    /// <param name="maxLength">The max length used for YARP request capture.</param>
+    /// <param name="truncated">Receives the truncated when the operation succeeds.</param>
     private static string? TruncateText(string? text, int maxLength, out bool truncated)
     {
         truncated = false;

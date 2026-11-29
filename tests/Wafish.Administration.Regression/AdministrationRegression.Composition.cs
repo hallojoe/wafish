@@ -24,6 +24,9 @@ using Microsoft.Extensions.Logging;
 
 internal sealed partial class AdministrationRegressionSuite
 {
+    /// <summary>
+    /// Checks the required conditions for deployment.
+    /// </summary>
     private async Task CheckDeploymentAsync()
     {
         await Check("Administration deploys without the dashboard assembly or Razor assets", () =>
@@ -47,6 +50,9 @@ internal sealed partial class AdministrationRegressionSuite
         });
     }
 
+    /// <summary>
+    /// Checks the required conditions for optional features.
+    /// </summary>
     private async Task CheckOptionalFeaturesAsync()
     {
         await using (var host = await StartHost("ApiKey", enableAi: true))
@@ -73,6 +79,7 @@ internal sealed partial class AdministrationRegressionSuite
             await using var host = await StartHost("ApiKey", enableMcp: true, mcpPort: mcpPort);
             using var mcp = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{mcpPort}"), Timeout = TimeSpan.FromSeconds(10) };
             using var ready = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
             while (true)
             {
                 try
@@ -81,8 +88,12 @@ internal sealed partial class AdministrationRegressionSuite
                     Require(response.StatusCode == HttpStatusCode.Unauthorized, "MCP allowed anonymous access.");
                     break;
                 }
-                catch (HttpRequestException) { await Task.Delay(50, ready.Token); }
+                catch (HttpRequestException)
+                {
+                    await Task.Delay(50, ready.Token);
+                }
             }
+
             mcp.DefaultRequestHeaders.Add("X-Api-Key", "invalid");
             Require((await mcp.GetAsync("/mcp")).StatusCode == HttpStatusCode.Unauthorized, "MCP accepted invalid credentials.");
             mcp.DefaultRequestHeaders.Remove("X-Api-Key");
@@ -105,14 +116,17 @@ internal sealed partial class AdministrationRegressionSuite
             Require((await mcp.GetAsync("/mcp")).StatusCode == HttpStatusCode.Forbidden, "MCP ignored operation permissions.");
             await host.StopAsync();
             using var socket = new System.Net.Sockets.TcpClient();
+
             try
             {
                 await socket.ConnectAsync(IPAddress.Loopback, mcpPort);
                 throw new Exception("MCP listener survived parent shutdown.");
             }
-            catch (System.Net.Sockets.SocketException) { }
+            catch (System.Net.Sockets.SocketException)
+            {
+            }
         });
-    
+
         foreach (var environment in new[] { Environments.Development, Environments.Staging, Environments.Production })
         {
             await Check("Anonymous administration requires explicit loopback permission in " + environment, async () =>
@@ -122,7 +136,10 @@ internal sealed partial class AdministrationRegressionSuite
                     await using var unsafeHost = await StartHost("None", environment: environment);
                     throw new Exception("Anonymous administration started without explicit permission.");
                 }
-                catch (InvalidOperationException ex) when (ex.Message.Contains("requires authentication", StringComparison.Ordinal)) { }
+                catch (InvalidOperationException ex) when (ex.Message.Contains("requires authentication", StringComparison.Ordinal))
+                {
+                }
+
                 await using var localHost = await StartHost("None", environment: environment, allowAnonymousLoopback: true);
                 using var localClient = Client(localHost);
                 (await localClient.GetAsync("/ops/api/info")).EnsureSuccessStatusCode();
@@ -131,7 +148,7 @@ internal sealed partial class AdministrationRegressionSuite
                     "Forwarded anonymous request passed the loopback restriction.");
             });
         }
-    
+
         await Check("Explicit MCP registration is independent and idempotent", () =>
         {
             var services = new ServiceCollection();
@@ -143,5 +160,4 @@ internal sealed partial class AdministrationRegressionSuite
             return Task.CompletedTask;
         });
     }
-
 }

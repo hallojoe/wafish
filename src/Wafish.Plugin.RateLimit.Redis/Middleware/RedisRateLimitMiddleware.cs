@@ -25,6 +25,16 @@ public sealed class RedisRateLimitMiddleware : GatewayMiddlewareBase
     private readonly GatewayPluginExecutionPlanProvider _executionPlans;
     private readonly IDistributedRateLimitStore _store;
 
+    /// <summary>
+    /// Creates an instance of <see cref="RedisRateLimitMiddleware"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="next">The next component in the HTTP request pipeline.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
+    /// <param name="dashOptions">The options that supply settings for Redis rate limit.</param>
+    /// <param name="pluginManager">The plugin manager used for Redis rate limit.</param>
+    /// <param name="store">The store used for Redis rate limit.</param>
+    /// <param name="executionPlans">The provider of the policy plan pinned to the current request.</param>
+    /// <param name="yarpConfig">The optional YARP config for this operation.</param>
     public RedisRateLimitMiddleware(
         RequestDelegate next,
         ILogger<RedisRateLimitMiddleware> logger,
@@ -40,6 +50,10 @@ public sealed class RedisRateLimitMiddleware : GatewayMiddlewareBase
         _executionPlans = executionPlans;
     }
 
+    /// <summary>
+    /// Applies Redis rate limit rules to the current request and continues the pipeline when allowed.
+    /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
     public async Task InvokeAsync(HttpContext context)
     {
         var routeId = context.Features.Get<IReverseProxyFeature>()?.Route?.Config?.RouteId
@@ -74,23 +88,32 @@ public sealed class RedisRateLimitMiddleware : GatewayMiddlewareBase
         }
 
         DistributedRateLimitResult result;
+
         try
         {
             if (string.Equals(config.Algorithm, "DualWindow", StringComparison.OrdinalIgnoreCase))
+            {
                 result = _store is IDualWindowRateLimitStore dual
                     ? await dual.TryAcquireDualWindowAsync(key, config.Limit, config.WindowSeconds,
                         config.BurstLimit!.Value, config.BurstWindowSeconds!.Value, config.RedisConnectionString, context.RequestAborted)
                     : DistributedRateLimitResult.Unavailable(config.Limit);
+            }
             else
+            {
                 result = await _store.TryAcquireAsync(config.Algorithm, key, config.Limit, config.WindowSeconds,
                     config.BurstBalance, config.RedisConnectionString, context.RequestAborted);
+            }
         }
-        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             _logger.LogWarning("Rate-limit store failed ({FailureType})", ex.GetType().Name);
             result = DistributedRateLimitResult.Unavailable(config.Limit);
         }
+
         if (!result.Available)
         {
             context.Response.Headers["X-RateLimit-Status"] = "unavailable";

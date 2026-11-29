@@ -8,8 +8,15 @@ using Wafish.Dashboard.Infrastructure.Plugin;
 using Wafish.Dashboard.Modules.Dashboard.Controllers;
 using Wafish.Services.ProxyConfigHealth;
 
+/// <summary>
+/// Verifies sonar regression behavior in the regression runner.
+/// </summary>
 internal static class SonarRegressionChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for sonar regression.
+    /// </summary>
+    /// <param name="run">The run used for sonar regression.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
         await run("Audit: initial history loading cannot duplicate concurrent writes", async () =>
@@ -42,6 +49,7 @@ internal static class SonarRegressionChecks
         await run("Logging: compressed bodies decode safely and request bodies remain readable", async () =>
         {
             const string message = "hello æøå";
+
             foreach (var encoding in new[] { "gzip", "deflate", "br" })
             {
                 await using var compressed = new MemoryStream();
@@ -129,18 +137,21 @@ internal static class SonarRegressionChecks
                 ("{\"x\":1,\"y\":true}", "{\"const\":{\"y\":true,\"x\":1.0}}", true),
                 ("[1,2]", "{\"const\":[1,2]}", true), ("[2,1]", "{\"const\":[1,2]}", false)
             ];
+
             foreach (var item in cases)
             {
                 var valid = validator.TryValidate(item.Value, item.Schema, out var normalized, out var error);
                 Check(valid == item.Valid, $"Schema result mismatch: {item.Value}, {item.Schema}: {error}");
                 Check(valid ? !string.IsNullOrEmpty(normalized) : !string.IsNullOrEmpty(error), "Validation returned no result details.");
             }
+
             return Task.CompletedTask;
         });
 
         await run("Security: TOTP matches RFC 6238 vectors and preserves authenticator enrollment", () =>
         {
             const string secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+
             foreach (var (time, code) in new (long, string)[] { (59, "287082"), (1111111109, "081804"), (1111111111, "050471"), (1234567890, "005924"), (2000000000, "279037"), (20000000000, "353130") })
             {
                 Check(TotpHelper.GenerateCode(secret, DateTimeOffset.FromUnixTimeSeconds(time)) == code, "TOTP does not match RFC 6238.");
@@ -157,8 +168,15 @@ internal static class SonarRegressionChecks
 
         await run("Validation: mutation requests require an explicit enabled value", () =>
         {
-            try { JsonSerializer.Deserialize<TogglePluginRequest>("{}"); throw new InvalidOperationException("Missing Enabled was accepted."); }
-            catch (JsonException) { }
+            try
+            {
+                JsonSerializer.Deserialize<TogglePluginRequest>("{}");
+                throw new InvalidOperationException("Missing Enabled was accepted.");
+            }
+            catch (JsonException)
+            {
+            }
+
             Check(JsonSerializer.Deserialize<TogglePluginRequest>("{\"Enabled\":false}") is { Enabled: false }, "Explicit false was rejected.");
             return Task.CompletedTask;
         });
@@ -186,6 +204,9 @@ internal static class SonarRegressionChecks
         });
     }
 
+    /// <summary>
+    /// Checks the required conditions for performance helpers.
+    /// </summary>
     private static unsafe void CheckPerformanceHelpers()
     {
         foreach (var a in new[] { int.MinValue, -1, 0, 1, int.MaxValue })
@@ -204,6 +225,7 @@ internal static class SonarRegressionChecks
                 Check(UnsafeOptimizations.TryParseInt32(pointer, bytes.Length, out var parsed) && parsed == value, "ASCII integer parsing failed.");
             }
         }
+
         foreach (var text in new[] { "", "+", "-", "2147483648", "-2147483649", "1x" })
         {
             var bytes = Encoding.ASCII.GetBytes(text);
@@ -212,68 +234,106 @@ internal static class SonarRegressionChecks
                 Check(!UnsafeOptimizations.TryParseInt32(pointer, bytes.Length, out _), "Invalid integer was accepted.");
             }
         }
+
         Span<byte> destination = stackalloc byte[2];
         Check(UnsafeOptimizations.CopyUtf8String("ø", destination).SequenceEqual("ø"u8), "Exact-size UTF-8 destination was rejected.");
+
         for (var length = 0; length < 32; length++)
         {
             var bytes = Enumerable.Range(0, length).Select(i => (byte)i).ToArray();
             Check(UnsafeOptimizations.Utf8Equals(bytes, bytes.ToArray()), "Equal buffers differ.");
             if (length > 0)
             {
-                var changed = bytes.ToArray(); changed[^1]++;
+                var changed = bytes.ToArray();
+                changed[^1]++;
                 Check(!UnsafeOptimizations.Utf8Equals(bytes, changed), "Different buffers compare equal.");
             }
             Check(UnsafeOptimizations.FastHash(bytes) == UnsafeOptimizations.FastHash(bytes.ToArray()), "Hash is not deterministic.");
         }
+
         byte* prefetch = stackalloc byte[16];
         prefetch[0] = 42;
         UnsafeOptimizations.Prefetch(prefetch);
         Check(prefetch[0] == 42, "Prefetch changed buffer contents.");
         var ring = new CacheOptimizedRingBuffer<int>(3);
         Check(ring.Capacity == 4 && !ring.TryDequeue(out _), "Empty ring state is wrong.");
+
         for (var i = 0; i < 4; i++)
         {
             Check(ring.TryEnqueue(i), "Ring rejected available capacity.");
         }
 
         Check(!ring.TryEnqueue(9) && ring.Peek() == 0, "Full ring overflowed or reordered data.");
+
         for (var i = 0; i < 4; i++)
         {
             Check(ring.TryDequeue(out var item) && item == i, "Ring FIFO order failed.");
         }
 
         Check(ring.TryEnqueue(10) && ring.Peek() == 10, "Ring wraparound failed.");
-        ring.Clear(); Check(ring.Count == 0, "Ring clear failed.");
+        ring.Clear();
+        Check(ring.Count == 0, "Ring clear failed.");
         var copy = ring;
-        ring.Dispose(); copy.Dispose();
-        try { copy.TryEnqueue(1); throw new InvalidOperationException("Disposed buffer remained writable."); }
-        catch (ObjectDisposedException) { }
-        try { _ = new CacheOptimizedRingBuffer<int>(0); throw new InvalidOperationException("Invalid capacity was accepted."); }
-        catch (ArgumentOutOfRangeException) { }
+        ring.Dispose();
+        copy.Dispose();
+
+        try
+        {
+            copy.TryEnqueue(1);
+            throw new InvalidOperationException("Disposed buffer remained writable.");
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+
+        try
+        {
+            _ = new CacheOptimizedRingBuffer<int>(0);
+            throw new InvalidOperationException("Invalid capacity was accepted.");
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+        }
     }
 
+    /// <summary>
+    /// Reads and writes persisted delayed audit data.
+    /// </summary>
     private sealed class DelayedAuditRepository : Wafish.Storage.IAuditLogRepository
     {
         public TaskCompletionSource ReadStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource ReleaseRead { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Saved { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private Wafish.Storage.AuditLogEntity? _entry;
+
+        /// <inheritdoc/>
         public async Task<IReadOnlyList<Wafish.Storage.AuditLogEntity>> GetAuditLogsAsync(int limit = 200, CancellationToken ct = default)
         {
             ReadStarted.SetResult();
             await ReleaseRead.Task.WaitAsync(ct);
             return _entry is { } entry ? [entry] : [];
         }
+
+        /// <inheritdoc/>
         public Task SaveAuditLogAsync(Wafish.Storage.AuditLogEntity audit, CancellationToken ct = default)
         {
             _entry = audit;
             Saved.SetResult();
             return Task.CompletedTask;
         }
+
+        /// <inheritdoc/>
         public Task<IReadOnlyList<Wafish.Storage.AuditLogEntity>> GetAuditLogsByTargetAsync(string target, int limit = 50, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Wafish.Storage.AuditLogEntity>>([]);
+
+        /// <inheritdoc/>
         public Task DeleteOldAuditLogsAsync(int keepCount, CancellationToken ct = default) => Task.CompletedTask;
     }
 
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="condition">The condition that must be true for the check to pass.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
     private static void Check(bool condition, string message)
     {
         if (!condition)

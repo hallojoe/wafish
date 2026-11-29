@@ -6,10 +6,17 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
+/// <summary>
+/// Verifies telemetry configuration behavior in the regression runner.
+/// </summary>
 internal static class TelemetryConfigurationChecks
 {
     private const string Marker = "WAFISH_TELEMETRY_CONFIGURATION ";
 
+    /// <summary>
+    /// Runs the regression scenarios for telemetry configuration.
+    /// </summary>
+    /// <param name="run">The run used for telemetry configuration.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
         await run("Telemetry view: explicit local opt-in controls startup output without adding HTTP routes", async () =>
@@ -27,11 +34,14 @@ internal static class TelemetryConfigurationChecks
                 builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"] = "";
                 builder.Configuration["Sample:TelemetryDiagnostics"] = scenario.Enabled.ToString();
                 builder.Configuration["Sample:Orchestrated"] = scenario.Orchestrated.ToString();
-                builder.Logging.ClearProviders(); builder.WebHost.UseUrls("http://127.0.0.1:0");
+                builder.Logging.ClearProviders();
+                builder.WebHost.UseUrls("http://127.0.0.1:0");
                 builder.AddServiceDefaults();
-                await using var app = builder.Build(); app.MapDefaultEndpoints();
+                await using var app = builder.Build();
+                app.MapDefaultEndpoints();
                 var previous = Console.Out;
                 using var output = new StringWriter();
+
                 try
                 {
                     Console.SetOut(output);
@@ -41,7 +51,11 @@ internal static class TelemetryConfigurationChecks
                     Check(response.StatusCode == System.Net.HttpStatusCode.NotFound, "Telemetry view exposed an HTTP route.");
                     await app.StopAsync();
                 }
-                finally { Console.SetOut(previous); }
+                finally
+                {
+                    Console.SetOut(previous);
+                }
+
                 var lines = output.ToString().Split('\n').Where(line => line.StartsWith(Marker, StringComparison.Ordinal)).ToArray();
                 Check(lines.Length == (scenario.Expected ? 1 : 0), "Local opt-in or startup output count is incorrect.");
                 if (scenario.Expected)
@@ -73,16 +87,25 @@ internal static class TelemetryConfigurationChecks
                     .Select(item => item.ImplementationInstance).OfType<IHostedService>().Single();
                 var previous = Console.Out;
                 using var output = new StringWriter();
+
                 try
                 {
                     Console.SetOut(output);
                     await reportService.StartAsync(CancellationToken.None);
                     await reportService.StopAsync(CancellationToken.None);
                 }
-                finally { Console.SetOut(previous); }
+                finally
+                {
+                    Console.SetOut(previous);
+                }
+
                 var text = output.ToString();
+
                 foreach (var secret in new[] { "private-", "secret-", "http:", "https:", "authorization", "changed.example" })
+                {
                     Check(!text.Contains(secret, StringComparison.OrdinalIgnoreCase), "Telemetry report leaked configured data.");
+                }
+
                 using var report = JsonDocument.Parse(text.Trim()[Marker.Length..]);
                 var root = report.RootElement;
                 Check(root.GetProperty("schema").GetInt32() == 1 && root.GetProperty("scope").GetString() == "SampleServiceDefaults" &&
@@ -95,5 +118,16 @@ internal static class TelemetryConfigurationChecks
         });
     }
 
-    private static void Check(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="condition">The condition that must be true for the check to pass.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
+    private static void Check(bool condition, string message)
+    {
+        if (!condition)
+        {
+            throw new InvalidOperationException(message);
+        }
+    }
 }

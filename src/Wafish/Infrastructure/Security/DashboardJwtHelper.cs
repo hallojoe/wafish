@@ -4,7 +4,9 @@ using System.Text.Json;
 
 namespace Wafish.Dashboard.Infrastructure.Auth;
 
-/// <summary>JWT token generation and validation (zero external dependency).</summary>
+/// <summary>
+/// JWT token generation and validation (zero external dependency).
+/// </summary>
 public static class DashboardJwtHelper
 {
     private static readonly JsonSerializerOptions _jsonOptions = new()
@@ -12,13 +14,20 @@ public static class DashboardJwtHelper
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
-    /// <summary>Generate a signed JWT token.</summary>
+    /// <summary>
+    /// Generate a signed JWT token.
+    /// </summary>
     /// <param name="username">Subject claim.</param>
     /// <param name="secret">HMAC-SHA256 signing key.</param>
     public static string GenerateToken(string username, string secret)
         => GenerateToken(username, secret, TimeProvider.System);
 
-    /// <summary>Generate an eight-hour token using the supplied clock.</summary>
+    /// <summary>
+    /// Generate an eight-hour token using the supplied clock.
+    /// </summary>
+    /// <param name="username">The username used for dashboard JWT helper.</param>
+    /// <param name="secret">The secret used for dashboard JWT helper.</param>
+    /// <param name="clock">The clock used to measure time and schedule delays.</param>
     public static string GenerateToken(string username, string secret, TimeProvider clock)
     {
         var header = JsonSerializer.Serialize(new { alg = "HS256", typ = "JWT" }, _jsonOptions);
@@ -43,14 +52,21 @@ public static class DashboardJwtHelper
         return $"{headerB64}.{payloadB64}.{signatureB64}";
     }
 
-    /// <summary>Validate a signed JWT token.</summary>
+    /// <summary>
+    /// Validate a signed JWT token.
+    /// </summary>
     /// <param name="token">The JWT string.</param>
     /// <param name="secret">HMAC-SHA256 signing key.</param>
     /// <returns>(valid, username) tuple.</returns>
     public static (bool Valid, string? Username) ValidateToken(string token, string secret)
         => ValidateToken(token, secret, TimeProvider.System);
 
-    /// <summary>Validate a token using the supplied clock.</summary>
+    /// <summary>
+    /// Validate a token using the supplied clock.
+    /// </summary>
+    /// <param name="token">The token to check before use.</param>
+    /// <param name="secret">The secret to check before use.</param>
+    /// <param name="clock">The clock used to measure time and schedule delays.</param>
     public static (bool Valid, string? Username) ValidateToken(string token, string secret, TimeProvider clock)
     {
         if (string.IsNullOrWhiteSpace(secret) || string.IsNullOrWhiteSpace(token) || token.Length > 16384)
@@ -69,6 +85,7 @@ public static class DashboardJwtHelper
 
         byte[] actualSig;
         byte[] payloadBytes;
+
         try
         {
             actualSig = Base64UrlDecode(parts[2]);
@@ -118,15 +135,28 @@ public static class DashboardJwtHelper
         }
     }
 
+    /// <summary>
+    /// Calculates signature from the supplied inputs.
+    /// </summary>
+    /// <param name="input">The input text to inspect or convert.</param>
+    /// <param name="secret">The secret used for dashboard JWT helper.</param>
     private static byte[] ComputeSignature(string input, string secret)
     {
         using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret));
         return hmac.ComputeHash(Encoding.UTF8.GetBytes(input));
     }
 
+    /// <summary>
+    /// Handles base64 URL encode.
+    /// </summary>
+    /// <param name="data">The data used for dashboard JWT helper.</param>
     private static string Base64UrlEncode(byte[] data)
         => Convert.ToBase64String(data).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
+    /// <summary>
+    /// Handles base64 URL decode.
+    /// </summary>
+    /// <param name="input">The input text to inspect or convert.</param>
     private static byte[] Base64UrlDecode(string input)
     {
         var b64 = input.Replace('-', '+').Replace('_', '/');
@@ -143,7 +173,11 @@ public static class DashboardJwtHelper
         return Convert.FromBase64String(b64);
     }
 
-    /// <summary>Constant-time comparison to prevent timing attacks.</summary>
+    /// <summary>
+    /// Constant-time comparison to prevent timing attacks.
+    /// </summary>
+    /// <param name="a">The a used for dashboard JWT helper.</param>
+    /// <param name="b">The b used for dashboard JWT helper.</param>
     private static bool ConstantTimeEquals(byte[] a, byte[] b)
     {
         if (a.Length != b.Length)
@@ -152,7 +186,8 @@ public static class DashboardJwtHelper
         }
 
         var diff = 0;
-        for (int i = 0; i < a.Length; i++)
+
+        for (var i = 0; i < a.Length; i++)
         {
             diff |= a[i] ^ b[i];
         }

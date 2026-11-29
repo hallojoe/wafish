@@ -10,13 +10,13 @@ var backends = BenchmarkDestinations.Read(args, transport);
 builder.WebHost.ConfigureBenchmarkListener(listener, transport);
 
 builder.Services.AddReverseProxy().LoadFromMemory(
-    [new Yarp.ReverseProxy.Configuration.RouteConfig
+    [new RouteConfig
     {
         RouteId = "perf",
         ClusterId = "backend",
-        Match = new Yarp.ReverseProxy.Configuration.RouteMatch { Path = "/api/perf/{**catch-all}" }
+        Match = new RouteMatch { Path = "/api/perf/{**catch-all}" }
     }],
-    [new Yarp.ReverseProxy.Configuration.ClusterConfig
+    [new ClusterConfig
     {
         ClusterId = "backend",
         HttpRequest = new ForwarderRequestConfig { Version = transport.Version, VersionPolicy = HttpVersionPolicy.RequestVersionExact },
@@ -30,9 +30,13 @@ var app = builder.Build();
 app.MapGet("/health", () => Results.Ok());
 app.MapGet("/benchmark/manifest", (IProxyConfigProvider provider) => Results.Json(BenchmarkManifest.Create(new
 {
-    mode = "native", proxyVersion = typeof(IProxyConfigProvider).Assembly.GetName().Version?.ToString(),
-    routes = provider.GetConfig().Routes, clusters = provider.GetConfig().Clusters, listener = listener.ToString(),
-    clientTransport = transport.Description, upstreamTransport = transport.Description
+    mode = "native",
+    proxyVersion = typeof(IProxyConfigProvider).Assembly.GetName().Version?.ToString(),
+    routes = provider.GetConfig().Routes,
+    clusters = provider.GetConfig().Clusters,
+    listener = listener.ToString(),
+    clientTransport = transport.Description,
+    upstreamTransport = transport.Description
 })));
 app.MapReverseProxy();
 app.Run();

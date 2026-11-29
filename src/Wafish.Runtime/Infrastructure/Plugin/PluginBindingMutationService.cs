@@ -5,13 +5,35 @@ using Wafish.Plugins;
 
 namespace Wafish.Dashboard.Infrastructure.Plugin;
 
+/// <summary>
+/// Defines the operations that callers use for plugin binding mutation service.
+/// </summary>
 public interface IPluginBindingMutationService
 {
+    /// <summary>
+    /// Inserts or updates plugin binding mutation using the supplied values.
+    /// </summary>
+    /// <param name="candidate">The stored plugin configuration and its target.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
     Task UpsertAsync(PluginBindingEntity candidate, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Reconciles the active plugin binding mutation with its source state.
+    /// </summary>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
     Task ReconcileAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Removes plugin binding mutation from the current data.
+    /// </summary>
+    /// <param name="bindingId">The ID of the plugin binding to look up or change.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
     Task<bool> DeleteAsync(string bindingId, CancellationToken cancellationToken = default);
 }
 
+/// <summary>
+/// Validates and persists binding changes before publishing the updated runtime configuration.
+/// </summary>
 public sealed class PluginBindingMutationService : IPluginBindingMutationService
 {
     private SemaphoreSlim PublishGate => GatewayPublicationCoordinator.For(_snapshotPublisher).Gate;
@@ -25,6 +47,16 @@ public sealed class PluginBindingMutationService : IPluginBindingMutationService
     private readonly IGatewaySnapshotPublisher _snapshotPublisher;
     private readonly IPluginRuntimeDomainManager _runtimeDomains;
 
+    /// <summary>
+    /// Creates an instance of <see cref="PluginBindingMutationService"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="repository">The repository used for plugin binding mutation.</param>
+    /// <param name="pluginManager">The plugin manager used for plugin binding mutation.</param>
+    /// <param name="dynamicConfig">The dynamic config used for plugin binding mutation.</param>
+    /// <param name="snapshotCompiler">The snapshot compiler used for plugin binding mutation.</param>
+    /// <param name="snapshotPublisher">The snapshot publisher used for plugin binding mutation.</param>
+    /// <param name="runtimeDomains">The runtime domains used for plugin binding mutation.</param>
+    /// <param name="configProvider">The optional config provider for this operation.</param>
     public PluginBindingMutationService(
         IPluginConfigurationRepository repository,
         IGatewayPluginManager pluginManager,
@@ -42,28 +74,59 @@ public sealed class PluginBindingMutationService : IPluginBindingMutationService
         _runtimeDomains = runtimeDomains;
     }
 
+    /// <summary>
+    /// Creates an instance of <see cref="PluginBindingMutationService"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="repository">The repository used for plugin binding mutation.</param>
+    /// <param name="pluginManager">The plugin manager used for plugin binding mutation.</param>
+    /// <param name="dynamicConfig">The dynamic config used for plugin binding mutation.</param>
+    /// <param name="snapshotCompiler">The snapshot compiler used for plugin binding mutation.</param>
+    /// <param name="snapshotPublisher">The snapshot publisher used for plugin binding mutation.</param>
+    /// <param name="runtimeDomains">The runtime domains used for plugin binding mutation.</param>
+    /// <param name="configProvider">The config provider used for plugin binding mutation.</param>
+    /// <param name="audit">The audit used for plugin binding mutation.</param>
     public PluginBindingMutationService(IPluginConfigurationRepository repository, IGatewayPluginManager pluginManager,
         IDynamicYarpConfigService dynamicConfig, IGatewaySnapshotCompiler snapshotCompiler, IGatewaySnapshotPublisher snapshotPublisher,
         IPluginRuntimeDomainManager runtimeDomains, WafishProxyConfigProvider? configProvider, IConfigChangeAuditLog audit)
         : this(repository, pluginManager, dynamicConfig, snapshotCompiler, snapshotPublisher, runtimeDomains, configProvider) => _audit = audit;
 
+    /// <summary>
+    /// Records audit details for exclusions.
+    /// </summary>
+    /// <param name="before">The stored plugin configuration and its target.</param>
+    /// <param name="after">The stored plugin configuration and its target.</param>
     private void AuditExclusions(PluginBindingEntity? before, PluginBindingEntity? after)
     {
-        if (_audit is null) return;
-        static Wafish.Models.WafRuleExclusion[] Fields(PluginBindingEntity? binding) => binding?.PluginId == "waf"
-            ? System.Text.Json.JsonSerializer.Deserialize<Wafish.Models.WafBindingOptions>(binding.ConfigJson,
+        if (_audit is null)
+        {
+            return;
+        }
+
+        static Models.WafRuleExclusion[] Fields(PluginBindingEntity? binding) => binding?.PluginId == "waf"
+            ? System.Text.Json.JsonSerializer.Deserialize<Models.WafBindingOptions>(binding.ConfigJson,
                 new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!.Exclusions.ToArray() : [];
-        var previous = Fields(before); var current = Fields(after);
-        if (previous.Length == 0 && current.Length == 0) return;
-        if (previous.SequenceEqual(current) && before?.Enabled == after?.Enabled && before?.ScopeId == after?.ScopeId) return;
+        var previous = Fields(before);
+        var current = Fields(after);
+        if (previous.Length == 0 && current.Length == 0)
+        {
+            return;
+        }
+
+        if (previous.SequenceEqual(current) && before?.Enabled == after?.Enabled && before?.ScopeId == after?.ScopeId)
+        {
+            return;
+        }
+
         _audit.RecordSuccess("WafExclusions", (after ?? before)!.Id, "plugin-binding-service",
             before: new { before?.ScopeId, before?.Enabled, exclusions = previous },
             after: new { after?.ScopeId, after?.Enabled, exclusions = current });
     }
 
+    /// <inheritdoc/>
     public async Task UpsertAsync(PluginBindingEntity candidate, CancellationToken cancellationToken = default)
     {
         await PublishGate.WaitAsync(cancellationToken);
+
         try
         {
             var stored = await _repository.GetBindingsSnapshotAsync(cancellationToken);
@@ -76,6 +139,7 @@ public sealed class PluginBindingMutationService : IPluginBindingMutationService
             await using var preparation = await PrepareRuntimeAsync(bindings, cancellationToken);
 
             var committedRevision = await _repository.CommitBindingsAsync(stored.Revision, [candidate], [], cancellationToken);
+
             try
             {
                 await preparation.CommitAsync(CancellationToken.None);
@@ -106,9 +170,11 @@ public sealed class PluginBindingMutationService : IPluginBindingMutationService
         }
     }
 
+    /// <inheritdoc/>
     public async Task<bool> DeleteAsync(string bindingId, CancellationToken cancellationToken = default)
     {
         await PublishGate.WaitAsync(cancellationToken);
+
         try
         {
             var stored = await _repository.GetBindingsSnapshotAsync(cancellationToken);
@@ -149,9 +215,11 @@ public sealed class PluginBindingMutationService : IPluginBindingMutationService
         }
     }
 
+    /// <inheritdoc/>
     public async Task ReconcileAsync(CancellationToken cancellationToken = default)
     {
         await PublishGate.WaitAsync(cancellationToken);
+
         try
         {
             var stored = await _repository.GetBindingsSnapshotAsync(cancellationToken);
@@ -163,9 +231,17 @@ public sealed class PluginBindingMutationService : IPluginBindingMutationService
             GatewayPublicationCoordinator.For(_snapshotPublisher).ActiveBindingRevision = stored.Revision;
             _configProvider?.Update(snapshot.Routes, snapshot.Clusters);
         }
-        finally { PublishGate.Release(); }
+        finally
+        {
+            PublishGate.Release();
+        }
     }
 
+    /// <summary>
+    /// Validates and compiles candidate for use at runtime.
+    /// </summary>
+    /// <param name="bindings">The bindings used for plugin binding mutation.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
     private async Task<GatewaySnapshot> CompileCandidateAsync(
         IReadOnlyList<PluginBindingEntity> bindings, CancellationToken cancellationToken)
     {
@@ -180,6 +256,11 @@ public sealed class PluginBindingMutationService : IPluginBindingMutationService
         return GatewayPublicationCoordinator.For(_snapshotPublisher).PreserveDiscovery(snapshot);
     }
 
+    /// <summary>
+    /// Prepares runtime for the next stage.
+    /// </summary>
+    /// <param name="bindings">The bindings used for plugin binding mutation.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
     private async Task<PluginRuntimeDomainPreparation> PrepareRuntimeAsync(
         IReadOnlyCollection<PluginBindingEntity> bindings,
         CancellationToken cancellationToken)

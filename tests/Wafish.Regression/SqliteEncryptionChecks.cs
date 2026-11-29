@@ -3,8 +3,15 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
+/// <summary>
+/// Verifies SQLite encryption behavior in the regression runner.
+/// </summary>
 internal static class SqliteEncryptionChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for SQLite encryption.
+    /// </summary>
+    /// <param name="run">The run used for SQLite encryption.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
         await run("Storage: maintained native engine meets the patched version floor", async () =>
@@ -33,8 +40,11 @@ internal static class SqliteEncryptionChecks
                 File.Copy(Path.Combine(AppContext.BaseDirectory, "fixtures", "storage", encrypted ? "sqlcipher4.db" : "plain.db"), path);
                 var settings = new SqliteConnectionStringBuilder
                 {
-                    DataSource = path, Password = encrypted ? "compatibility-test-key" : "", Pooling = false
+                    DataSource = path,
+                    Password = encrypted ? "compatibility-test-key" : "",
+                    Pooling = false
                 };
+
                 try
                 {
                     await using (var provider = CreateProvider(settings.ToString()))
@@ -69,7 +79,10 @@ internal static class SqliteEncryptionChecks
                         throw new InvalidOperationException("The migration changed database encryption unexpectedly.");
                     }
                 }
-                finally { DeleteDatabase(path); }
+                finally
+                {
+                    DeleteDatabase(path);
+                }
             });
         }
 
@@ -77,12 +90,15 @@ internal static class SqliteEncryptionChecks
         {
             var path = Path.Combine(Path.GetTempPath(), "wafish-uri-" + Guid.NewGuid().ToString("N") + ".db");
             File.Copy(Path.Combine(AppContext.BaseDirectory, "fixtures", "storage", "sqlcipher4.db"), path);
+
             try
             {
                 var source = new UriBuilder(Uri.UriSchemeFile, string.Empty) { Path = path }.Uri.AbsoluteUri;
                 var settings = new SqliteConnectionStringBuilder
                 {
-                    DataSource = source + "?cipher=sqlcipher&legacy=4&mode=rw", Password = "compatibility-test-key", Pooling = false
+                    DataSource = source + "?cipher=sqlcipher&legacy=4&mode=rw",
+                    Password = "compatibility-test-key",
+                    Pooling = false
                 };
                 await using var provider = CreateProvider(settings.ToString());
                 await using var connection = await provider.GetRequiredService<SqliteConnectionFactory>().CreateConnectionAsync();
@@ -98,7 +114,10 @@ internal static class SqliteEncryptionChecks
                     throw new InvalidOperationException("Explicit SQLCipher options did not open legacy data.");
                 }
             }
-            finally { DeleteDatabase(path); }
+            finally
+            {
+                DeleteDatabase(path);
+            }
         });
 
         await run("Storage: encrypted database survives reopen and rejects missing or incorrect keys", async () =>
@@ -110,6 +129,7 @@ internal static class SqliteEncryptionChecks
                 Password = Guid.NewGuid().ToString("N"),
                 Pooling = false
             };
+
             try
             {
                 // Use the production factory, including schema migration and provider selection.
@@ -157,6 +177,7 @@ internal static class SqliteEncryptionChecks
                 {
                     var invalid = new SqliteConnectionStringBuilder(connectionString.ToString()) { Password = invalidPassword };
                     await using var connection = new SqliteConnection(invalid.ToString());
+
                     try
                     {
                         await connection.OpenAsync();
@@ -178,6 +199,10 @@ internal static class SqliteEncryptionChecks
         });
     }
 
+    /// <summary>
+    /// Creates provider from the supplied inputs.
+    /// </summary>
+    /// <param name="connectionString">The connection string used for SQLite encryption.</param>
     private static ServiceProvider CreateProvider(string connectionString)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
@@ -191,6 +216,11 @@ internal static class SqliteEncryptionChecks
         return services.BuildServiceProvider();
     }
 
+    /// <summary>
+    /// Handles scalar SQLite encryption.
+    /// </summary>
+    /// <param name="connection">The open database connection used for this operation.</param>
+    /// <param name="sql">The SQL used for SQLite encryption.</param>
     private static async Task<string?> Scalar(SqliteConnection connection, string sql)
     {
         await using var command = connection.CreateCommand();
@@ -198,9 +228,14 @@ internal static class SqliteEncryptionChecks
         return Convert.ToString(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);
     }
 
+    /// <summary>
+    /// Removes database from the current data.
+    /// </summary>
+    /// <param name="path">The path used for SQLite encryption.</param>
     private static void DeleteDatabase(string path)
     {
         SqliteConnection.ClearAllPools();
+
         foreach (var suffix in new[] { "", "-wal", "-shm" })
         {
             File.Delete(path + suffix);

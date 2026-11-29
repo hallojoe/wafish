@@ -25,16 +25,24 @@ public class RedisRateLimitPlugin : IGatewayPlugin
             """)],
         "Route-scoped distributed rate limiting with Redis-backed atomic counters.");
 
+    /// <inheritdoc/>
     public void ConfigureServices(IServiceCollection services, object? pluginOptions = null)
     {
         services.AddOptions<RedisRateLimitStoreOptions>().BindConfiguration("Gateway:RateLimit:Redis");
         services.AddSingleton<IDistributedRateLimitStore, RedisLuaRateLimitStore>();
     }
 
-    public void ConfigureMiddleware(IApplicationBuilder app) { }
+    /// <inheritdoc/>
+    public void ConfigureMiddleware(IApplicationBuilder app)
+    {
+    }
 
+    /// <inheritdoc/>
     public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline) =>
         proxyPipeline.UseMiddleware<RedisRateLimitMiddleware>();
 
-    public void ConfigureDashboard(IPluginDashboardBuilder builder) { }
+    /// <inheritdoc/>
+    public void ConfigureDashboard(IPluginDashboardBuilder builder)
+    {
+    }
 }

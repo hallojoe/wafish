@@ -15,21 +15,39 @@ namespace Wafish.Dashboard.Modules.GatewayConfig.Controllers;
 /// </summary>
 public abstract class ConfigControllerBase : ControllerBase
 {
-    /// <summary>Configuration persistence service (export/import/snapshot/history/rollback).</summary>
+    /// <summary>
+    /// Configuration persistence service (export/import/snapshot/history/rollback).
+    /// </summary>
     protected readonly IConfigPersistenceService PersistenceService;
 
-    /// <summary>Dynamic YARP configuration service (live route/cluster CRUD).</summary>
+    /// <summary>
+    /// Dynamic YARP configuration service (live route/cluster CRUD).
+    /// </summary>
     protected readonly IDynamicYarpConfigService DynamicConfig;
 
-    /// <summary>Memory cache for dashboard query cache keys.</summary>
+    /// <summary>
+    /// Memory cache for dashboard query cache keys.
+    /// </summary>
     protected readonly IMemoryCache MemoryCache;
 
-    /// <summary>Async snapshot queue scheduler.</summary>
+    /// <summary>
+    /// Async snapshot queue scheduler.
+    /// </summary>
     protected readonly IConfigSnapshotScheduler SnapshotScheduler;
 
-    /// <summary>Configuration history options monitor.</summary>
+    /// <summary>
+    /// Configuration history options monitor.
+    /// </summary>
     protected readonly IOptionsMonitor<ConfigHistoryOptions> ConfigHistoryOptions;
 
+    /// <summary>
+    /// Creates an instance of <see cref="ConfigControllerBase"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="persistenceService">The persistence service used for config controller base.</param>
+    /// <param name="dynamicConfig">The dynamic config used for config controller base.</param>
+    /// <param name="memoryCache">The memory cache used for config controller base.</param>
+    /// <param name="snapshotScheduler">The snapshot scheduler used for config controller base.</param>
+    /// <param name="configHistoryOptions">The options that supply settings for config controller base.</param>
     protected ConfigControllerBase(
         IConfigPersistenceService persistenceService,
         IDynamicYarpConfigService dynamicConfig,
@@ -57,6 +75,7 @@ public abstract class ConfigControllerBase : ControllerBase
     /// <summary>
     /// Queue or execute a low-risk snapshot based on configured options.
     /// </summary>
+    /// <param name="description">The description used for config controller base.</param>
     protected async Task SnapshotLowRiskMutationAsync(string description)
     {
         var options = ConfigHistoryOptions.CurrentValue;
@@ -86,6 +105,9 @@ public abstract class ConfigControllerBase : ControllerBase
     /// <summary>
     /// Checks whether a JSON element contains a property whose value differs from the expected ID.
     /// </summary>
+    /// <param name="config">The config used for config controller base.</param>
+    /// <param name="expectedId">The expected ID used for config controller base.</param>
+    /// <param name="propertyNames">The property names used for config controller base.</param>
     protected static bool ContainsDifferentId(JsonElement config, string expectedId, params string[] propertyNames)
     {
         foreach (var propertyName in propertyNames)
@@ -99,6 +121,7 @@ public abstract class ConfigControllerBase : ControllerBase
                 }
             }
         }
+
         return false;
     }
 
@@ -106,7 +129,9 @@ public abstract class ConfigControllerBase : ControllerBase
     /// Ensures the cluster referenced by a route exists. If it does not and the payload carries
     /// a "destinations" object, the cluster is created from those destinations.
     /// </summary>
-    protected global::Yarp.ReverseProxy.Configuration.ClusterConfig? BuildImplicitCluster(string clusterId, JsonElement config)
+    /// <param name="clusterId">The configured ID of the destination cluster.</param>
+    /// <param name="config">The config used for config controller base.</param>
+    protected Yarp.ReverseProxy.Configuration.ClusterConfig? BuildImplicitCluster(string clusterId, JsonElement config)
     {
         if (DynamicConfig.GetCluster(clusterId) != null)
         {
@@ -124,6 +149,7 @@ public abstract class ConfigControllerBase : ControllerBase
         }
 
         var destinations = new Dictionary<string, string>();
+
         foreach (var dest in destsProp.EnumerateObject())
         {
             var address = dest.Value.ValueKind == JsonValueKind.String
@@ -139,11 +165,11 @@ public abstract class ConfigControllerBase : ControllerBase
             }
         }
 
-        return destinations.Count == 0 ? null : new global::Yarp.ReverseProxy.Configuration.ClusterConfig
+        return destinations.Count == 0 ? null : new Yarp.ReverseProxy.Configuration.ClusterConfig
         {
             ClusterId = clusterId,
             Destinations = destinations.ToDictionary(d => d.Key,
-                d => new global::Yarp.ReverseProxy.Configuration.DestinationConfig { Address = d.Value })
+                d => new Yarp.ReverseProxy.Configuration.DestinationConfig { Address = d.Value })
         };
     }
 }

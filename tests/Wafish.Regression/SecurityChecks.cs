@@ -27,8 +27,15 @@ using Yarp.ReverseProxy.Configuration;
 using Yarp.ReverseProxy.Forwarder;
 using Yarp.ReverseProxy.Model;
 
+/// <summary>
+/// Verifies security behavior in the regression runner.
+/// </summary>
 internal static class SecurityChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for security.
+    /// </summary>
+    /// <param name="run">The run used for security.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
         await run("Security: disabled registration removes REST and gRPC endpoints", async () =>
@@ -94,10 +101,19 @@ internal static class SecurityChecks
             })
             {
                 using var provider = AuthProvider(settings);
-                try { _ = provider.GetRequiredService<IOptions<GatewayApiAuthOptions>>().Value; }
-                catch (OptionsValidationException) { continue; }
+
+                try
+                {
+                    _ = provider.GetRequiredService<IOptions<GatewayApiAuthOptions>>().Value;
+                }
+                catch (OptionsValidationException)
+                {
+                    continue;
+                }
+
                 throw new InvalidOperationException("Unsafe gateway authentication configuration was accepted.");
             }
+
             return Task.CompletedTask;
         });
         await run("Security: gRPC accepts only credentials for its configured mode", async () =>
@@ -111,6 +127,7 @@ internal static class SecurityChecks
                 using var provider = services.BuildServiceProvider();
                 var type = typeof(GatewaySnapshot).Assembly.GetType("Wafish.Services.GrpcAuthInterceptor", true)!;
                 var interceptor = (Interceptor)ActivatorUtilities.CreateInstance(provider, type);
+
                 foreach (var credential in new[] { "missing", "wrong", "key", "basic", "bearer", "jwt" })
                 {
                     var headers = new Metadata();
@@ -141,17 +158,24 @@ internal static class SecurityChecks
 
                     var expected = mode switch { GatewayApiAuthMode.ApiKey => credential == "key", GatewayApiAuthMode.BasicAuth => credential == "basic", _ => credential == "jwt" };
                     var called = false;
+
                     try
                     {
                         await interceptor.UnaryServerHandler(new object(), new CallContext(headers), (_, _) =>
-                        { called = true; return Task.FromResult(new object()); });
+                        {
+                            called = true;
+                            return Task.FromResult(new object());
+                        });
                         Check(expected && called);
                     }
                     catch (RpcException ex) when (ex.StatusCode == StatusCode.Unauthenticated)
-                    { Check(!expected && !called); }
+                    {
+                        Check(!expected && !called);
+                    }
                 }
             }
         });
+
         foreach (var directive in new[] { "private", "no-store", "private=\"Authorization\"" })
         {
             await run($"Security: cache excludes {directive} responses", async () =>
@@ -169,6 +193,7 @@ internal static class SecurityChecks
             Check(await fixture.RequestAsync("Alice") == "Alice");
             Check(await fixture.RequestAsync("Bob") == "Bob");
         });
+
         foreach (var identity in new[] { "authorization", "cookie", "principal" })
         {
             await run($"Security: {identity} bypasses cache reads and writes", async () =>
@@ -191,6 +216,10 @@ internal static class SecurityChecks
         });
     }
 
+    /// <summary>
+    /// Creates app from the supplied inputs.
+    /// </summary>
+    /// <param name="registration">The registration used for security.</param>
     private static WebApplication CreateApp(bool registration)
     {
         var builder = WebApplication.CreateBuilder();
@@ -203,6 +232,10 @@ internal static class SecurityChecks
         return builder.Build();
     }
 
+    /// <summary>
+    /// Handles auth provider.
+    /// </summary>
+    /// <param name="settings">The settings used for security.</param>
     private static ServiceProvider AuthProvider(Dictionary<string, string?> settings)
     {
         var services = new ServiceCollection();
@@ -211,6 +244,10 @@ internal static class SecurityChecks
         return services.BuildServiceProvider();
     }
 
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="condition">The condition that must be true for the check to pass.</param>
     private static void Check(bool condition)
     {
         if (!condition)
@@ -219,9 +256,17 @@ internal static class SecurityChecks
         }
     }
 
+    /// <summary>
+    /// Coordinates call context operations for the test host.
+    /// </summary>
     internal sealed class CallContext : ServerCallContext
     {
         private readonly Metadata headers;
+
+        /// <summary>
+        /// Creates an instance of <see cref="CallContext"/> with the supplied inputs.
+        /// </summary>
+        /// <param name="headers">The HTTP headers used for this operation.</param>
         public CallContext(Metadata headers)
         {
             this.headers = headers;
@@ -242,10 +287,23 @@ internal static class SecurityChecks
         protected override Status StatusCore { get; set; }
         protected override WriteOptions? WriteOptionsCore { get; set; }
         protected override AuthContext AuthContextCore => new("test", new Dictionary<string, List<AuthProperty>>());
+
+        /// <summary>
+        /// Rejects attempts to create propagation token core because this type does not support that operation.
+        /// </summary>
+        /// <param name="options">The options used for call context.</param>
         protected override ContextPropagationToken CreatePropagationTokenCore(ContextPropagationOptions? options) => throw new NotSupportedException();
+
+        /// <summary>
+        /// Writes response headers async core to the supplied destination.
+        /// </summary>
+        /// <param name="responseHeaders">The response headers used for call context.</param>
         protected override Task WriteResponseHeadersAsyncCore(Metadata responseHeaders) => Task.CompletedTask;
     }
 
+    /// <summary>
+    /// Coordinates cache fixture operations for the test host.
+    /// </summary>
     private sealed class CacheFixture : IDisposable
     {
         private readonly ResponseCacheStore _cache = new(Options.Create(new ResponseCacheBudgetOptions()));
@@ -253,6 +311,11 @@ internal static class SecurityChecks
         private readonly RouteConfig _route = new() { RouteId = "test-route", Match = new() { Path = "/test" } };
         public int UpstreamCalls { get; private set; }
 
+        /// <summary>
+        /// Creates an instance of <see cref="CacheFixture"/> with the supplied inputs.
+        /// </summary>
+        /// <param name="directive">The directive used for cache fixture.</param>
+        /// <param name="setCookie">The set cookie used for cache fixture.</param>
         public CacheFixture(string directive, bool setCookie = false)
         {
             var publisher = new GatewaySnapshotPublisher();
@@ -277,6 +340,11 @@ internal static class SecurityChecks
             }, _cache, plans);
         }
 
+        /// <summary>
+        /// Handles request cache fixture.
+        /// </summary>
+        /// <param name="body">The body used for cache fixture.</param>
+        /// <param name="identity">The optional identity for this operation.</param>
         public async Task<string> RequestAsync(string body, string? identity = null)
         {
             var context = new DefaultHttpContext();
@@ -306,6 +374,9 @@ internal static class SecurityChecks
             return Encoding.UTF8.GetString(output.ToArray());
         }
 
-        public void Dispose() { }
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+        }
     }
 }

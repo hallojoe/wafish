@@ -2,8 +2,18 @@ using Microsoft.Extensions.Configuration;
 
 namespace Wafish.AppHost;
 
+/// <summary>
+/// Adds the resources needed to run the direct visitor login sample in Aspire.
+/// </summary>
 internal static class DirectLoginResources
 {
+    /// <summary>
+    /// Adds direct login to the current configuration or collection.
+    /// </summary>
+    /// <param name="builder">The host builder to configure.</param>
+    /// <param name="topology">The topology used for direct login resources.</param>
+    /// <param name="github">The github used for direct login resources.</param>
+    /// <param name="google">The google used for direct login resources.</param>
     internal static void AddDirectLogin(this IDistributedApplicationBuilder builder, TopologyState topology, bool github, bool google)
     {
         var port = builder.Configuration.GetValue("ExternalLogin:GatewayPort", 7443);
@@ -41,17 +51,29 @@ internal static class DirectLoginResources
             .WithEnvironment("Gateway__ExternalLogin__Sites__0__ApiTargets__0__TokenMode", "WafishIssued")
             .WithEnvironment("Gateway__ExternalLogin__Sites__0__ApiTargets__0__ApplicationPolicy", "support-user")
             .WithHttpHealthCheck("/ready", endpointName: "https")
-            .WithUrlForEndpoint("https", url => { url.Url = "/"; url.DisplayText = github && google ? "GitHub and Google visitor login" : github ? "GitHub visitor login" : "Google visitor login"; })
+            .WithUrlForEndpoint("https", url =>
+{
+    url.Url = "/";
+    url.DisplayText = github && google ? "GitHub and Google visitor login" : github ? "GitHub visitor login" : "Google visitor login";
+})
             .WaitFor(sessions).WaitFor(site).WaitFor(api);
         var index = 0;
-        if (github) AddProvider("github", "GitHub", index++);
+        if (github)
+        {
+            AddProvider("github", "GitHub", index++);
+        }
+
         if (google)
         {
             AddProvider("google", "Oidc", index);
             gateway.WithEnvironment($"Gateway__ExternalLogin__Sites__0__Providers__{index}__Authority", "https://accounts.google.com");
+
             foreach (var (scope, scopeIndex) in new[] { "openid", "profile", "email" }.Select((scope, scopeIndex) => (scope, scopeIndex)))
+            {
                 gateway.WithEnvironment($"Gateway__ExternalLogin__Sites__0__Providers__{index}__Scopes__{scopeIndex}", scope);
+            }
         }
+
         void AddProvider(string id, string type, int providerIndex)
         {
             var key = $"Gateway__ExternalLogin__Sites__0__Providers__{providerIndex}__";

@@ -4,8 +4,16 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Wafish.AppHost;
 
+/// <summary>
+/// Configures the optional local SonarQube environment for repository analysis.
+/// </summary>
 internal static class SonarQubeResources
 {
+    /// <summary>
+    /// Adds sonar qube to the current configuration or collection.
+    /// </summary>
+    /// <param name="builder">The host builder to configure.</param>
+    /// <param name="topology">The topology used for sonar qube resources.</param>
     public static IResourceBuilder<ContainerResource> AddSonarQube(this IDistributedApplicationBuilder builder, TopologyState topology)
     {
         var password = builder.AddParameter(topology.Parameter("sonar-db-password"),

@@ -10,8 +10,15 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
+/// <summary>
+/// Verifies security boundary behavior in the regression runner.
+/// </summary>
 internal static class SecurityBoundaryChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for security boundary.
+    /// </summary>
+    /// <param name="run">The run used for security boundary.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
         await run("Security: network policy rejects remote HTTP and anonymous forwarding", () =>
@@ -46,6 +53,7 @@ internal static class SecurityBoundaryChecks
             var secret = new string('s', 32);
             Check(DashboardJwtHelper.ValidateToken(DashboardJwtHelper.GenerateToken("operator", secret), secret).Valid);
             var expiry = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 60;
+
             foreach (var payload in new object[]
             {
                 new { sub = "operator", iss = "Wafish.Dashboard" },
@@ -68,6 +76,7 @@ internal static class SecurityBoundaryChecks
             var service = new DashboardAuthorizationService(Options.Create(new DashboardOptions
             { RoutePrefix = "ops", Auth = new() { AuthMode = DashboardAuthMode.DefaultJwt, JwtSecret = secret } }),
                 NullLogger<DashboardAuthorizationService>.Instance);
+
             foreach (var path in new[] { "/ops/hubs/traffic", "/ops/hubs/overview", "/ops/hubs/overview/extra", "/other/hubs/overview", "/ops/api/hubs/overview" })
             {
                 var context = Context();
@@ -78,6 +87,9 @@ internal static class SecurityBoundaryChecks
         });
     }
 
+    /// <summary>
+    /// Handles context security boundary.
+    /// </summary>
     private static DefaultHttpContext Context()
     {
         var context = new DefaultHttpContext();
@@ -87,13 +99,27 @@ internal static class SecurityBoundaryChecks
         context.Request.Scheme = "http";
         return context;
     }
+
+    /// <summary>
+    /// Handles token security boundary.
+    /// </summary>
+    /// <param name="payload">The payload used for security boundary.</param>
+    /// <param name="secret">The secret used for security boundary.</param>
+    /// <param name="algorithm">The algorithm used for security boundary.</param>
     private static string Token(object payload, string secret, string algorithm = "HS256")
     {
         static string Encode(byte[] value) => Convert.ToBase64String(value).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         var input = Encode(JsonSerializer.SerializeToUtf8Bytes(new { alg = algorithm, typ = "JWT" })) + "." + Encode(JsonSerializer.SerializeToUtf8Bytes(payload));
         return input + "." + Encode(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(input)));
     }
-    private static void Check(bool value) { if (!value)
+
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="value">The value used for security boundary.</param>
+    private static void Check(bool value)
+    {
+        if (!value)
         {
             throw new Exception("Security boundary assertion failed.");
         }

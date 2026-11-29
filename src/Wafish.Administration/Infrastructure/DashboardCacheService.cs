@@ -26,6 +26,11 @@ public class DashboardCacheService
     private static readonly TimeSpan ClustersCacheDuration = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan InfoCacheDuration = TimeSpan.FromMinutes(1);
 
+    /// <summary>
+    /// Creates an instance of <see cref="DashboardCacheService"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="memoryCache">The memory cache used for dashboard cache.</param>
+    /// <param name="outputCache">The optional output cache for this operation.</param>
     public DashboardCacheService(IMemoryCache memoryCache, IOutputCacheStore? outputCache = null)
     {
         _memoryCache = memoryCache;
@@ -35,6 +40,8 @@ public class DashboardCacheService
     /// <summary>
     /// Gets or creates cached statistics data.
     /// </summary>
+    /// <param name="factory">The factory used for dashboard cache.</param>
+    /// <param name="ct">A token that cancels the read.</param>
     public async Task<T?> GetOrCreateStatsAsync<T>(Func<Task<T>> factory, CancellationToken ct = default)
     {
         var key = StatsKey + "data";
@@ -51,6 +58,8 @@ public class DashboardCacheService
     /// <summary>
     /// Gets or creates cached routes data.
     /// </summary>
+    /// <param name="factory">The factory used for dashboard cache.</param>
+    /// <param name="ct">A token that cancels the read.</param>
     public async Task<T?> GetOrCreateRoutesAsync<T>(Func<Task<T>> factory, CancellationToken ct = default)
     {
         var key = RoutesKey + "data";
@@ -67,6 +76,8 @@ public class DashboardCacheService
     /// <summary>
     /// Gets or creates cached clusters data.
     /// </summary>
+    /// <param name="factory">The factory used for dashboard cache.</param>
+    /// <param name="ct">A token that cancels the read.</param>
     public async Task<T?> GetOrCreateClustersAsync<T>(Func<Task<T>> factory, CancellationToken ct = default)
     {
         var key = ClustersKey + "data";
@@ -83,6 +94,8 @@ public class DashboardCacheService
     /// <summary>
     /// Gets or creates cached dashboard info.
     /// </summary>
+    /// <param name="factory">The factory used for dashboard cache.</param>
+    /// <param name="ct">A token that cancels the read.</param>
     public async Task<T?> GetOrCreateInfoAsync<T>(Func<Task<T>> factory, CancellationToken ct = default)
     {
         var key = InfoKey + "data";
@@ -141,6 +154,7 @@ public static class DashboardCacheExtensions
     /// Note: <c>AddMemoryCache()</c> is already called by <c>AddWafishAdministration</c>
     /// and should NOT be called again here.
     /// </summary>
+    /// <param name="services">The host service collection that receives the registrations.</param>
     public static IServiceCollection AddDashboardCaching(this IServiceCollection services)
     {
         // Add output caching for API responses
@@ -165,6 +179,7 @@ public static class DashboardCacheExtensions
     /// <summary>
     /// Configures dashboard output caching middleware.
     /// </summary>
+    /// <param name="app">The application pipeline builder that receives middleware.</param>
     public static IApplicationBuilder UseDashboardOutputCache(this IApplicationBuilder app)
     {
         app.UseOutputCache();

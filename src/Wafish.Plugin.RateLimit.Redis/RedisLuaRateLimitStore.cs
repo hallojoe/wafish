@@ -6,12 +6,17 @@ using StackExchange.Redis;
 
 namespace Wafish.Plugin.RateLimit.Redis;
 
+/// <summary>
+/// Holds the settings that control Redis rate limit store.
+/// </summary>
 public sealed class RedisRateLimitStoreOptions
 {
     public string? ConnectionString { get; set; }
 }
 
-/// <summary>Atomic Redis counters. Availability is separate from the route's failure policy.</summary>
+/// <summary>
+/// Atomic Redis counters. Availability is separate from the route's failure policy.
+/// </summary>
 public sealed class RedisLuaRateLimitStore : IDistributedRateLimitStore, IDualWindowRateLimitStore, IAsyncDisposable
 {
     private readonly object _sync = new();
@@ -21,10 +26,24 @@ public sealed class RedisLuaRateLimitStore : IDistributedRateLimitStore, IDualWi
     private readonly TimeProvider _time;
     private readonly Func<string, Task<IConnectionMultiplexer>> _connect;
 
+    /// <summary>
+    /// Creates an instance of <see cref="RedisLuaRateLimitStore"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="logger">The logger used to record events and failures.</param>
+    /// <param name="options">The options that supply settings for Redis lua rate limit store.</param>
     public RedisLuaRateLimitStore(ILogger<RedisLuaRateLimitStore> logger,
         IOptions<RedisRateLimitStoreOptions>? options = null)
-        : this(logger, options, TimeProvider.System, ConnectAsync) { }
+        : this(logger, options, TimeProvider.System, ConnectAsync)
+    {
+    }
 
+    /// <summary>
+    /// Creates an instance of <see cref="RedisLuaRateLimitStore"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="logger">The logger used to record events and failures.</param>
+    /// <param name="options">The options that supply settings for Redis lua rate limit store.</param>
+    /// <param name="time">The clock used to measure time and schedule delays.</param>
+    /// <param name="connect">The connect used for Redis lua rate limit store.</param>
     internal RedisLuaRateLimitStore(ILogger<RedisLuaRateLimitStore> logger,
         IOptions<RedisRateLimitStoreOptions>? options, TimeProvider time,
         Func<string, Task<IConnectionMultiplexer>> connect)
@@ -35,6 +54,9 @@ public sealed class RedisLuaRateLimitStore : IDistributedRateLimitStore, IDualWi
         _connect = connect;
     }
 
+    /// <summary>
+    /// Coordinates connection entry operations for the rate limit Redis plugin.
+    /// </summary>
     private sealed class ConnectionEntry
     {
         public Task<IConnectionMultiplexer>? Task { get; set; }
@@ -44,14 +66,28 @@ public sealed class RedisLuaRateLimitStore : IDistributedRateLimitStore, IDualWi
     private bool _disposed;
     private long _lastFailureLog;
 
+    /// <inheritdoc/>
     public ValueTask<DistributedRateLimitResult> TryAcquireAsync(string algorithm, string key, long limit,
         int windowSeconds, int burstBalance, string? redisConnectionString, CancellationToken cancellationToken = default)
         => TryAcquireCoreAsync(algorithm, key, limit, windowSeconds, burstBalance, redisConnectionString, cancellationToken);
 
+    /// <inheritdoc/>
     public ValueTask<DistributedRateLimitResult> TryAcquireDualWindowAsync(string key, long limit, int windowSeconds,
         long burstLimit, int burstWindowSeconds, string? redisConnectionString, CancellationToken cancellationToken = default)
         => TryAcquireCoreAsync("DualWindow", key, limit, windowSeconds, 0, redisConnectionString, cancellationToken, burstLimit, burstWindowSeconds);
 
+    /// <summary>
+    /// Attempts to acquire core and reports whether it succeeds.
+    /// </summary>
+    /// <param name="algorithm">The algorithm used for Redis lua rate limit store.</param>
+    /// <param name="key">The key used for Redis lua rate limit store.</param>
+    /// <param name="limit">The maximum value the operation allows.</param>
+    /// <param name="windowSeconds">The window in seconds.</param>
+    /// <param name="burstBalance">The burst balance used for Redis lua rate limit store.</param>
+    /// <param name="redisConnectionString">The Redis connection string used for Redis lua rate limit store.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="burstLimit">The burst limit used for Redis lua rate limit store.</param>
+    /// <param name="burstWindowSeconds">The burst window in seconds.</param>
     private async ValueTask<DistributedRateLimitResult> TryAcquireCoreAsync(string algorithm, string key, long limit,
         int windowSeconds, int burstBalance, string? redisConnectionString, CancellationToken cancellationToken,
         long burstLimit = 0, int burstWindowSeconds = 0)
@@ -97,6 +133,7 @@ public sealed class RedisLuaRateLimitStore : IDistributedRateLimitStore, IDualWi
                 }
                 connection = entry.Task;
             }
+
             var multiplexer = await connection.WaitAsync(cancellationToken).ConfigureAwait(false);
             var name = algorithm.ToUpperInvariant();
             RedisValue[] values = name switch
@@ -108,7 +145,11 @@ public sealed class RedisLuaRateLimitStore : IDistributedRateLimitStore, IDualWi
                 _ => throw new ArgumentException("Unsupported Redis rate-limit algorithm.")
             };
             var policy = FormattableString.Invariant($"{name}:{limit}:{windowSeconds}:{Math.Max(0, burstBalance)}");
-            if (dual) policy = FormattableString.Invariant($"{name}:{limit}:{windowSeconds}:{burstLimit}:{burstWindowSeconds}");
+            if (dual)
+            {
+                policy = FormattableString.Invariant($"{name}:{limit}:{windowSeconds}:{burstLimit}:{burstWindowSeconds}");
+            }
+
             key += (dual ? ":v3-dual:" : ":v2:") + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(policy)));
             var script = name switch { "DUALWINDOW" => DualWindowScript, "SLIDINGWINDOW" => SlidingWindowScript, "TOKENBUCKET" => TokenBucketScript, _ => FixedWindowScript };
             var reply = (RedisResult[]?)await multiplexer.GetDatabase().ScriptEvaluateAsync(script, [(RedisKey)key], values).WaitAsync(cancellationToken);
@@ -119,13 +160,19 @@ public sealed class RedisLuaRateLimitStore : IDistributedRateLimitStore, IDualWi
 
             var allowed = (long)reply[0] == 1;
             if (dual)
+            {
                 return new(allowed, (long)reply[1], allowed ? Math.Max(0, (long)reply[2]) : 0,
                     allowed ? 0 : Math.Max(1, (long)reply[3]));
+            }
+
             var capacity = name == "TOKENBUCKET" ? limit + Math.Max(0, burstBalance) : limit;
             return new(allowed, capacity, allowed ? Math.Max(0, (long)reply[1]) : 0,
                 allowed ? 0 : Math.Max(1, (long)reply[2]));
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             var now = Environment.TickCount64;
@@ -139,12 +186,21 @@ public sealed class RedisLuaRateLimitStore : IDistributedRateLimitStore, IDualWi
         }
     }
 
+    /// <summary>
+    /// Handles connect owned.
+    /// </summary>
+    /// <param name="connectionString">The connection string used for Redis lua rate limit store.</param>
+    /// <param name="entry">The entry used for Redis lua rate limit store.</param>
     private async Task<IConnectionMultiplexer> ConnectOwnedAsync(string connectionString, ConnectionEntry entry)
     {
         try
         {
             var connection = await _connect(connectionString).ConfigureAwait(false);
-            lock (_sync) { entry.Failures = 0; }
+            lock (_sync)
+            {
+                entry.Failures = 0;
+            }
+
             return connection;
         }
         catch
@@ -154,10 +210,15 @@ public sealed class RedisLuaRateLimitStore : IDistributedRateLimitStore, IDualWi
                 entry.Failures = Math.Min(6, entry.Failures + 1);
                 entry.FailedAt = _time.GetTimestamp();
             }
+
             throw;
         }
     }
 
+    /// <summary>
+    /// Handles connect Redis lua rate limit store.
+    /// </summary>
+    /// <param name="connectionString">The connection string used for Redis lua rate limit store.</param>
     private static async Task<IConnectionMultiplexer> ConnectAsync(string connectionString)
     {
         var config = ConfigurationOptions.Parse(connectionString);
@@ -169,20 +230,30 @@ public sealed class RedisLuaRateLimitStore : IDistributedRateLimitStore, IDualWi
         return await ConnectionMultiplexer.ConnectAsync(config).ConfigureAwait(false);
     }
 
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         Task<IConnectionMultiplexer>[] connections;
         lock (_sync)
         {
-            if (_disposed) { return; }
+            if (_disposed)
+            {
+                return;
+            }
+
             _disposed = true;
             connections = _connections.Values.Select(c => c.Task!).ToArray();
             _connections.Clear();
         }
+
         foreach (var connection in connections)
         {
-            try { await (await connection.ConfigureAwait(false)).DisposeAsync().ConfigureAwait(false); }
-            catch (Exception) { /* A failed connection owns no usable multiplexer. */ }
+            try
+            {
+                await (await connection.ConfigureAwait(false)).DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception)
+            { /* A failed connection owns no usable multiplexer. */ }
         }
     }
 
@@ -285,5 +356,4 @@ public sealed class RedisLuaRateLimitStore : IDistributedRateLimitStore, IDualWi
         end
         return {allowed, math.floor(tokens), retry}
         """;
-
 }

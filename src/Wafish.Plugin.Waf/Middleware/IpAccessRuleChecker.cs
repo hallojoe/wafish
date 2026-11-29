@@ -12,6 +12,7 @@ public sealed class IpAccessRuleChecker : IWafRuleChecker
     public string RuleId => "ip-access";
     public static readonly IpAccessRuleChecker Instance = new();
 
+    /// <inheritdoc/>
     public WafCheckResult Check(WafCheckContext context)
     {
         if (!context.Options.EnableIpCheck)

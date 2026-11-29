@@ -16,6 +16,11 @@ public sealed class SqliteWebhookDeliveryRecordRepository : IWebhookDeliveryReco
     private bool _initialized;
     private readonly SemaphoreSlim _initLock = new(1, 1);
 
+    /// <summary>
+    /// Creates an instance of <see cref="SqliteWebhookDeliveryRecordRepository"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="connections">The connections used for SQLite webhook delivery record.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public SqliteWebhookDeliveryRecordRepository(
         SqliteConnectionFactory connections,
         ILogger<SqliteWebhookDeliveryRecordRepository> logger)
@@ -24,6 +29,10 @@ public sealed class SqliteWebhookDeliveryRecordRepository : IWebhookDeliveryReco
         _logger = logger;
     }
 
+    /// <summary>
+    /// Initializes the component on first use.
+    /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async ValueTask EnsureInitializedAsync(CancellationToken ct)
     {
         if (_initialized)
@@ -32,6 +41,7 @@ public sealed class SqliteWebhookDeliveryRecordRepository : IWebhookDeliveryReco
         }
 
         await _initLock.WaitAsync(ct);
+
         try
         {
             if (_initialized)
@@ -42,7 +52,10 @@ public sealed class SqliteWebhookDeliveryRecordRepository : IWebhookDeliveryReco
             await SqliteRepositoryInitializer.EnsureTableExistsAsync(_connections, "webhook_delivery_records", ct);
             _initialized = true;
         }
-        finally { _initLock.Release(); }
+        finally
+        {
+            _initLock.Release();
+        }
     }
 
     /// <inheritdoc />
@@ -102,6 +115,7 @@ public sealed class SqliteWebhookDeliveryRecordRepository : IWebhookDeliveryReco
 
         var result = new List<WebhookDeliveryRecord>();
         await using var reader = await cmd.ExecuteReaderAsync(ct);
+
         while (await reader.ReadAsync(ct))
         {
             result.Add(new WebhookDeliveryRecord
@@ -117,6 +131,7 @@ public sealed class SqliteWebhookDeliveryRecordRepository : IWebhookDeliveryReco
                 CreatedAt = DateTime.TryParse(reader.GetString(8), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var createdAt) ? createdAt : DateTime.UtcNow
             });
         }
+
         return result;
     }
 

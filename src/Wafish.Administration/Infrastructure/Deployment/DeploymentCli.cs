@@ -13,6 +13,7 @@ public static class DeploymentCli
     /// Parse deployment-related CLI arguments and inject them into the configuration.
     /// Supported flags: <c>--deployment</c>, <c>--proxy-url</c>, <c>--dashboard-url</c>, <c>--admin-url</c>, <c>--health-url</c>.
     /// </summary>
+    /// <param name="builder">The host builder to configure.</param>
     public static WebApplicationBuilder ConfigureDeploymentCli(this WebApplicationBuilder builder)
     {
         var args = Environment.GetCommandLineArgs();
@@ -51,18 +52,23 @@ public static class DeploymentCli
         return builder;
     }
 
+    /// <summary>
+    /// Reads the supplied input as args.
+    /// </summary>
+    /// <param name="args">The args to parse.</param>
     private static Dictionary<string, string> ParseArgs(string[] args)
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        for (int i = 0; i < args.Length; i++)
+
+        for (var i = 0; i < args.Length; i++)
         {
             string? key = args[i] switch
             {
-                "--deployment"    => "deployment",
-                "--proxy-url"     => "proxy-url",
+                "--deployment" => "deployment",
+                "--proxy-url" => "proxy-url",
                 "--dashboard-url" => "dashboard-url",
-                "--admin-url"     => "admin-url",
-                "--health-url"    => "health-url",
+                "--admin-url" => "admin-url",
+                "--health-url" => "health-url",
                 _ => null
             };
             if (key != null && i + 1 < args.Length)
@@ -70,6 +76,7 @@ public static class DeploymentCli
                 result[key] = args[++i];
             }
         }
+
         return result;
     }
 }

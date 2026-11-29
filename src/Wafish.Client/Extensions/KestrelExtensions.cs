@@ -77,6 +77,9 @@ public static class KestrelExtensions
     /// <summary>
     /// Read all configuration sources and configure Kestrel endpoints.
     /// </summary>
+    /// <param name="configuration">The configuration source to read for this operation.</param>
+    /// <param name="options">The options used for kestrel.</param>
+    /// <param name="forceAnyIP">The force any IP used for kestrel.</param>
     private static void ConfigureFromAllSources(
         IConfiguration configuration,
         KestrelServerOptions options,
@@ -111,6 +114,8 @@ public static class KestrelExtensions
     /// <summary>
     /// Resolves the gRPC port from config (<c>Gateway:Grpc:Port</c>) or falls back to <c>mainPort + 1</c>.
     /// </summary>
+    /// <param name="configuration">The configuration source to read for this operation.</param>
+    /// <param name="mainPort">The main port used for kestrel.</param>
     private static int ResolveGrpcPort(IConfiguration? configuration, int mainPort)
     {
         if (configuration != null)
@@ -121,6 +126,7 @@ public static class KestrelExtensions
                 return configuredPort.Value;
             }
         }
+
         return mainPort + 1;
     }
 
@@ -129,6 +135,9 @@ public static class KestrelExtensions
     /// Kestrel automatically binds endpoints when Kestrel:Endpoints is present.
     /// Return true without adding ListenAnyIP again. Duplicate bindings cause address conflicts.
     /// </summary>
+    /// <param name="configuration">The configuration source to read for this operation.</param>
+    /// <param name="options">The options used for kestrel.</param>
+    /// <param name="forceAnyIP">The force any IP used for kestrel.</param>
     private static bool ConfigureFromKestrelSection(
         IConfiguration configuration,
         KestrelServerOptions options,
@@ -173,6 +182,9 @@ public static class KestrelExtensions
     /// <summary>
     /// Read and apply the "Urls" setting.
     /// </summary>
+    /// <param name="configuration">The configuration source to read for this operation.</param>
+    /// <param name="options">The options used for kestrel.</param>
+    /// <param name="forceAnyIP">The force any IP used for kestrel.</param>
     private static bool ConfigureFromUrls(
         IConfiguration configuration,
         KestrelServerOptions options,
@@ -185,6 +197,7 @@ public static class KestrelExtensions
         }
 
         var configured = false;
+
         foreach (var url in urls.Split(';', StringSplitOptions.RemoveEmptyEntries))
         {
             if (TryParseAndConfigure(url.Trim(), options, forceAnyIP, configuration))
@@ -199,6 +212,8 @@ public static class KestrelExtensions
     /// <summary>
     /// Read and apply the ASPNETCORE_URLS environment variable.
     /// </summary>
+    /// <param name="options">The options used for kestrel.</param>
+    /// <param name="forceAnyIP">The force any IP used for kestrel.</param>
     private static bool ConfigureFromEnvironment(
         KestrelServerOptions options,
         bool forceAnyIP)
@@ -210,6 +225,7 @@ public static class KestrelExtensions
         }
 
         var configured = false;
+
         foreach (var url in urls.Split(';', StringSplitOptions.RemoveEmptyEntries))
         {
             if (TryParseAndConfigure(url.Trim(), options, forceAnyIP, configuration: null))
@@ -227,6 +243,10 @@ public static class KestrelExtensions
     /// Kestrel in .NET 9 cannot negotiate HTTP/1.1 and HTTP/2 together without TLS.
     /// Set the gRPC port with <c>Gateway:Grpc:Port</c>. The default is the main port plus one.
     /// </summary>
+    /// <param name="url">The URL to parse.</param>
+    /// <param name="options">The options to parse.</param>
+    /// <param name="forceAnyIP">The force any IP to parse.</param>
+    /// <param name="configuration">The configuration source to read for this operation.</param>
     private static bool TryParseAndConfigure(
         string url,
         KestrelServerOptions options,
@@ -310,6 +330,10 @@ public static class KestrelExtensions
         return false;
     }
 
+    /// <summary>
+    /// Tests for the any address host condition.
+    /// </summary>
+    /// <param name="host">The host used for kestrel.</param>
     private static bool IsAnyAddressHost(string host) =>
         string.IsNullOrWhiteSpace(host) || host is "0.0.0.0" or "*" or "+" or "::" or "[::]";
 }

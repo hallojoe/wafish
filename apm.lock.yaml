@@ -5924,7 +5924,43 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:ba1ed2b456c109a97f75d2b20c5c1b7e92577bcad366fa283a008ac7f2057461
+  content_hash: sha256:1b0b2ddad2482b3e72563a0e0a560530a151c2888bb116839920bc3dc7c1d439
+- kind: project-relative
+  target: codex
+  value: .agents/skills/wafish-csharp-commenting
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/wafish-csharp-commenting/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:777efe7cbebda18caf69a4f69ae6dc65404d463aa15ced67c65daae6e7908595
+- kind: project-relative
+  target: codex
+  value: .agents/skills/wafish-csharp-style
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/wafish-csharp-style/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:b1ea122ee640eb26d8c65275d39a7c7ccd09085251a56374b57d610f288255ed
 - kind: project-relative
   target: codex
   value: .agents/skills/wafish-diagnostics
@@ -5960,7 +5996,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:4a60da8e593247eabc11b15a14cf679e2f112958b12dbea809df4d6071179f31
+  content_hash: sha256:b1e9c85e681157d518578c8ebeaf31e06a518a32d1464f97bb777086570af95c
 - kind: project-relative
   target: codex
   value: .agents/skills/wafish-plugin-development
@@ -6002,6 +6038,10 @@ local_deployed_files:
 - .agents/skills/wafish-benchmarks/SKILL.md
 - .agents/skills/wafish-build
 - .agents/skills/wafish-build/SKILL.md
+- .agents/skills/wafish-csharp-commenting
+- .agents/skills/wafish-csharp-commenting/SKILL.md
+- .agents/skills/wafish-csharp-style
+- .agents/skills/wafish-csharp-style/SKILL.md
 - .agents/skills/wafish-diagnostics
 - .agents/skills/wafish-diagnostics/SKILL.md
 - .agents/skills/wafish-packages
@@ -6012,8 +6052,10 @@ local_deployed_files:
 - .agents/skills/wafish-test/SKILL.md
 local_deployed_file_hashes:
   .agents/skills/wafish-benchmarks/SKILL.md: sha256:1861f78210980d8b444b529a43528a45d2da198ea7aa2fd96eae125801f8094f
-  .agents/skills/wafish-build/SKILL.md: sha256:ba1ed2b456c109a97f75d2b20c5c1b7e92577bcad366fa283a008ac7f2057461
+  .agents/skills/wafish-build/SKILL.md: sha256:1b0b2ddad2482b3e72563a0e0a560530a151c2888bb116839920bc3dc7c1d439
+  .agents/skills/wafish-csharp-commenting/SKILL.md: sha256:777efe7cbebda18caf69a4f69ae6dc65404d463aa15ced67c65daae6e7908595
+  .agents/skills/wafish-csharp-style/SKILL.md: sha256:b1ea122ee640eb26d8c65275d39a7c7ccd09085251a56374b57d610f288255ed
   .agents/skills/wafish-diagnostics/SKILL.md: sha256:48065448a1596db2b01b3c1ab2a2a61ff24fe66752e8c25190a6a9a67e7ac776
-  .agents/skills/wafish-packages/SKILL.md: sha256:4a60da8e593247eabc11b15a14cf679e2f112958b12dbea809df4d6071179f31
+  .agents/skills/wafish-packages/SKILL.md: sha256:b1e9c85e681157d518578c8ebeaf31e06a518a32d1464f97bb777086570af95c
   .agents/skills/wafish-plugin-development/SKILL.md: sha256:a803873eb4d5a299f83326561c2fe0fdd2fcb90d22706e5318acdd4b9893750c
   .agents/skills/wafish-test/SKILL.md: sha256:bb6809b11cb3d111445af949a3dba96f450d494d5456c8e8adc9bf9d1c72562a

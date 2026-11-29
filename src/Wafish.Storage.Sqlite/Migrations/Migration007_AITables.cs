@@ -3,13 +3,16 @@ using static Wafish.Storage.Sqlite.Migrations.MigrationHelper;
 
 namespace Wafish.Storage.Sqlite.Migrations;
 
-/// <summary>AI conversation history and analysis tables.</summary>
+/// <summary>
+/// AI conversation history and analysis tables.
+/// </summary>
 internal sealed class Migration007_AITables : ISchemaMigration
 {
     public int Version => 7;
     public string Id => "007_ai_tables";
     public string Description => "Create AI conversation and analysis tables";
 
+    /// <inheritdoc/>
     public Task UpAsync(SqliteConnection conn, SqliteTransaction transaction, CancellationToken ct)
         => ExecuteAsync(conn, transaction, """
             CREATE TABLE IF NOT EXISTS ai_conversations (

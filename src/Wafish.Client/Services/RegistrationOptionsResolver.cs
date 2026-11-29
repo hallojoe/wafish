@@ -12,18 +12,27 @@ namespace Wafish.Services;
 /// </summary>
 internal static class RegistrationOptionsResolver
 {
-    /// <summary>Determines whether registration is enabled.</summary>
+    /// <summary>
+    /// Determines whether registration is enabled.
+    /// </summary>
+    /// <param name="options">The options used for registration options resolver.</param>
     public static bool IsEnabled(GatewayRegistrationOptions options)
         => options.Enabled ?? (options.RegistrationEndpoints.Count > 0 || !string.IsNullOrWhiteSpace(options.GatewayUrl));
 
-    /// <summary>Gets the resolved route name.</summary>
+    /// <summary>
+    /// Gets the resolved route name.
+    /// </summary>
+    /// <param name="options">The options used for registration options resolver.</param>
     public static string GetRouteName(GatewayRegistrationOptions options)
     {
         return !string.IsNullOrWhiteSpace(options.RouteName)
             ? options.RouteName : Assembly.GetEntryAssembly()?.GetName().Name ?? "my-service";
     }
 
-    /// <summary>Gets the resolved cluster name.</summary>
+    /// <summary>
+    /// Gets the resolved cluster name.
+    /// </summary>
+    /// <param name="options">The options used for registration options resolver.</param>
     public static string GetClusterName(GatewayRegistrationOptions options)
     {
         return !string.IsNullOrWhiteSpace(options.ClusterName)
@@ -31,7 +40,10 @@ internal static class RegistrationOptionsResolver
             : (!string.IsNullOrWhiteSpace(options.RouteName) ? options.RouteName : Assembly.GetEntryAssembly()?.GetName().Name ?? "my-service");
     }
 
-    /// <summary>Gets the resolved match path.</summary>
+    /// <summary>
+    /// Gets the resolved match path.
+    /// </summary>
+    /// <param name="options">The options used for registration options resolver.</param>
     public static string GetMatchPath(GatewayRegistrationOptions options)
     {
         var path = !string.IsNullOrWhiteSpace(options.MatchPath) ? options.MatchPath : "/{**catch-all}";
@@ -47,6 +59,7 @@ internal static class RegistrationOptionsResolver
     /// Gets the resolved match paths (gRPC multi-path registration).
     /// Priority: MatchPaths (non-empty) > single MatchPath. Each path is normalized to start with '/'.
     /// </summary>
+    /// <param name="options">The options used for registration options resolver.</param>
     public static List<string> GetMatchPaths(GatewayRegistrationOptions options)
     {
         var paths = (options.MatchPaths ?? new List<string>())
@@ -63,7 +76,10 @@ internal static class RegistrationOptionsResolver
         return new List<string> { GetMatchPath(options) };
     }
 
-    /// <summary>Gets the configured extra destination addresses (normalized, may be empty).</summary>
+    /// <summary>
+    /// Gets the configured extra destination addresses (normalized, may be empty).
+    /// </summary>
+    /// <param name="options">The options used for registration options resolver.</param>
     public static List<string> GetExtraDestinationAddresses(GatewayRegistrationOptions options)
     {
         return (options.ExtraDestinationAddresses ?? new List<string>())
@@ -72,17 +88,29 @@ internal static class RegistrationOptionsResolver
             .ToList();
     }
 
-    /// <summary>Gets the configured registration metadata (never null).</summary>
+    /// <summary>
+    /// Gets the configured registration metadata (never null).
+    /// </summary>
+    /// <param name="options">The options used for registration options resolver.</param>
     public static Dictionary<string, string> GetMetadata(GatewayRegistrationOptions options)
         => options.Metadata ?? new Dictionary<string, string>();
 
-    /// <summary>Gets the resolved route order. Default: 50.</summary>
+    /// <summary>
+    /// Gets the resolved route order. Default: 50.
+    /// </summary>
+    /// <param name="options">The options used for registration options resolver.</param>
     public static int GetOrder(GatewayRegistrationOptions options) => options.Order ?? int.MaxValue;
 
-    /// <summary>Gets whether auto IP resolution is enabled. Default: true.</summary>
+    /// <summary>
+    /// Gets whether auto IP resolution is enabled. Default: true.
+    /// </summary>
+    /// <param name="options">The options used for registration options resolver.</param>
     public static bool GetAutoResolveIp(GatewayRegistrationOptions options) => options.AutoResolveIp ?? true;
 
-    /// <summary>Gets the HTTP timeout in seconds. Default: 5.</summary>
+    /// <summary>
+    /// Gets the HTTP timeout in seconds. Default: 5.
+    /// </summary>
+    /// <param name="options">The options used for registration options resolver.</param>
     public static int GetTimeoutSeconds(GatewayRegistrationOptions options) => options.TimeoutSeconds ?? 5;
 
     /// <summary>
@@ -90,6 +118,7 @@ internal static class RegistrationOptionsResolver
     /// 1. Custom Transforms (highest)
     /// 2. DownstreamPathPrefix
     /// </summary>
+    /// <param name="options">The options used for registration options resolver.</param>
     public static List<Dictionary<string, string>>? GetTransforms(GatewayRegistrationOptions options)
     {
         // Priority 1: User-defined custom transforms
@@ -110,7 +139,11 @@ internal static class RegistrationOptionsResolver
         return null;
     }
 
-    /// <summary>Resolves the destination address (auto-detects from Kestrel if not set).</summary>
+    /// <summary>
+    /// Resolves the destination address (auto-detects from Kestrel if not set).
+    /// </summary>
+    /// <param name="options">The options used for registration options resolver.</param>
+    /// <param name="sp">The service provider used to resolve dependencies.</param>
     public static string? GetDestinationAddress(GatewayRegistrationOptions options, IServiceProvider sp)
     {
         if (!string.IsNullOrWhiteSpace(options.DestinationAddress))
@@ -192,6 +225,9 @@ internal static class RegistrationOptionsResolver
         return preferHttps ? $"https://localhost:{port}" : $"http://localhost:{port}";
     }
 
-    /// <summary>Gets whether IP-based isolation is enabled.</summary>
+    /// <summary>
+    /// Gets whether IP-based isolation is enabled.
+    /// </summary>
+    /// <param name="options">The options used for registration options resolver.</param>
     public static bool UseIpIsolation(GatewayRegistrationOptions options) => options.UseIpIsolation ?? false;
 }

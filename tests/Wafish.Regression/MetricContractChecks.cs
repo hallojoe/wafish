@@ -2,8 +2,15 @@ using System.Diagnostics.Metrics;
 using Wafish.Plugin.Metrics;
 using Wafish.Plugins;
 
+/// <summary>
+/// Verifies metric contract behavior in the regression runner.
+/// </summary>
 internal static class MetricContractChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for metric contract.
+    /// </summary>
+    /// <param name="run">The run used for metric contract.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
         await run("Metric contracts: units, reset behavior, descriptors, and collector counts agree", () =>
@@ -12,7 +19,13 @@ internal static class MetricContractChecks
             using var listener = new MeterListener();
             var counts = new Dictionary<string, long>();
             var durations = new Dictionary<string, double>();
-            listener.InstrumentPublished = (instrument, owner) => { if (instrument.Meter.Name == "Wafish.Plugin.Metrics") owner.EnableMeasurementEvents(instrument); };
+            listener.InstrumentPublished = (instrument, owner) =>
+            {
+                if (instrument.Meter.Name == "Wafish.Plugin.Metrics")
+                {
+                    owner.EnableMeasurementEvents(instrument);
+                }
+            };
             listener.SetMeasurementEventCallback<long>((instrument, value, tags, state) =>
             {
                 Require(tags.Length == 1 && tags[0].Key.EndsWith(".id"), "Unexpected metric dimension.");
@@ -21,7 +34,8 @@ internal static class MetricContractChecks
             });
             listener.SetMeasurementEventCallback<double>((instrument, value, tags, state) =>
             {
-                Require(instrument.Unit == "s", "Duration export is not seconds."); durations[instrument.Name] = value;
+                Require(instrument.Unit == "s", "Duration export is not seconds.");
+                durations[instrument.Name] = value;
             });
             listener.Start();
             store.Record("r", "c", null, 200, 1_500_000, 12, 34);
@@ -40,5 +54,17 @@ internal static class MetricContractChecks
             return Task.CompletedTask;
         });
     }
-    private static void Require(bool value, string message) { if (!value) throw new Exception(message); }
+
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="value">The value used for metric contract.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
+    private static void Require(bool value, string message)
+    {
+        if (!value)
+        {
+            throw new Exception(message);
+        }
+    }
 }

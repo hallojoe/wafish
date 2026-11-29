@@ -24,6 +24,9 @@ using Microsoft.Extensions.Logging;
 
 internal sealed partial class AdministrationRegressionSuite
 {
+    /// <summary>
+    /// Checks the required conditions for two factor persistence.
+    /// </summary>
     private async Task CheckTwoFactorPersistenceAsync()
     {
         await Check("Two-factor state persists privately and fails on corruption or write failure", () =>
@@ -36,65 +39,95 @@ internal sealed partial class AdministrationRegressionSuite
             {
                 Require((File.GetUnixFileMode(statePath) & (UnixFileMode.GroupRead | UnixFileMode.OtherRead | UnixFileMode.GroupWrite | UnixFileMode.OtherWrite)) == 0, "TOTP secret permissions are too broad.");
             }
-    
+
             foreach (var invalid in new[] { "{", "{}", "null", "{\"Enabled\":true,\"Secret\":null}" })
             {
                 File.WriteAllText(statePath, invalid);
-                bool failed = false;
-                try { TwoFactorStateStore.Read(statePath, new(false, null)); } catch { failed = true; }
+                var failed = false;
+
+                try
+                {
+                    TwoFactorStateStore.Read(statePath, new(false, null));
+                }
+                catch
+                {
+                    failed = true;
+                }
+
                 Require(failed, "Corrupted state disabled two-factor authentication.");
             }
+
             var failedWrite = false;
-            try { TwoFactorStateStore.Write(path, new(true, secret)); } catch { failedWrite = true; }
+
+            try
+            {
+                TwoFactorStateStore.Write(path, new(true, secret));
+            }
+            catch
+            {
+                failedWrite = true;
+            }
+
             Require(failedWrite, "Failed persistence reported success.");
             File.Delete(statePath);
             return Task.CompletedTask;
         });
     }
 
+    /// <summary>
+    /// Checks the required conditions for API key access.
+    /// </summary>
+    /// <param name="host">The host used for administration regression suite.</param>
+    /// <param name="client">The HTTP client used to send requests.</param>
     private async Task CheckApiKeyAccessAsync(WebApplication host, HttpClient client)
     {
-            await Check("Administration rejects missing and invalid API credentials", async () =>
+        await Check("Administration rejects missing and invalid API credentials", async () =>
+        {
+            Require((await client.GetAsync("/ops/api/info")).StatusCode == HttpStatusCode.Unauthorized, "Anonymous access succeeded.");
+            Require((await client.GetAsync("/api/gateway/routes")).StatusCode == HttpStatusCode.Unauthorized, "Registration REST allowed anonymous access.");
+
+            foreach (var hub in new[] { "traffic", "overview" })
             {
-                Require((await client.GetAsync("/ops/api/info")).StatusCode == HttpStatusCode.Unauthorized, "Anonymous access succeeded.");
-                Require((await client.GetAsync("/api/gateway/routes")).StatusCode == HttpStatusCode.Unauthorized, "Registration REST allowed anonymous access.");
-                foreach (var hub in new[] { "traffic", "overview" })
-                {
-                    Require((await client.PostAsync("/ops/hubs/" + hub + "/negotiate?negotiateVersion=1", null)).StatusCode == HttpStatusCode.Unauthorized,
-                        "Anonymous hub negotiation succeeded.");
-                }
-    
-                client.DefaultRequestHeaders.Add("X-Api-Key", "incorrect-key");
-                Require((await client.GetAsync("/ops/api/info")).StatusCode == HttpStatusCode.Unauthorized, "Invalid credential succeeded.");
-                client.DefaultRequestHeaders.Remove("X-Api-Key");
-            });
-            client.DefaultRequestHeaders.Add("X-Api-Key", key);
-            await Check("AI and MCP configuration cannot activate unregistered services", async () =>
+                Require((await client.PostAsync("/ops/hubs/" + hub + "/negotiate?negotiateVersion=1", null)).StatusCode == HttpStatusCode.Unauthorized,
+                    "Anonymous hub negotiation succeeded.");
+            }
+
+            client.DefaultRequestHeaders.Add("X-Api-Key", "incorrect-key");
+            Require((await client.GetAsync("/ops/api/info")).StatusCode == HttpStatusCode.Unauthorized, "Invalid credential succeeded.");
+            client.DefaultRequestHeaders.Remove("X-Api-Key");
+        });
+        client.DefaultRequestHeaders.Add("X-Api-Key", key);
+        await Check("AI and MCP configuration cannot activate unregistered services", async () =>
+        {
+            Require(host.Services.GetService<AIService>() == null && host.Services.GetService<AIConfigStore>() == null,
+                "AI services were activated implicitly.");
+            Require(!host.Services.GetServices<IHostedService>().Any(s => s is McpServerHost), "MCP was activated implicitly.");
+            Require((await client.GetAsync("/ops/api/ai/config")).StatusCode == HttpStatusCode.NotFound, "Disabled AI endpoint is mapped.");
+        });
+        await Check("Administration APIs work without page or static-asset endpoints", async () =>
+        {
+            Require(host.Services.GetService<IRazorViewEngine>() == null, "Razor services were registered.");
+
+            foreach (var url in new[] { "/ops", "/_content/Wafish.Dashboard/styles/dashboard-editor.css" })
             {
-                Require(host.Services.GetService<AIService>() == null && host.Services.GetService<AIConfigStore>() == null,
-                    "AI services were activated implicitly.");
-                Require(!host.Services.GetServices<IHostedService>().Any(s => s is McpServerHost), "MCP was activated implicitly.");
-                Require((await client.GetAsync("/ops/api/ai/config")).StatusCode == HttpStatusCode.NotFound, "Disabled AI endpoint is mapped.");
-            });
-            await Check("Administration APIs work without page or static-asset endpoints", async () =>
-            {
-                Require(host.Services.GetService<IRazorViewEngine>() == null, "Razor services were registered.");
-                foreach (var url in new[] { "/ops", "/_content/Wafish.Dashboard/styles/dashboard-editor.css" })
-                {
-                    Require((await client.GetAsync(url)).StatusCode == HttpStatusCode.NotFound, "Unexpected presentation endpoint: " + url);
-                }
-    
-                Require((await client.GetAsync("/ops/login")).StatusCode == HttpStatusCode.MethodNotAllowed,
-                    "GET login must be unavailable while POST login remains mapped.");
-                foreach (var url in new[] { "/ops/api/info", "/ops/api/routes", "/ops/api/clusters", "/ops/api/plugins",
+                Require((await client.GetAsync(url)).StatusCode == HttpStatusCode.NotFound, "Unexpected presentation endpoint: " + url);
+            }
+
+            Require((await client.GetAsync("/ops/login")).StatusCode == HttpStatusCode.MethodNotAllowed,
+                "GET login must be unavailable while POST login remains mapped.");
+
+            foreach (var url in new[] { "/ops/api/info", "/ops/api/routes", "/ops/api/clusters", "/ops/api/plugins",
                     "/ops/api/logs/settings", "/ops/api/settings/system", "/ops/api/overview/snapshot", "/ops/api/config/history" })
-                {
-                    using var result = await ReadJson(await client.GetAsync(url));
-                    Require(result.RootElement.ValueKind == JsonValueKind.Object, "Expected a JSON object from " + url);
-                }
-            });
+            {
+                using var result = await ReadJson(await client.GetAsync(url));
+                Require(result.RootElement.ValueKind == JsonValueKind.Object, "Expected a JSON object from " + url);
+            }
+        });
     }
 
+    /// <summary>
+    /// Checks the required conditions for JWT host.
+    /// </summary>
     private async Task CheckJwtHostAsync()
     {
         await using (var host = await StartHost("DefaultJwt"))
@@ -104,15 +137,19 @@ internal sealed partial class AdministrationRegressionSuite
             {
                 var statePath = Path.Combine(path, "twofactor.json");
                 File.WriteAllText(statePath, "{}");
+
                 try
                 {
                     using var response = await client.PostAsJsonAsync("/ops/login", new { username = "admin", password = key });
                     Require(response.StatusCode == HttpStatusCode.ServiceUnavailable, "Corrupted state allowed login.");
                     Require(!response.Headers.Contains("Set-Cookie"), "Rejected login issued a session cookie.");
                 }
-                finally { File.Delete(statePath); }
+                finally
+                {
+                    File.Delete(statePath);
+                }
             });
-    
+
             await Check("Administration login issues a usable JWT without a Razor login page", async () =>
             {
                 using var invalid = await ReadJson(await client.PostAsJsonAsync("/ops/login", new { username = "admin", password = "incorrect-key" }));
@@ -142,5 +179,4 @@ internal sealed partial class AdministrationRegressionSuite
             await host.StopAsync();
         }
     }
-
 }

@@ -13,6 +13,11 @@ internal readonly struct DestinationInfoEntry
     public string Name { get; init; }
     public string? Address { get; init; }
 
+    /// <summary>
+    /// Creates an instance of <see cref="DestinationInfoEntry"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="name">The name used for destination info entry.</param>
+    /// <param name="address">The address used for destination info entry.</param>
     public DestinationInfoEntry(string name, string? address)
     {
         Name = name;
@@ -69,6 +74,9 @@ internal sealed class DashboardRouteQueryService : IDashboardRouteQueryService
     /// </summary>
     public void Invalidate() => _memoryCache.Remove("dashboard:routes:query");
 
+    /// <summary>
+    /// Builds routes from the supplied inputs.
+    /// </summary>
     private List<DashboardRouteResponse> BuildRoutes()
     {
         var routes = _dynamicConfig.GetRoutes();

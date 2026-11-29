@@ -34,6 +34,12 @@ internal class RouteConfigManager : ConfigManagerBase, IRouteConfigManager
         _logger = logger;
     }
 
+    /// <summary>
+    /// Records persist error through the host logger.
+    /// </summary>
+    /// <param name="ex">The exception that caused the failure.</param>
+    /// <param name="operationName">The operation name used for route config manager.</param>
+    /// <param name="targetName">The target name used for route config manager.</param>
     protected override void LogPersistError(Exception ex, string operationName, string? targetName)
     {
         _logger.LogError(ex, "Failed to persist route operation '{Operation}' for '{Target}'",
@@ -60,7 +66,10 @@ internal class RouteConfigManager : ConfigManagerBase, IRouteConfigManager
             if (config.Clusters.Any(c => c.Config.Destinations?.Values.Any(DynamicYarpConfigService.HasLease) == true &&
                 (string.Equals(c.Config.ClusterId, request.ClusterName, StringComparison.OrdinalIgnoreCase) ||
                  config.Routes.Any(r => r.Config.ClusterId == c.Config.ClusterId && string.Equals(r.Config.RouteId, request.RouteName, StringComparison.OrdinalIgnoreCase)))))
+            {
                 return Task.FromResult(new RouteOperationResult(false, "Leased registrations require instance ownership."));
+            }
+
             var routeConfig = new RouteConfig
             {
                 RouteId = request.RouteName,
@@ -135,7 +144,7 @@ internal class RouteConfigManager : ConfigManagerBase, IRouteConfigManager
             }
 
             var action = isNew ? "registered" : "updated";
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("Route '{RouteName}' {Action} ({MatchPath} -> {Address})",
                     request.RouteName, action, request.MatchPath, request.DestinationAddress);
@@ -210,7 +219,7 @@ internal class RouteConfigManager : ConfigManagerBase, IRouteConfigManager
             }
 
             var action = isNew ? "registered" : "updated";
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("Route '{RouteId}' {Action} via full config", route.RouteId, action);
             }
@@ -256,7 +265,9 @@ internal class RouteConfigManager : ConfigManagerBase, IRouteConfigManager
 
             var clusterId = dynRoute.Config.ClusterId;
             if (config.Clusters.Any(c => c.Config.ClusterId == clusterId && c.Config.Destinations?.Values.Any(DynamicYarpConfigService.HasLease) == true))
+            {
                 return Task.FromResult(new RouteOperationResult(false, "Leased registrations require instance ownership."));
+            }
 
             // IP isolation: only remove the matching destination
             if (!string.IsNullOrWhiteSpace(clientIp) && clusterId != null)
@@ -276,7 +287,7 @@ internal class RouteConfigManager : ConfigManagerBase, IRouteConfigManager
                                 string.Equals(r.Config.RouteId, routeName, StringComparison.OrdinalIgnoreCase));
                             config.Clusters.RemoveAll(c =>
                                 string.Equals(c.Config.ClusterId, clusterId, StringComparison.OrdinalIgnoreCase));
-                            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Debug))
+                            if (_logger.IsEnabled(LogLevel.Debug))
                             {
                                 _logger.LogDebug(
                                     "IP isolation: removed last destination from cluster '{ClusterId}', cluster removed",
@@ -291,7 +302,7 @@ internal class RouteConfigManager : ConfigManagerBase, IRouteConfigManager
 
                 config.Routes.RemoveAll(r =>
                     string.Equals(r.Config.RouteId, routeName, StringComparison.OrdinalIgnoreCase));
-                if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Debug))
+                if (_logger.IsEnabled(LogLevel.Debug))
                 {
                     _logger.LogDebug(
                         "IP isolation: removed route '{RouteName}' and destination for IP '{ClientIp}' from cluster '{ClusterId}'",
@@ -316,7 +327,7 @@ internal class RouteConfigManager : ConfigManagerBase, IRouteConfigManager
                 }
             }
 
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("Route '{RouteName}' deleted", routeName);
             }
@@ -335,6 +346,10 @@ internal class RouteConfigManager : ConfigManagerBase, IRouteConfigManager
     /// Enable or disable a route. Disabled routes are retained in the working set
     /// but excluded from the YARP snapshot so no traffic is forwarded.
     /// </summary>
+    /// <param name="routeId">The configured ID of the gateway route.</param>
+    /// <param name="enabled">Whether to enable route config manager.</param>
+    /// <param name="createdBy">The created by used for route config manager.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
     public async Task<RouteOperationResult> TrySetRouteEnabled(
         string routeId, bool enabled, string? createdBy = "dashboard-user", CancellationToken cancellationToken = default)
     {
@@ -446,7 +461,7 @@ internal class RouteConfigManager : ConfigManagerBase, IRouteConfigManager
                 string.Equals(r.Config.RouteId, oldRouteId, StringComparison.OrdinalIgnoreCase));
             config.Routes.Add(renamedDynRoute);
 
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation(
                     "Route '{OldRouteId}' renamed to '{NewRouteId}'",

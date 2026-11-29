@@ -1,6 +1,8 @@
 namespace Wafish.Plugin.ExternalLogin;
 
-/// <summary>Bounded Redis operations. Session indices contain only opaque keys from this namespace.</summary>
+/// <summary>
+/// Bounded Redis operations. Session indices contain only opaque keys from this namespace.
+/// </summary>
 internal static class VisitorSessionScripts
 {
     internal const string Helpers = """

@@ -5,6 +5,9 @@ using Yarp.ReverseProxy.LoadBalancing;
 
 namespace Wafish.Services;
 
+/// <summary>
+/// Converts registration data between the gRPC contract and gateway models.
+/// </summary>
 internal static class GrpcGatewayRegistryMapper
 {
     /// <summary>
@@ -12,6 +15,7 @@ internal static class GrpcGatewayRegistryMapper
     /// Multiple paths → multiple route configs sharing the same cluster.
     /// All valid destinations are kept in the cluster for load balancing.
     /// </summary>
+    /// <param name="request">The request used for gRPC gateway registry mapper.</param>
     public static List<RegisterRouteRequest> ToRegisterRouteRequests(RegisterServiceRequest request)
     {
         var routeName = BuildRouteName(request);
@@ -30,7 +34,8 @@ internal static class GrpcGatewayRegistryMapper
 
         // Build one route request per path, suffixed with path index for unique route IDs
         var routeRequests = new List<RegisterRouteRequest>();
-        for (int i = 0; i < paths.Count; i++)
+
+        for (var i = 0; i < paths.Count; i++)
         {
             var pathRouteName = paths.Count > 1
                 ? $"{routeName}-path{i}"
@@ -54,9 +59,11 @@ internal static class GrpcGatewayRegistryMapper
     /// Build a destinations dictionary from the gRPC request (all valid destinations).
     /// Phase 2: keeps all destinations for load balancing.
     /// </summary>
+    /// <param name="request">The request used for gRPC gateway registry mapper.</param>
     public static Dictionary<string, string> BuildDestinations(RegisterServiceRequest request)
     {
         var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var dest in request.Destinations)
         {
             if (string.IsNullOrWhiteSpace(dest.Address))
@@ -70,9 +77,14 @@ internal static class GrpcGatewayRegistryMapper
 
             dict[destId] = dest.Address;
         }
+
         return dict;
     }
 
+    /// <summary>
+    /// Builds route name from the supplied inputs.
+    /// </summary>
+    /// <param name="request">The request used for gRPC gateway registry mapper.</param>
     public static string BuildRouteName(RegisterServiceRequest request)
     {
         if (!string.IsNullOrWhiteSpace(request.ServiceId))
@@ -88,6 +100,10 @@ internal static class GrpcGatewayRegistryMapper
         return "grpc-service";
     }
 
+    /// <summary>
+    /// Builds cluster name from the supplied inputs.
+    /// </summary>
+    /// <param name="request">The request used for gRPC gateway registry mapper.</param>
     public static string BuildClusterName(RegisterServiceRequest request)
     {
         if (!string.IsNullOrWhiteSpace(request.ServiceName))
@@ -98,6 +114,10 @@ internal static class GrpcGatewayRegistryMapper
         return BuildRouteName(request);
     }
 
+    /// <summary>
+    /// Maps load balancing policy to the form expected by the caller.
+    /// </summary>
+    /// <param name="policy">The policy used for gRPC gateway registry mapper.</param>
     public static string MapLoadBalancingPolicy(LoadBalancingPolicy policy)
     {
         return policy switch
@@ -110,6 +130,10 @@ internal static class GrpcGatewayRegistryMapper
         };
     }
 
+    /// <summary>
+    /// Converts match path to the expected form.
+    /// </summary>
+    /// <param name="path">The path used for gRPC gateway registry mapper.</param>
     public static string NormalizeMatchPath(string path)
     {
         var trimmed = path.Trim();
@@ -131,12 +155,17 @@ internal static class GrpcGatewayRegistryMapper
         return trimmed;
     }
 
+    /// <summary>
+    /// Records unsupported paths if needed through the host logger.
+    /// </summary>
+    /// <param name="request">The request used for gRPC gateway registry mapper.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public static void LogUnsupportedPathsIfNeeded(RegisterServiceRequest request, ILogger logger)
     {
         // Phase 2: no longer a limitation — multi-path is supported
         if (request.Paths.Count > 1)
         {
-            if (logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Debug))
+            if (logger.IsEnabled(LogLevel.Debug))
             {
                 logger.LogDebug(
                     "gRPC registration for service {ServiceId}: {PathCount} paths → {RouteCount} routes",
@@ -148,7 +177,7 @@ internal static class GrpcGatewayRegistryMapper
 
         if (request.Destinations.Count > 1)
         {
-            if (logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Debug))
+            if (logger.IsEnabled(LogLevel.Debug))
             {
                 logger.LogDebug(
                     "gRPC registration for service {ServiceId}: {DestinationCount} destinations added to cluster",

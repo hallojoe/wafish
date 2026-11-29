@@ -16,12 +16,22 @@ namespace Wafish.Dashboard.Modules.GatewayConfig.Controllers;
 /// </summary>
 [Route("api/config")]
 [ApiController]
-[Wafish.Filters.ConfigurationMutation]
+[Filters.ConfigurationMutation]
 public class ClusterConfigController : ConfigControllerBase
 {
     private readonly ILogger<ClusterConfigController> _logger;
     private readonly IGatewayIdentityService _identityService;
 
+    /// <summary>
+    /// Creates an instance of <see cref="ClusterConfigController"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="persistenceService">The persistence service used for cluster config.</param>
+    /// <param name="dynamicConfig">The dynamic config used for cluster config.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
+    /// <param name="memoryCache">The memory cache used for cluster config.</param>
+    /// <param name="identityService">The identity service used for cluster config.</param>
+    /// <param name="snapshotScheduler">The snapshot scheduler used for cluster config.</param>
+    /// <param name="configHistoryOptions">The options that supply settings for cluster config.</param>
     public ClusterConfigController(
         IConfigPersistenceService persistenceService,
         IDynamicYarpConfigService dynamicConfig,
@@ -39,20 +49,23 @@ public class ClusterConfigController : ConfigControllerBase
     /// <summary>
     /// Save or update a single cluster from a full native YARP cluster config.
     /// </summary>
+    /// <param name="clusterId">The configured ID of the destination cluster.</param>
+    /// <param name="config">The config to persist.</param>
     [HttpPut("clusters/{clusterId}")]
     public async Task<IActionResult> SaveCluster(string clusterId, [FromBody] JsonElement config)
     {
         try
         {
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("Save cluster requested: {ClusterId}", clusterId);
             }
 
             ClusterConfig? cluster;
+
             try
             {
-                cluster = Wafish.Serialization.YarpJsonConfig.DeserializeCluster(config);
+                cluster = Serialization.YarpJsonConfig.DeserializeCluster(config);
             }
             catch (Exception parseEx)
             {
@@ -106,12 +119,13 @@ public class ClusterConfigController : ConfigControllerBase
     /// <summary>
     /// Delete a cluster.
     /// </summary>
+    /// <param name="clusterId">The configured ID of the destination cluster.</param>
     [HttpDelete("clusters/{clusterId}")]
     public async Task<IActionResult> DeleteCluster(string clusterId)
     {
         try
         {
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("Delete cluster requested: {ClusterId}", clusterId);
             }
@@ -139,12 +153,14 @@ public class ClusterConfigController : ConfigControllerBase
     /// <summary>
     /// Rename a cluster. Updates all referencing routes atomically.
     /// </summary>
+    /// <param name="clusterId">The configured ID of the destination cluster.</param>
+    /// <param name="config">The config used for cluster config.</param>
     [HttpPut("clusters/{clusterId}/rename")]
     public async Task<IActionResult> RenameCluster(string clusterId, [FromBody] JsonElement config)
     {
         try
         {
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("Rename cluster requested: {OldClusterId}", clusterId);
             }
@@ -217,6 +233,7 @@ public class ClusterConfigController : ConfigControllerBase
     /// Batch delete clusters in one atomic operation. Clusters referenced by any
     /// route are refused (per-item failure) and left intact.
     /// </summary>
+    /// <param name="request">The request used for cluster config.</param>
     [HttpPost("clusters/batch-delete")]
     public async Task<IActionResult> BatchDeleteClusters([FromBody] BatchDeleteClustersRequest request)
     {
@@ -227,7 +244,7 @@ public class ClusterConfigController : ConfigControllerBase
 
         try
         {
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("Batch delete {Count} cluster(s) requested", request.ClusterIds.Count);
             }
@@ -242,7 +259,9 @@ public class ClusterConfigController : ConfigControllerBase
             return StatusCode(ConfigurationUpdateHttp.StatusCode(result.Status), new
             {
                 code = ConfigurationUpdateHttp.StatusCode(result.Status),
-                status = result.Status, activeVersion = result.ActiveVersion, persistedVersion = result.PersistedVersion,
+                status = result.Status,
+                activeVersion = result.ActiveVersion,
+                persistedVersion = result.PersistedVersion,
                 message = result.Message,
                 data = new
                 {
@@ -261,9 +280,13 @@ public class ClusterConfigController : ConfigControllerBase
     }
 }
 
-/// <summary>Request body for batch deleting clusters.</summary>
+/// <summary>
+/// Request body for batch deleting clusters.
+/// </summary>
 public sealed class BatchDeleteClustersRequest
 {
-    /// <summary>Cluster ids to delete.</summary>
+    /// <summary>
+    /// Cluster ids to delete.
+    /// </summary>
     public List<string> ClusterIds { get; set; } = new();
 }

@@ -1,6 +1,8 @@
 namespace Wafish.Storage;
 
-/// <summary>Config Audit Log entity for database storage.</summary>
+/// <summary>
+/// Config Audit Log entity for database storage.
+/// </summary>
 public class AuditLogEntity
 {
     public string Id { get; set; } = string.Empty;

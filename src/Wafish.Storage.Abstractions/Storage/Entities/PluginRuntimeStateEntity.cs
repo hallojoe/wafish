@@ -10,21 +10,33 @@ namespace Wafish.Storage.Abstractions.Storage.Entities;
 /// </summary>
 public class PluginRuntimeStateEntity
 {
-    /// <summary>Plugin identifier, e.g. "circuit-breaker", "rate-limit".</summary>
+    /// <summary>
+    /// Plugin identifier, e.g. "circuit-breaker", "rate-limit".
+    /// </summary>
     public string PluginId { get; set; } = string.Empty;
 
-    /// <summary>Target scope: "route", "cluster", "destination", "global".</summary>
+    /// <summary>
+    /// Target scope: "route", "cluster", "destination", "global".
+    /// </summary>
     public string TargetType { get; set; } = string.Empty;
 
-    /// <summary>UID of the target route/cluster/destination, or "*" for global.</summary>
+    /// <summary>
+    /// UID of the target route/cluster/destination, or "*" for global.
+    /// </summary>
     public string TargetUid { get; set; } = string.Empty;
 
-    /// <summary>Gateway node identifier (for multi-node setups).</summary>
+    /// <summary>
+    /// Gateway node identifier (for multi-node setups).
+    /// </summary>
     public string NodeId { get; set; } = string.Empty;
 
-    /// <summary>JSON-serialized runtime state.</summary>
+    /// <summary>
+    /// JSON-serialized runtime state.
+    /// </summary>
     public string StateJson { get; set; } = "{}";
 
-    /// <summary>UTC timestamp of the last update.</summary>
+    /// <summary>
+    /// UTC timestamp of the last update.
+    /// </summary>
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }

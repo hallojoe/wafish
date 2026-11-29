@@ -13,11 +13,19 @@ public class TrafficHub : Hub
 {
     private readonly IDashboardAuthorizationService _authorizationService;
 
+    /// <summary>
+    /// Creates an instance of <see cref="TrafficHub"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="authorizationService">The authorization service used for traffic hub.</param>
     public TrafficHub(IDashboardAuthorizationService authorizationService)
     {
         _authorizationService = authorizationService;
     }
 
+    /// <summary>
+    /// Handles subscribe to routes.
+    /// </summary>
+    /// <param name="routeIds">The route IDs used for traffic hub.</param>
     public async Task SubscribeToRoutes(string[] routeIds)
     {
         var httpContext = Context.GetHttpContext();
@@ -35,7 +43,6 @@ public class TrafficHub : Hub
             await Groups.AddToGroupAsync(Context.ConnectionId, "traffic:" + routeId);
         }
     }
-
 }
 
 /// <summary>

@@ -4,7 +4,9 @@ using System.Reflection;
 
 namespace Wafish.Dashboard.Infrastructure;
 
-/// <summary>Prepends the dashboard route prefix to Dashboard and plugin controllers.</summary>
+/// <summary>
+/// Prepends the dashboard route prefix to Dashboard and plugin controllers.
+/// </summary>
 /// <remarks>
 /// For controllers with a controller-level [Route] attribute, the prefix is prepended to the
 /// controller route template (e.g. <c>[Route("api/config")]</c> → <c>[Route("apigateway/api/config")]</c>).
@@ -13,12 +15,22 @@ namespace Wafish.Dashboard.Infrastructure;
 internal sealed class DashboardRouteConvention : IApplicationModelConvention
 {
     private readonly string _prefix;
+
+    /// <summary>
+    /// Creates an instance of <see cref="DashboardRouteConvention"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="prefix">The prefix used for dashboard route convention.</param>
     public DashboardRouteConvention(string prefix) => _prefix = prefix;
 
+    /// <summary>
+    /// Tests for the administration controller condition.
+    /// </summary>
+    /// <param name="controller">The controller used for dashboard route convention.</param>
     internal static bool IsAdministrationController(TypeInfo controller)
         => controller.Assembly == typeof(DashboardRouteConvention).Assembly
             || controller.Assembly.GetName().Name?.StartsWith("Wafish.Plugin.", StringComparison.Ordinal) == true;
 
+    /// <inheritdoc/>
     public void Apply(ApplicationModel application)
     {
         foreach (var ctrl in application.Controllers)

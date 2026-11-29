@@ -22,6 +22,13 @@ internal sealed class ConfigSnapshotManager
     private readonly object _historyLock = new();
     private bool _historyLoaded;
 
+    /// <summary>
+    /// Creates an instance of <see cref="ConfigSnapshotManager"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="historyRepo">The history repo used for config snapshot manager.</param>
+    /// <param name="options">The options that supply settings for config snapshot manager.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
+    /// <param name="exportConfig">The export config used for config snapshot manager.</param>
     public ConfigSnapshotManager(
         IConfigHistoryRepository historyRepo,
         IOptionsMonitor<ConfigHistoryOptions> options,
@@ -34,8 +41,14 @@ internal sealed class ConfigSnapshotManager
         _exportConfig = exportConfig;
     }
 
+    /// <summary>
+    /// Returns max snapshots for the current operation.
+    /// </summary>
     private int GetMaxSnapshots() => Math.Max(1, _options.CurrentValue.MaxSnapshots);
 
+    /// <summary>
+    /// Makes sure history loaded is available before continuing.
+    /// </summary>
     private async Task EnsureHistoryLoadedAsync()
     {
         if (_historyLoaded)
@@ -55,7 +68,7 @@ internal sealed class ConfigSnapshotManager
                     _history.Add(entity.ToConfigSnapshot());
                 }
 
-                if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Debug))
+                if (_logger.IsEnabled(LogLevel.Debug))
                 {
                     _logger.LogDebug("Loaded {Count} snapshots from repository", entities.Count);
                 }
@@ -67,6 +80,11 @@ internal sealed class ConfigSnapshotManager
         }
     }
 
+    /// <summary>
+    /// Saves snapshot for later use.
+    /// </summary>
+    /// <param name="description">The description to persist.</param>
+    /// <param name="clientIp">The client IP to persist.</param>
     public async Task<ConfigSnapshot> SaveSnapshotAsync(string? description = null, string? clientIp = null)
     {
         await EnsureHistoryLoadedAsync();
@@ -84,6 +102,7 @@ internal sealed class ConfigSnapshotManager
         lock (_historyLock)
         {
             _history.Add(snapshot);
+
             while (_history.Count > maxSnapshots)
             {
                 _history.RemoveAt(0);
@@ -94,7 +113,7 @@ internal sealed class ConfigSnapshotManager
         await _historyRepo.SaveConfigHistoryAsync(entity);
         await _historyRepo.DeleteOldConfigHistoryAsync(maxSnapshots);
 
-        if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+        if (_logger.IsEnabled(LogLevel.Information))
         {
             _logger.LogInformation("Snapshot saved: {VersionId}, Description: {Description}",
                 snapshot.VersionId, snapshot.Description);
@@ -102,33 +121,59 @@ internal sealed class ConfigSnapshotManager
         return snapshot;
     }
 
+    /// <summary>
+    /// Returns history for the current operation.
+    /// </summary>
     public async Task<IReadOnlyList<ConfigSnapshot>> GetHistoryAsync()
     {
         await EnsureHistoryLoadedAsync();
-        lock (_historyLock) { return _history.ToList().AsReadOnly(); }
+        lock (_historyLock)
+        {
+            return _history.ToList().AsReadOnly();
+        }
     }
 
+    /// <summary>
+    /// Returns history for the current operation.
+    /// </summary>
     public IReadOnlyList<ConfigSnapshot> GetHistory()
     {
         if (_historyLoaded && _history.Count > 0)
         {
-            lock (_historyLock) { return _history.ToList().AsReadOnly(); }
+            lock (_historyLock)
+            {
+                return _history.ToList().AsReadOnly();
+            }
         }
 
         return Array.Empty<ConfigSnapshot>();
     }
 
+    /// <summary>
+    /// Clears the current history state.
+    /// </summary>
     public async Task ClearHistoryAsync()
     {
         await EnsureHistoryLoadedAsync();
-        lock (_historyLock) { _history.Clear(); }
+        lock (_historyLock)
+        {
+            _history.Clear();
+        }
+
         await _historyRepo.ClearConfigHistoryAsync();
         _logger.LogInformation("Configuration history cleared");
     }
 
+    /// <summary>
+    /// Looks up snapshot in the available data.
+    /// </summary>
+    /// <param name="versionId">The version ID used to find a matching value.</param>
     public async Task<ConfigSnapshot?> FindSnapshotAsync(string versionId)
     {
         await EnsureHistoryLoadedAsync();
-        lock (_historyLock) { return _history.FirstOrDefault(s => s.VersionId == versionId); }
+        lock (_historyLock)
+        {
+            return _history.FirstOrDefault(s => s.VersionId == versionId);
+        }
     }
 }

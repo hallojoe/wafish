@@ -11,9 +11,14 @@ using Wafish.Performance;
 
 internal static partial class BenchmarkReliabilityChecks
 {
+    /// <summary>
+    /// Handles preflight benchmark reliability.
+    /// </summary>
     private static async Task PreflightAsync()
     {
-        var builder = WebApplication.CreateBuilder(); builder.Logging.ClearProviders(); builder.WebHost.UseUrls("http://127.0.0.1:0");
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
         await using var app = builder.Build();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         app.MapGet("/wrong", () => "wrong");
@@ -21,21 +26,54 @@ internal static partial class BenchmarkReliabilityChecks
         app.MapGet("/api/perf/json-small", () => "not JSON");
         app.MapGet("/api/perf/payload/12", () => "not twelve x");
         app.MapGet("/error", () => Results.StatusCode(503));
-        app.MapGet("/oversized", async context => { var block = new byte[65536]; for (var index = 0; index < 65; index++) await context.Response.Body.WriteAsync(block, context.RequestAborted); });
-        app.MapGet("/stall", async context => { await context.Response.StartAsync(); entered.TrySetResult(); await Task.Delay(Timeout.Infinite, context.RequestAborted); });
-        await app.StartAsync(); var endpoint = new Uri(app.Urls.Single());
+        app.MapGet("/oversized", async context =>
+{
+    var block = new byte[65536];
+    for (var index = 0; index < 65; index++)
+        await context.Response.Body.WriteAsync(block, context.RequestAborted);
+});
+        app.MapGet("/stall", async context =>
+{
+    await context.Response.StartAsync();
+    entered.TrySetResult();
+    await Task.Delay(Timeout.Infinite, context.RequestAborted);
+});
+        await app.StartAsync();
+        var endpoint = new Uri(app.Urls.Single());
+
         foreach (var path in new[] { "/api/perf/plain", "/api/perf/json-small", "/api/perf/payload/12", "/error", "/oversized" })
         {
-            try { await BenchmarkPreflight.VerifyAsync(endpoint, HttpMethod.Get, path, knownWorkload: path.StartsWith("/api")); throw new Exception("Invalid preflight succeeded: " + path); }
-            catch (InvalidOperationException) { }
+            try
+            {
+                await BenchmarkPreflight.VerifyAsync(endpoint, HttpMethod.Get, path, knownWorkload: path.StartsWith("/api"));
+                throw new Exception("Invalid preflight succeeded: " + path);
+            }
+            catch (InvalidOperationException)
+            {
+            }
         }
+
         await BenchmarkPreflight.VerifyAsync(endpoint, HttpMethod.Get, "/wrong", knownWorkload: false);
         using var cancel = new CancellationTokenSource();
         var pending = BenchmarkPreflight.VerifyAsync(endpoint, HttpMethod.Get, "/stall", knownWorkload: false, cancellationToken: cancel.Token);
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5)); cancel.Cancel();
-        try { await pending.WaitAsync(TimeSpan.FromSeconds(5)); throw new Exception("Stalled preflight ignored cancellation."); } catch (OperationCanceledException) { }
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        cancel.Cancel();
+
+        try
+        {
+            await pending.WaitAsync(TimeSpan.FromSeconds(5));
+            throw new Exception("Stalled preflight ignored cancellation.");
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
         await app.StopAsync();
     }
+
+    /// <summary>
+    /// Handles backend benchmark reliability.
+    /// </summary>
     private static async Task BackendAsync()
     {
         await using var backend = await BenchmarkProcess.StartAsync("Backend", ["--listen-url=" + FreeAddress(), "--payload-mode=precomputed"]);
@@ -43,12 +81,23 @@ internal static partial class BenchmarkReliabilityChecks
         using var cancellation = new CancellationTokenSource();
         var delayed = client.GetAsync("/api/perf/delay/30000", cancellation.Token);
         await UntilAsync(async () => (await Counters(client)).GetProperty("active").GetInt64() == 1);
-        using (var busyReset = await client.PostAsync("/api/perf/control/reset", null)) Check(busyReset.StatusCode == HttpStatusCode.Conflict, "Reset crossed an active workload.");
+        using (var busyReset = await client.PostAsync("/api/perf/control/reset", null))
+            Check(busyReset.StatusCode == HttpStatusCode.Conflict, "Reset crossed an active workload.");
         cancellation.Cancel();
-        try { await delayed; throw new Exception("Cancelled backend delay succeeded."); } catch (OperationCanceledException) { }
+
+        try
+        {
+            await delayed;
+            throw new Exception("Cancelled backend delay succeeded.");
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
         await UntilAsync(async () => (await Counters(client)).GetProperty("active").GetInt64() == 0);
         Check((await Counters(client)).GetProperty("cancelled").GetInt64() == 1, "Backend delay outlived cancellation or lost its outcome.");
-        using (var reset = await client.PostAsync("/api/perf/control/reset", null)) Check(reset.IsSuccessStatusCode, "Idle backend could not reset.");
+        using (var reset = await client.PostAsync("/api/perf/control/reset", null))
+            Check(reset.IsSuccessStatusCode, "Idle backend could not reset.");
         using (var socket = new TcpClient())
         {
             await socket.ConnectAsync(IPAddress.Loopback, backend.Address.Port);
@@ -78,16 +127,24 @@ internal static partial class BenchmarkReliabilityChecks
         Check(uncached.Headers.GetValues("X-Benchmark-PayloadMode").Single() == "generated", "Explicit generated mode used prepared bytes.");
         Check((await Counters(otherClient)).GetProperty("total").GetInt64() == 1, "Parallel backend counters were shared.");
     }
+
+    /// <summary>
+    /// Handles transport faults.
+    /// </summary>
     private static async Task TransportFaultsAsync()
     {
         await using var backend = await BenchmarkProcess.StartAsync("Backend", ["--listen-url=" + FreeAddress(), "--transport-faults=true"]);
         using var client = new HttpClient { BaseAddress = backend.Address, Timeout = TimeSpan.FromSeconds(10) };
+
         try
         {
             await client.GetByteArrayAsync("/api/perf/fault/truncate/4096");
             throw new Exception("Truncated response completed successfully.");
         }
-        catch (HttpRequestException) { }
+        catch (HttpRequestException)
+        {
+        }
+
         await UntilAsync(async () => (await Counters(client)).GetProperty("active").GetInt64() == 0);
         Check((await Counters(client)).GetProperty("aborted").GetInt64() == 1, "Injected abort was classified as caller cancellation.");
         using (var cancellation = new CancellationTokenSource())
@@ -97,8 +154,15 @@ internal static partial class BenchmarkReliabilityChecks
             var read = response.Content.ReadAsByteArrayAsync(cancellation.Token);
             Check(!read.IsCompleted, "Stall returned its body early.");
             cancellation.Cancel();
-            try { await read.WaitAsync(TimeSpan.FromSeconds(5)); throw new Exception("Body read ignored cancellation."); }
-            catch (OperationCanceledException) { }
+
+            try
+            {
+                await read.WaitAsync(TimeSpan.FromSeconds(5));
+                throw new Exception("Body read ignored cancellation.");
+            }
+            catch (OperationCanceledException)
+            {
+            }
         }
         await UntilAsync(async () => (await Counters(client)).GetProperty("active").GetInt64() == 0);
         var counters = await Counters(client);
@@ -116,20 +180,41 @@ internal static partial class BenchmarkReliabilityChecks
         Check((int)disabled.StatusCode == 404, "Transport faults were enabled by default.");
     }
 
+    /// <summary>
+    /// Handles counters benchmark reliability.
+    /// </summary>
+    /// <param name="client">The HTTP client used to send requests.</param>
     private static async Task<JsonElement> Counters(HttpClient client)
     {
-        using var json = JsonDocument.Parse(await client.GetStringAsync("/api/perf/control/counters")); return json.RootElement.Clone();
+        using var json = JsonDocument.Parse(await client.GetStringAsync("/api/perf/control/counters"));
+        return json.RootElement.Clone();
     }
+
+    /// <summary>
+    /// Waits for the expected benchmark reliability state.
+    /// </summary>
+    /// <param name="condition">The condition that must be true for the check to pass.</param>
     private static async Task UntilAsync(Func<Task<bool>> condition)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        while (!await condition()) await Task.Delay(20, timeout.Token);
+
+        while (!await condition())
+            await Task.Delay(20, timeout.Token);
     }
+
+    /// <summary>
+    /// Handles free address.
+    /// </summary>
     private static Uri FreeAddress()
     {
-        using var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
         return new Uri("http://127.0.0.1:" + ((IPEndPoint)listener.LocalEndpoint).Port);
     }
+
+    /// <summary>
+    /// Coordinates benchmark process operations for the test host.
+    /// </summary>
     private sealed class BenchmarkProcess : IAsyncDisposable
     {
         public Process Process { get; }
@@ -137,23 +222,60 @@ internal static partial class BenchmarkReliabilityChecks
         public string DirectoryPath => _directory;
         private readonly Task<string> _output, _error;
         private readonly string _directory;
+
+        /// <summary>
+        /// Creates an instance of <see cref="BenchmarkProcess"/> with the supplied inputs.
+        /// </summary>
+        /// <param name="process">The process used for benchmark process.</param>
+        /// <param name="address">The address used for benchmark process.</param>
+        /// <param name="directory">The directory used for benchmark process.</param>
         private BenchmarkProcess(Process process, Uri address, string directory)
-        { Process = process; Address = address; _directory = directory; _output = process.StandardOutput.ReadToEndAsync(); _error = process.StandardError.ReadToEndAsync(); }
+        {
+            Process = process;
+            Address = address;
+            _directory = directory;
+            _output = process.StandardOutput.ReadToEndAsync();
+            _error = process.StandardError.ReadToEndAsync();
+        }
         public static string Root
         {
-            get { var path = new DirectoryInfo(AppContext.BaseDirectory); while (path is not null && !File.Exists(Path.Combine(path.FullName, "Wafish.slnx"))) path = path.Parent; return path?.FullName ?? throw new DirectoryNotFoundException(); }
+            get
+            {
+                var path = new DirectoryInfo(AppContext.BaseDirectory);
+                while (path is not null && !File.Exists(Path.Combine(path.FullName, "Wafish.slnx")))
+                    path = path.Parent;
+                return path?.FullName ?? throw new DirectoryNotFoundException();
+            }
         }
+
+        /// <summary>
+        /// Starts benchmark process and makes it ready for use.
+        /// </summary>
+        /// <param name="project">The project used for benchmark process.</param>
+        /// <param name="arguments">The arguments used for benchmark process.</param>
+        /// <param name="ready">The ready used for benchmark process.</param>
         public static async Task<BenchmarkProcess> StartAsync(string project, string[] arguments, bool ready = true)
         {
-            var directory = Path.Combine(Path.GetTempPath(), "wafish-benchmark-check-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
+            var directory = Path.Combine(Path.GetTempPath(), "wafish-benchmark-check-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
             var info = new ProcessStartInfo("dotnet") { WorkingDirectory = Root, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
             info.ArgumentList.Add(Path.Combine(Root, "tests/Wafish.Performance", project, "bin/Release/net10.0", project + ".dll"));
-            foreach (var argument in arguments) info.ArgumentList.Add(argument);
+
+            foreach (var argument in arguments)
+            {
+                info.ArgumentList.Add(argument);
+            }
+
             info.ArgumentList.Add("--data-root=" + directory);
             info.Environment["TMPDIR"] = directory;
-            if (project == "Runner") info.ArgumentList.Add("--results-directory=" + Path.Combine(directory, "results"));
+            if (project == "Runner")
+            {
+                info.ArgumentList.Add("--results-directory=" + Path.Combine(directory, "results"));
+            }
+
             var address = new Uri(BenchmarkOptions.Read(arguments, "--listen-url", "http://127.0.0.1:1"));
             var owned = new BenchmarkProcess(Process.Start(info)!, address, directory);
+
             try
             {
                 if (ready)
@@ -161,21 +283,53 @@ internal static partial class BenchmarkReliabilityChecks
                     using var client = new HttpClient { BaseAddress = address, Timeout = TimeSpan.FromSeconds(1) };
                     await UntilAsync(async () =>
                     {
-                        if (owned.Process.HasExited) throw new Exception("Benchmark host failed: " + await owned._error);
-                        try { using var response = await client.GetAsync("/health"); return response.IsSuccessStatusCode; } catch (HttpRequestException) { return false; }
+                        if (owned.Process.HasExited)
+                        {
+                            throw new Exception("Benchmark host failed: " + await owned._error);
+                        }
+
+                        try
+                        {
+                            using var response = await client.GetAsync("/health");
+                            return response.IsSuccessStatusCode;
+                        }
+                        catch (HttpRequestException)
+                        {
+                            return false;
+                        }
                     });
                 }
+
                 return owned;
             }
-            catch { await owned.DisposeAsync(); throw; }
+            catch
+            {
+                await owned.DisposeAsync();
+                throw;
+            }
         }
+
+        /// <summary>
+        /// Handles finish benchmark process.
+        /// </summary>
         public async Task<(int ExitCode, string Output)> FinishAsync()
-        { await Process.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(3)); return (Process.ExitCode, await _output + await _error); }
+        {
+            await Process.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(3));
+            return (Process.ExitCode, await _output + await _error);
+        }
+
+        /// <inheritdoc/>
         public async ValueTask DisposeAsync()
         {
-            if (!Process.HasExited) Process.Kill(entireProcessTree: true);
+            if (!Process.HasExited)
+            {
+                Process.Kill(entireProcessTree: true);
+            }
+
             await Process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
-            await Task.WhenAll(_output, _error); Process.Dispose(); Directory.Delete(_directory, true);
+            await Task.WhenAll(_output, _error);
+            Process.Dispose();
+            Directory.Delete(_directory, true);
         }
     }
 }

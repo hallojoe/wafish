@@ -3,8 +3,13 @@ using System.Text.Json;
 namespace Microsoft.Extensions.Hosting;
 
 // Keep the report allowlisted. Never retain IConfiguration, endpoint values, or exporter headers.
+/// <summary>
+/// Reports the sample host telemetry configuration when the host starts.
+/// </summary>
+/// <param name="otlpEnabled">The otlp enabled included in this telemetry configuration report.</param>
 internal sealed class TelemetryConfigurationReport(bool otlpEnabled) : IHostedService
 {
+    /// <inheritdoc/>
     public Task StartAsync(CancellationToken cancellationToken)
     {
         var report = new
@@ -23,5 +28,6 @@ internal sealed class TelemetryConfigurationReport(bool otlpEnabled) : IHostedSe
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc/>
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }

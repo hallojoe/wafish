@@ -5,8 +5,15 @@ using Wafish.Services;
 using Yarp.ReverseProxy.Configuration;
 using Fixture = ConfigurationTransactionChecks.Fixture;
 
+/// <summary>
+/// Verifies async configuration behavior in the regression runner.
+/// </summary>
 internal static class AsyncConfigurationChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for async configuration.
+    /// </summary>
+    /// <param name="run">The run used for async configuration.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
         await run("Configuration async: delayed validation yields and cancellation preserves both revisions", async () =>
@@ -23,7 +30,8 @@ internal static class AsyncConfigurationChecks
             var after = await fixture.Store.LoadAsync();
             Check(after.Version == original.Version && fixture.Config.GetDynamicConfig()!.Version == original.Version, "Cancelled validation changed revisions.");
             Check(after.Routes.Count == original.Routes.Count && fixture.Config.GetRoutes().Count == 0, "Cancelled candidate escaped.");
-            validator.Delay = false; validator.Release.TrySetResult([]);
+            validator.Delay = false;
+            validator.Release.TrySetResult([]);
             Check((await fixture.Config.ImportBatchAsync([Cluster("next")], [Route("next", "next")])).Success, "Cancellation leaked the publication lock.");
         });
 
@@ -32,7 +40,11 @@ internal static class AsyncConfigurationChecks
             await using var fixture = await Fixture.Create(start: false);
             using var cancellation = new CancellationTokenSource();
             var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            fixture.Store.BeforeLoad = async token => { entered.SetResult(); await Task.Delay(Timeout.Infinite, token); };
+            fixture.Store.BeforeLoad = async token =>
+{
+    entered.SetResult();
+    await Task.Delay(Timeout.Infinite, token);
+};
             var startup = ((IHostedService)fixture.Config).StartAsync(cancellation.Token);
             await entered.Task;
             cancellation.Cancel();
@@ -41,6 +53,7 @@ internal static class AsyncConfigurationChecks
             await ((IHostedService)fixture.Config).StartAsync(default);
             var gate = GatewayPublicationCoordinator.For(fixture.Publisher).Gate;
             await gate.WaitAsync();
+
             try
             {
                 using var blocked = new CancellationTokenSource();
@@ -48,7 +61,11 @@ internal static class AsyncConfigurationChecks
                 blocked.Cancel();
                 await Cancelled(mutation);
             }
-            finally { gate.Release(); }
+            finally
+            {
+                gate.Release();
+            }
+
             Check(!fixture.Config.GetClusters().Any(c => c.ClusterId == "blocked"), "Cancelled lock wait mutated configuration.");
         });
 
@@ -58,7 +75,11 @@ internal static class AsyncConfigurationChecks
             using var cancellation = new CancellationTokenSource();
             var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            fixture.Store.BeforeSave = async () => { entered.SetResult(); await release.Task; };
+            fixture.Store.BeforeSave = async () =>
+{
+    entered.SetResult();
+    await release.Task;
+};
             var mutation = fixture.Config.TryAddClusterConfig(Cluster("committed"), "test", "test", cancellation.Token);
             await entered.Task;
             cancellation.Cancel();
@@ -73,6 +94,7 @@ internal static class AsyncConfigurationChecks
         await run("Configuration async: generated concurrent rename, delete, registration, and stale updates preserve identities", async () =>
         {
             await using var fixture = await Fixture.Create();
+
             for (var seed = 0; seed < 8; seed++)
             {
                 var name = "seed-" + seed;
@@ -103,24 +125,71 @@ internal static class AsyncConfigurationChecks
             }
         });
     }
+
+    /// <summary>
+    /// Handles cluster async configuration.
+    /// </summary>
+    /// <param name="id">The ID used for async configuration.</param>
     private static ClusterConfig Cluster(string id) => new() { ClusterId = id, Destinations = new Dictionary<string, DestinationConfig> { ["d"] = new() { Address = "http://localhost:12345/" } } };
+
+    /// <summary>
+    /// Handles route async configuration.
+    /// </summary>
+    /// <param name="id">The ID used for async configuration.</param>
+    /// <param name="cluster">The cluster used for async configuration.</param>
     private static RouteConfig Route(string id, string cluster) => new() { RouteId = id, ClusterId = cluster, Match = new() { Path = "/" + id } };
+
+    /// <summary>
+    /// Handles cancelled async configuration.
+    /// </summary>
+    /// <param name="task">The task used for async configuration.</param>
     private static async Task Cancelled(Task task)
     {
-        try { await task.WaitAsync(TimeSpan.FromSeconds(5)); throw new Exception("Expected caller cancellation."); }
-        catch (OperationCanceledException) { }
+        try
+        {
+            await task.WaitAsync(TimeSpan.FromSeconds(5));
+            throw new Exception("Expected caller cancellation.");
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
-    private static void Check(bool condition, string message) { if (!condition) { throw new Exception(message); } }
+
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="condition">The condition that must be true for the check to pass.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
+    private static void Check(bool condition, string message)
+    {
+        if (!condition)
+        {
+            throw new Exception(message);
+        }
+    }
+
+    /// <summary>
+    /// Checks delayed rules before callers use the result.
+    /// </summary>
     private sealed class DelayedValidator : IConfigValidator
     {
         public bool Delay;
         public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource<IList<Exception>> Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <inheritdoc/>
         public ValueTask<IList<Exception>> ValidateRouteAsync(RouteConfig route)
         {
-            if (!Delay) { return ValueTask.FromResult<IList<Exception>>([]); }
-            Entered.TrySetResult(); return new(Release.Task);
+            if (!Delay)
+            {
+                return ValueTask.FromResult<IList<Exception>>([]);
+            }
+
+            Entered.TrySetResult();
+            return new(Release.Task);
         }
+
+        /// <inheritdoc/>
         public ValueTask<IList<Exception>> ValidateClusterAsync(ClusterConfig cluster) => ValueTask.FromResult<IList<Exception>>([]);
     }
 }

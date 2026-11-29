@@ -3,16 +3,23 @@ using Microsoft.Data.Sqlite;
 
 namespace Wafish.Storage.Sqlite;
 
-/// <summary>SQLite implementation of durable gateway plugin installation state.</summary>
+/// <summary>
+/// SQLite implementation of durable gateway plugin installation state.
+/// </summary>
 public sealed class SqliteGatewayPluginRepository : IGatewayPluginRepository
 {
     private readonly SqliteConnectionFactory _connections;
 
+    /// <summary>
+    /// Creates an instance of <see cref="SqliteGatewayPluginRepository"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="connections">The connections used for SQLite gateway plugin.</param>
     public SqliteGatewayPluginRepository(SqliteConnectionFactory connections)
     {
         _connections = connections;
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<GatewayPluginEntity>> GetAllAsync(CancellationToken cancellationToken = default)
     {
         var result = new List<GatewayPluginEntity>();
@@ -21,6 +28,7 @@ public sealed class SqliteGatewayPluginRepository : IGatewayPluginRepository
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = "SELECT plugin_id, version, enabled, is_built_in, source_path, registration_status, last_error, installed_at, updated_at FROM gateway_plugins ORDER BY plugin_id";
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+
         while (await reader.ReadAsync(cancellationToken))
         {
             result.Add(Map(reader));
@@ -29,6 +37,7 @@ public sealed class SqliteGatewayPluginRepository : IGatewayPluginRepository
         return result;
     }
 
+    /// <inheritdoc/>
     public async Task<GatewayPluginEntity?> GetAsync(string pluginId, CancellationToken cancellationToken = default)
     {
         await using var conn = await _connections.CreateConnectionAsync(cancellationToken);
@@ -40,6 +49,7 @@ public sealed class SqliteGatewayPluginRepository : IGatewayPluginRepository
         return await reader.ReadAsync(cancellationToken) ? Map(reader) : null;
     }
 
+    /// <inheritdoc/>
     public async Task UpsertAsync(GatewayPluginEntity plugin, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(plugin.PluginId);
@@ -79,6 +89,7 @@ public sealed class SqliteGatewayPluginRepository : IGatewayPluginRepository
         await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    /// <inheritdoc/>
     public async Task DeleteAsync(string pluginId, CancellationToken cancellationToken = default)
     {
         await using var conn = await _connections.CreateConnectionAsync(cancellationToken);
@@ -89,6 +100,10 @@ public sealed class SqliteGatewayPluginRepository : IGatewayPluginRepository
         await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// Converts the supplied reader to the representation used by SQLite gateway plugin.
+    /// </summary>
+    /// <param name="reader">The database reader positioned at the row to map.</param>
     private static GatewayPluginEntity Map(SqliteDataReader reader) => new()
     {
         PluginId = reader.GetString(0),

@@ -13,14 +13,28 @@ internal sealed class SqliteProxyLogAggregator
     private readonly SqliteConnectionFactory _connections;
     private readonly SqliteProxyLogBatchWriter _writer;
 
+    /// <summary>
+    /// Creates an instance of <see cref="SqliteProxyLogAggregator"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="connections">The connections used for SQLite proxy log aggregator.</param>
+    /// <param name="writer">The writer used for SQLite proxy log aggregator.</param>
     public SqliteProxyLogAggregator(SqliteConnectionFactory connections, SqliteProxyLogBatchWriter writer)
     {
         _connections = connections;
         _writer = writer;
     }
 
+    /// <summary>
+    /// Checks for the presence of column.
+    /// </summary>
+    /// <param name="name">The name used for SQLite proxy log aggregator.</param>
     private bool HasColumn(string name) => _writer.MetaColumns.Contains(name);
 
+    /// <summary>
+    /// Returns stats for the current operation.
+    /// </summary>
+    /// <param name="recentMinutes">The recent minutes used for SQLite proxy log aggregator.</param>
+    /// <param name="ct">A token that cancels the read.</param>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "S2077", Justification = "eventFilter is one of two SQL literals. The time filter is a bound parameter.")]
     public async Task<ProxyLogStatsResult> GetStatsAsync(int recentMinutes, CancellationToken ct)
     {
@@ -71,6 +85,11 @@ internal sealed class SqliteProxyLogAggregator
         return result;
     }
 
+    /// <summary>
+    /// Returns traffic data for the current operation.
+    /// </summary>
+    /// <param name="startTime">The start time used for SQLite proxy log aggregator.</param>
+    /// <param name="ct">A token that cancels the read.</param>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "S2077", Justification = "eventFilter is one of two SQL literals. The time filter is a bound parameter.")]
     public async Task<List<ProxyLogTrafficBucket>> GetTrafficDataAsync(DateTime startTime, CancellationToken ct)
     {
@@ -97,18 +116,26 @@ internal sealed class SqliteProxyLogAggregator
 
         var result = new List<ProxyLogTrafficBucket>();
         await using var reader = await cmd.ExecuteReaderAsync(ct);
+
         while (await reader.ReadAsync(ct))
         {
             result.Add(new ProxyLogTrafficBucket
             {
-                TimeBucket = DateTime.Parse(reader.GetString(0), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal),
+                TimeBucket = DateTime.Parse(reader.GetString(0), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal),
                 RequestCount = reader.GetInt32(1),
                 ErrorCount = reader.IsDBNull(2) ? 0 : reader.GetInt32(2)
             });
         }
+
         return result;
     }
 
+    /// <summary>
+    /// Returns top issues for the current operation.
+    /// </summary>
+    /// <param name="startTime">The start time used for SQLite proxy log aggregator.</param>
+    /// <param name="count">The count used for SQLite proxy log aggregator.</param>
+    /// <param name="ct">A token that cancels the read.</param>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "S2077", Justification = "eventFilter is one of two SQL literals. Time and limit values are bound parameters.")]
     public async Task<List<ProxyLogRouteIssue>> GetTopIssuesAsync(DateTime startTime, int count, CancellationToken ct)
     {
@@ -137,6 +164,7 @@ internal sealed class SqliteProxyLogAggregator
 
         var result = new List<ProxyLogRouteIssue>();
         await using var reader = await cmd.ExecuteReaderAsync(ct);
+
         while (await reader.ReadAsync(ct))
         {
             result.Add(new ProxyLogRouteIssue
@@ -146,9 +174,15 @@ internal sealed class SqliteProxyLogAggregator
                 ErrorCount = reader.IsDBNull(2) ? 0 : reader.GetInt32(2)
             });
         }
+
         return result;
     }
 
+    /// <summary>
+    /// Returns recent5xx count for the current operation.
+    /// </summary>
+    /// <param name="minutes">The minutes used for SQLite proxy log aggregator.</param>
+    /// <param name="ct">A token that cancels the read.</param>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "S2077", Justification = "eventFilter is one of two SQL literals. The interval is a bound parameter.")]
     public async Task<int> GetRecent5xxCountAsync(int minutes, CancellationToken ct)
     {
@@ -173,6 +207,13 @@ internal sealed class SqliteProxyLogAggregator
         return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct));
     }
 
+    /// <summary>
+    /// Returns percentile for the current operation.
+    /// </summary>
+    /// <param name="conn">The open database connection used for this operation.</param>
+    /// <param name="fromTime">The from time used for SQLite proxy log aggregator.</param>
+    /// <param name="percentile">The percentile used for SQLite proxy log aggregator.</param>
+    /// <param name="ct">A token that cancels the read.</param>
     private static async Task<double> GetPercentileAsync(SqliteConnection conn, string fromTime, double percentile, CancellationToken ct)
     {
         await using var countCmd = conn.CreateCommand();

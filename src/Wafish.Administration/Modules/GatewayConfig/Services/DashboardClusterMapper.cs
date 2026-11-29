@@ -16,6 +16,10 @@ internal static class DashboardClusterMapper
     /// Maps a cluster configuration to dashboard response.
     /// If runtime state is available, uses live health data from YARP's IProxyStateLookup.
     /// </summary>
+    /// <param name="cluster">The YARP cluster configuration used for this operation.</param>
+    /// <param name="dynamicConfig">The dynamic config used for dashboard cluster mapper.</param>
+    /// <param name="executionPlan">The execution plan used for dashboard cluster mapper.</param>
+    /// <param name="runtimeState">The optional runtime state for this operation.</param>
     public static DashboardClusterResponse MapToResponse(
         ClusterConfig cluster,
         DynamicYarpConfigService dynamicConfig,
@@ -54,6 +58,7 @@ internal static class DashboardClusterMapper
                 liveActive = rt.activeHealth;
                 livePassive = rt.passiveHealth;
             }
+
             return new DashboardDestinationResponse
             {
                 Name = d.Key,
@@ -104,6 +109,7 @@ internal static class DashboardClusterMapper
     /// <summary>
     /// Maps session affinity configuration.
     /// </summary>
+    /// <param name="config">The config used for dashboard cluster mapper.</param>
     private static SessionAffinityInfo? MapSessionAffinity(SessionAffinityConfig? config)
     {
         if (config == null)
@@ -134,6 +140,7 @@ internal static class DashboardClusterMapper
     /// <summary>
     /// Maps health check configuration.
     /// </summary>
+    /// <param name="config">The config used for dashboard cluster mapper.</param>
     private static HealthCheckInfo? MapHealthCheck(HealthCheckConfig? config)
     {
         if (config == null)
@@ -165,6 +172,7 @@ internal static class DashboardClusterMapper
     /// <summary>
     /// Maps HTTP client configuration.
     /// </summary>
+    /// <param name="config">The config used for dashboard cluster mapper.</param>
     private static HttpClientInfo? MapHttpClient(HttpClientConfig? config)
     {
         if (config == null)
@@ -192,7 +200,8 @@ internal static class DashboardClusterMapper
     /// <summary>
     /// Maps HTTP request configuration.
     /// </summary>
-    private static HttpRequestInfo? MapHttpRequest(global::Yarp.ReverseProxy.Forwarder.ForwarderRequestConfig? config)
+    /// <param name="config">The config used for dashboard cluster mapper.</param>
+    private static HttpRequestInfo? MapHttpRequest(Yarp.ReverseProxy.Forwarder.ForwarderRequestConfig? config)
     {
         if (config == null)
         {
@@ -212,6 +221,8 @@ internal static class DashboardClusterMapper
     /// Determines editability and source for a cluster.
     /// All clusters are editable. Source is preserved for display purposes only.
     /// </summary>
+    /// <param name="clusterId">The configured ID of the destination cluster.</param>
+    /// <param name="dynamicConfig">The dynamic config used for dashboard cluster mapper.</param>
     private static (bool isEditable, string source) GetClusterEditability(string clusterId, DynamicYarpConfigService dynamicConfig)
     {
         var dynConfig = dynamicConfig.GetDynamicConfig();
@@ -229,6 +240,8 @@ internal static class DashboardClusterMapper
     /// <summary>
     /// Maps circuit breaker configuration from the current cluster plugin execution plan.
     /// </summary>
+    /// <param name="clusterId">The configured ID of the destination cluster.</param>
+    /// <param name="executionPlan">The execution plan used for dashboard cluster mapper.</param>
     private static CircuitBreakerInfo? MapCircuitBreaker(string clusterId, GatewayPluginExecutionPlan executionPlan)
     {
         if (!executionPlan.CircuitBreakerByCluster.TryGetValue(clusterId, out var cb))
@@ -251,6 +264,8 @@ internal static class DashboardClusterMapper
     /// If the health check type is not configured, returns "Unknown" (not monitored).
     /// Otherwise returns the actual health status ("Healthy"/"Unhealthy") or "Unknown" if no data yet.
     /// </summary>
+    /// <param name="yarpHealth">The YARP health used for dashboard cluster mapper.</param>
+    /// <param name="healthCheckConfigured">The health check configured used for dashboard cluster mapper.</param>
     private static string ResolveHealthStatus(string? yarpHealth, bool healthCheckConfigured)
     {
         if (!healthCheckConfigured)

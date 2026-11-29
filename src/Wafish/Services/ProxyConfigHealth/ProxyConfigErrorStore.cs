@@ -18,6 +18,10 @@ public sealed class ProxyConfigErrorStore : IProxyConfigErrorStore
     private DateTime? _lastErrorAt;
     private DateTime? _lastHealthyAt;
 
+    /// <summary>
+    /// Creates an instance of <see cref="ProxyConfigErrorStore"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public ProxyConfigErrorStore(ILogger<ProxyConfigErrorStore> logger)
     {
         _logger = logger;
@@ -79,6 +83,7 @@ public sealed class ProxyConfigErrorStore : IProxyConfigErrorStore
     /// The store itself keeps the raw per-source records for diagnostics; only the query
     /// result is collapsed so the UI never shows the same fault twice.
     /// </summary>
+    /// <param name="errors">The errors used for proxy config error store.</param>
     private static IReadOnlyList<ProxyConfigError> Dedupe(IEnumerable<ProxyConfigError> errors)
     {
         var list = errors as IReadOnlyList<ProxyConfigError> ?? errors.ToList();
@@ -95,6 +100,7 @@ public sealed class ProxyConfigErrorStore : IProxyConfigErrorStore
         };
 
         var seen = new Dictionary<string, ProxyConfigError>(StringComparer.Ordinal);
+
         foreach (var err in list.OrderBy(e =>
             priority.TryGetValue(e.Source ?? string.Empty, out var p) ? p : int.MaxValue))
         {
@@ -104,6 +110,7 @@ public sealed class ProxyConfigErrorStore : IProxyConfigErrorStore
                 seen[key] = err;
             }
         }
+
         return seen.Values.OrderByDescending(e => e.OccurredAt).ToList();
     }
 
@@ -124,6 +131,7 @@ public sealed class ProxyConfigErrorStore : IProxyConfigErrorStore
         {
             // Remove existing errors of this source.
             var node = _errors.First;
+
             while (node != null)
             {
                 var next = node.Next;
@@ -139,6 +147,7 @@ public sealed class ProxyConfigErrorStore : IProxyConfigErrorStore
             {
                 _errors.AddLast(err);
             }
+
             while (_errors.Count > MaxErrors)
             {
                 _errors.RemoveFirst();

@@ -4,9 +4,16 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 namespace Wafish.Services;
 
-/// <summary>Network restrictions shared by every administration transport.</summary>
+/// <summary>
+/// Network restrictions shared by every administration transport.
+/// </summary>
+/// <param name="options">The options that supply settings for control plane access policy.</param>
 public sealed class ControlPlaneAccessPolicy(IOptions<ControlPlaneSecurityOptions> options)
 {
+    /// <summary>
+    /// Validates startup before it is used.
+    /// </summary>
+    /// <param name="anonymous">The anonymous to check before use.</param>
     public void ValidateStartup(bool anonymous)
     {
         if (anonymous && !options.Value.AllowAnonymousLoopback)
@@ -15,6 +22,11 @@ public sealed class ControlPlaneAccessPolicy(IOptions<ControlPlaneSecurityOption
         }
     }
 
+    /// <summary>
+    /// Checks whether the current value is allowed.
+    /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
+    /// <param name="anonymous">The anonymous used for control plane access policy.</param>
     public bool IsAllowed(HttpContext context, bool anonymous)
     {
         var request = context.Request;
@@ -44,8 +56,17 @@ public sealed class ControlPlaneAccessPolicy(IOptions<ControlPlaneSecurityOption
         return true;
     }
 
+    /// <summary>
+    /// Tests for the loopback condition.
+    /// </summary>
+    /// <param name="address">The address used for control plane access policy.</param>
     private static bool IsLoopback(IPAddress? address)
         => address != null && IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address);
+
+    /// <summary>
+    /// Tests for the loopback host condition.
+    /// </summary>
+    /// <param name="host">The host used for control plane access policy.</param>
     private static bool IsLoopbackHost(string host)
         => host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
             (IPAddress.TryParse(host.Trim('[', ']'), out var address) && IsLoopback(address));

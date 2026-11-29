@@ -41,9 +41,17 @@ var app = builder.Build();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseRouting();
-app.Use(async (context, next) => { identity.Apply(context); await next(context); });
+app.Use(async (context, next) =>
+{
+    identity.Apply(context);
+    await next(context);
+});
 app.MapControllers();
-if (app.Environment.IsDevelopment() || builder.Configuration.GetValue<bool>("Sample:Orchestrated")) app.MapOpenApi();
+if (app.Environment.IsDevelopment() || builder.Configuration.GetValue<bool>("Sample:Orchestrated"))
+{
+    app.MapOpenApi();
+}
+
 app.MapDefaultEndpoints();
 app.MapGet("/api/local-service/instance", (SampleInstanceIdentity instance) =>
 {

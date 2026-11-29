@@ -2,10 +2,14 @@ using Microsoft.Data.Sqlite;
 using Wafish.Storage;
 namespace Wafish.Storage.Sqlite;
 
-/// <summary>Commits the complete configuration in one SQLite transaction.</summary>
+/// <summary>
+/// Commits the complete configuration in one SQLite transaction.
+/// </summary>
+/// <param name="connections">The connections included in this SQLite configuration snapshot.</param>
 public sealed partial class SqliteConfigurationSnapshotRepository(SqliteConnectionFactory connections)
     : IConfigurationChangeSetRepository
 {
+    /// <inheritdoc/>
     public async Task<ConfigurationSnapshot> LoadAsync(CancellationToken ct = default)
     {
         await using var conn = await connections.CreateConnectionAsync(ct);
@@ -13,6 +17,11 @@ public sealed partial class SqliteConfigurationSnapshotRepository(SqliteConnecti
         return await ReadSnapshotAsync(conn, ct);
     }
 
+    /// <summary>
+    /// Reads snapshot for the current operation.
+    /// </summary>
+    /// <param name="conn">The open database connection used for this operation.</param>
+    /// <param name="ct">A token that cancels the read.</param>
     internal static async Task<ConfigurationSnapshot> ReadSnapshotAsync(SqliteConnection conn, CancellationToken ct)
     {
         await using var tx = conn.BeginTransaction(deferred: true);
@@ -24,11 +33,21 @@ public sealed partial class SqliteConfigurationSnapshotRepository(SqliteConnecti
         return new(version, routes, clusters, destinations);
     }
 
+    /// <inheritdoc/>
     public Task SaveAsync(ConfigurationSnapshot snapshot, long expectedVersion, CancellationToken ct = default)
         => SaveCoreAsync(snapshot, expectedVersion, null, ct);
 
+    /// <summary>
+    /// Saves core for later use.
+    /// </summary>
+    /// <param name="snapshot">The snapshot to persist.</param>
+    /// <param name="expectedVersion">The revision the caller expects before applying the update.</param>
+    /// <param name="receipt">The receipt to persist.</param>
+    /// <param name="ct">A token that cancels the write.</param>
+    /// <param name="expectedBindingRevision">The expected binding revision to persist.</param>
+    /// <param name="bindings">The bindings to persist.</param>
     private async Task<long> SaveCoreAsync(ConfigurationSnapshot snapshot, long expectedVersion, ConfigurationMutationReceipt? receipt, CancellationToken ct,
-        long? expectedBindingRevision = null, IReadOnlyList<Wafish.Storage.Entities.PluginBindingEntity>? bindings = null)
+        long? expectedBindingRevision = null, IReadOnlyList<Entities.PluginBindingEntity>? bindings = null)
     {
         await using var conn = await connections.CreateConnectionAsync(ct);
         await conn.OpenAsync(ct);
@@ -36,9 +55,16 @@ public sealed partial class SqliteConfigurationSnapshotRepository(SqliteConnecti
         if (expectedBindingRevision is { } expectedBindings)
         {
             var actualBindings = await ReadBindingRevisionAsync(conn, tx, ct);
-            if (actualBindings != expectedBindings) throw new BindingRevisionConflictException(expectedBindings, actualBindings);
+            if (actualBindings != expectedBindings)
+            {
+                throw new BindingRevisionConflictException(expectedBindings, actualBindings);
+            }
         }
-        if (receipt is not null) await InsertReceiptAsync(conn, tx, receipt, ct);
+        if (receipt is not null)
+        {
+            await InsertReceiptAsync(conn, tx, receipt, ct);
+        }
+
         var actual = await ReadVersion(conn, tx, ct);
         if (actual != expectedVersion)
         {
@@ -49,6 +75,7 @@ public sealed partial class SqliteConfigurationSnapshotRepository(SqliteConnecti
         {
             throw new ArgumentException("The next configuration version must increase by one.", nameof(snapshot));
         }
+
         var previousRoutes = await Read(conn, tx, "yarp_routes", SqliteRouteRepository.Map, ct);
         var previousClusters = await Read(conn, tx, "yarp_clusters", SqliteClusterRepository.MapCluster, ct);
         var previousDestinations = await Read(conn, tx, "yarp_destinations", SqliteClusterRepository.MapDestination, ct);
@@ -64,14 +91,24 @@ public sealed partial class SqliteConfigurationSnapshotRepository(SqliteConnecti
             .Select(destination => (destination.ClusterId, destination.DestinationId)).ToHashSet();
         // Capture legacy binding identities before rows are replaced or renamed.
         await BindIdentities(conn, tx, ct);
+
         // Delete changed identities before inserts so key swaps remain atomic.
         // Reinsert destinations of changed clusters because cluster deletion can cascade.
         foreach (var old in previousRoutes.Where(route => !retainedRoutes.Contains(route.RouteId)))
+        {
             await DeleteAsync(conn, tx, "DELETE FROM yarp_routes WHERE route_id = @id", old.RouteId, null, ct);
+        }
+
         foreach (var old in previousDestinations.Where(destination => !retainedDestinations.Contains((destination.ClusterId, destination.DestinationId))))
+        {
             await DeleteAsync(conn, tx, "DELETE FROM yarp_destinations WHERE destination_id = @id AND cluster_id = @cluster", old.DestinationId, old.ClusterId, ct);
+        }
+
         foreach (var old in previousClusters.Where(cluster => !retainedClusters.Contains(cluster.ClusterId)))
+        {
             await DeleteAsync(conn, tx, "DELETE FROM yarp_clusters WHERE cluster_id = @id", old.ClusterId, null, ct);
+        }
+
         foreach (var cluster in snapshot.Clusters.Where(cluster => !retainedClusters.Contains(cluster.ClusterId)))
         {
             await SqliteClusterRepository.SaveOneAsync(conn, tx, cluster, ct);
@@ -85,6 +122,7 @@ public sealed partial class SqliteConfigurationSnapshotRepository(SqliteConnecti
             SqliteRouteRepository.AddParams(cmd, route);
             await cmd.ExecuteNonQueryAsync(ct);
         }
+
         foreach (var destination in snapshot.Destinations.Where(destination => !retainedDestinations.Contains((destination.ClusterId, destination.DestinationId))))
         {
             await using var cmd = conn.CreateCommand();
@@ -102,6 +140,7 @@ public sealed partial class SqliteConfigurationSnapshotRepository(SqliteConnecti
             cmd.Parameters.AddWithValue("@metadata", destination.Metadata ?? (object)DBNull.Value);
             await cmd.ExecuteNonQueryAsync(ct);
         }
+
         await BindIdentities(conn, tx, ct);
         await using (var renamedBindings = conn.CreateCommand())
         {
@@ -129,14 +168,24 @@ public sealed partial class SqliteConfigurationSnapshotRepository(SqliteConnecti
             delete.Transaction = tx;
             delete.CommandText = "DELETE FROM plugin_bindings";
             await delete.ExecuteNonQueryAsync(ct);
+
             foreach (var binding in bindings)
+            {
                 await SqlitePluginConfigurationRepository.UpsertAsync(conn, tx, binding, ct);
+            }
         }
+
         var bindingRevision = await ReadBindingRevisionAsync(conn, tx, ct);
         await tx.CommitAsync(ct);
         return bindingRevision;
     }
 
+    /// <summary>
+    /// Associates identities with the supplied configuration.
+    /// </summary>
+    /// <param name="conn">The open database connection used for this operation.</param>
+    /// <param name="tx">The transaction that owns the database changes.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     private static async Task BindIdentities(SqliteConnection conn, SqliteTransaction tx, CancellationToken ct)
     {
         await using var cmd = conn.CreateCommand();
@@ -150,6 +199,12 @@ public sealed partial class SqliteConfigurationSnapshotRepository(SqliteConnecti
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    /// <summary>
+    /// Reads version for the current operation.
+    /// </summary>
+    /// <param name="conn">The open database connection used for this operation.</param>
+    /// <param name="tx">The transaction that owns the database changes.</param>
+    /// <param name="ct">A token that cancels the read.</param>
     private static async Task<long> ReadVersion(SqliteConnection conn, SqliteTransaction tx, CancellationToken ct)
     {
         await using var cmd = conn.CreateCommand();
@@ -158,6 +213,14 @@ public sealed partial class SqliteConfigurationSnapshotRepository(SqliteConnecti
         return Convert.ToInt64(await cmd.ExecuteScalarAsync(ct));
     }
 
+    /// <summary>
+    /// Reads SQLite configuration snapshot for the current operation.
+    /// </summary>
+    /// <param name="conn">The open database connection used for this operation.</param>
+    /// <param name="tx">The transaction that owns the database changes.</param>
+    /// <param name="table">The table used for SQLite configuration snapshot.</param>
+    /// <param name="map">The map used for SQLite configuration snapshot.</param>
+    /// <param name="ct">A token that cancels the read.</param>
     private static async Task<List<T>> Read<T>(SqliteConnection conn, SqliteTransaction tx, string table,
         Func<SqliteDataReader, T> map, CancellationToken ct)
     {
@@ -172,6 +235,7 @@ public sealed partial class SqliteConfigurationSnapshotRepository(SqliteConnecti
         };
         var items = new List<T>();
         await using var reader = await cmd.ExecuteReaderAsync(ct);
+
         while (await reader.ReadAsync(ct))
         {
             items.Add(map(reader));

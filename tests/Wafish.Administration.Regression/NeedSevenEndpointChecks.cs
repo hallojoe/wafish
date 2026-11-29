@@ -10,8 +10,17 @@ using Wafish.Services;
 using Wafish.Storage;
 using Yarp.ReverseProxy.Configuration;
 
+/// <summary>
+/// Verifies need seven endpoint behavior in the regression runner.
+/// </summary>
 internal static class NeedSevenEndpointChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for need seven endpoint.
+    /// </summary>
+    /// <param name="run">The run used for need seven endpoint.</param>
+    /// <param name="start">The start used for need seven endpoint.</param>
+    /// <param name="credential">The credential used for need seven endpoint.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run, Func<Action<IServiceCollection>, Task<WebApplication>> start, string credential)
     {
         await run("Administration: WAF previews and all binding mutations expose exclusion audits", async () =>
@@ -54,12 +63,14 @@ internal static class NeedSevenEndpointChecks
         {
             await using var host = await start(s => s.RemoveAll<IStorageBackupProvider>());
             using var client = Client(host, credential);
+
             foreach (var path in new[] { "/ops/api/plugins/drain", "/ops/api/metrics/latency", "/ops/api/diagnostics/bundle" })
             {
                 using var response = await client.GetAsync(path);
                 Require(response.IsSuccessStatusCode, path + ": " + await response.Content.ReadAsStringAsync());
                 Require(!(await response.Content.ReadAsStringAsync()).Contains(credential), "Diagnostic export leaked credentials.");
             }
+
             using var purged = await client.PostAsJsonAsync("/ops/api/cache/purge", new { routeId = "fields" });
             Require(purged.IsSuccessStatusCode, await purged.Content.ReadAsStringAsync());
             Require(host.Services.GetRequiredService<IConfigChangeAuditLog>().GetRecent().Any(a => a.Action == "CachePurge" && a.Operator == "api-key"), "Purge omitted actor.");
@@ -67,10 +78,29 @@ internal static class NeedSevenEndpointChecks
             Require((await client.GetAsync("/ops/api/settings/database/backup")).StatusCode == HttpStatusCode.NotImplemented, "Unsupported backup did not return 501.");
         });
     }
+
+    /// <summary>
+    /// Handles client need seven endpoint.
+    /// </summary>
+    /// <param name="host">The host used for need seven endpoint.</param>
+    /// <param name="credential">The credential used for need seven endpoint.</param>
     private static HttpClient Client(WebApplication host, string credential)
     {
         var client = new HttpClient { BaseAddress = new Uri(host.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single()) };
-        client.DefaultRequestHeaders.Add("X-Api-Key", credential); return client;
+        client.DefaultRequestHeaders.Add("X-Api-Key", credential);
+        return client;
     }
-    private static void Require(bool value, string message) { if (!value) throw new Exception(message); }
+
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="value">The value used for need seven endpoint.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
+    private static void Require(bool value, string message)
+    {
+        if (!value)
+        {
+            throw new Exception(message);
+        }
+    }
 }

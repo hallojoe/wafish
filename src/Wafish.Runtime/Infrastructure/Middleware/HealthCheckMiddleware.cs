@@ -22,6 +22,13 @@ public class HealthCheckMiddleware
     private readonly DateTime _processStart = Process.GetCurrentProcess().StartTime.ToUniversalTime();
     private readonly string _version = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "1.0.0";
 
+    /// <summary>
+    /// Creates an instance of <see cref="HealthCheckMiddleware"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="next">The next component in the HTTP request pipeline.</param>
+    /// <param name="options">The options that supply settings for health check.</param>
+    /// <param name="configService">The config service used for health check.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public HealthCheckMiddleware(
         RequestDelegate next,
         IOptions<DeploymentOptions> options,
@@ -34,6 +41,10 @@ public class HealthCheckMiddleware
         _logger = logger;
     }
 
+    /// <summary>
+    /// Applies health check rules to the current request and continues the pipeline when allowed.
+    /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
     public async Task InvokeAsync(HttpContext context)
     {
         if (!_options.HealthCheck.Enabled)
@@ -114,6 +125,9 @@ public class HealthCheckMiddleware
         }
     }
 
+    /// <summary>
+    /// Handles perform readiness check.
+    /// </summary>
     private (bool IsReady, Dictionary<string, object> Checks) PerformReadinessCheck()
     {
         var checks = new Dictionary<string, object>();
@@ -138,11 +152,21 @@ public class HealthCheckMiddleware
         return (isReady, checks);
     }
 
+    /// <summary>
+    /// Tests for the health path condition.
+    /// </summary>
+    /// <param name="path">The path used for health check.</param>
     private bool IsHealthPath(string path) =>
         path.Equals(_options.HealthCheck.Path, StringComparison.OrdinalIgnoreCase) ||
         path.Equals(_options.HealthCheck.ReadyPath, StringComparison.OrdinalIgnoreCase) ||
         path.Equals(_options.HealthCheck.LivePath, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Writes JSON to the supplied destination.
+    /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
+    /// <param name="status">The status used for health check.</param>
+    /// <param name="payload">The payload used for health check.</param>
     private static async Task WriteJson(HttpContext context, int status, object payload)
     {
         context.Response.StatusCode = status;

@@ -14,6 +14,21 @@ public interface IProxyLogCapture
     /// <summary>
     /// Builds and stores both ProxyRequest and ProxyResponse log entries.
     /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
+    /// <param name="proxyFeature">The proxy feature used for proxy log capture.</param>
+    /// <param name="upstreamPath">The upstream path used for proxy log capture.</param>
+    /// <param name="routeId">The configured ID of the gateway route.</param>
+    /// <param name="clusterId">The configured ID of the destination cluster.</param>
+    /// <param name="timestamp">The recorded time for this value.</param>
+    /// <param name="elapsed">The elapsed used for proxy log capture.</param>
+    /// <param name="requestHeaders">The request headers used for proxy log capture.</param>
+    /// <param name="requestBody">The request body used for proxy log capture.</param>
+    /// <param name="requestBodyTruncated">The request body truncated used for proxy log capture.</param>
+    /// <param name="responseBodyText">The response body text used for proxy log capture.</param>
+    /// <param name="responseTruncated">The response truncated used for proxy log capture.</param>
+    /// <param name="responseHeaders">The response headers used for proxy log capture.</param>
+    /// <param name="downstreamText">The downstream text used for proxy log capture.</param>
+    /// <param name="downstreamTruncated">The downstream truncated used for proxy log capture.</param>
     void CaptureLogEntry(
         HttpContext context,
         IReverseProxyFeature? proxyFeature,
@@ -39,11 +54,16 @@ public sealed class ProxyLogCapture : IProxyLogCapture
 {
     private readonly IProxyLogStore _store;
 
+    /// <summary>
+    /// Creates an instance of <see cref="ProxyLogCapture"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="store">The store used for proxy log capture.</param>
     public ProxyLogCapture(IProxyLogStore store)
     {
         _store = store;
     }
 
+    /// <inheritdoc/>
     public void CaptureLogEntry(
         HttpContext context,
         IReverseProxyFeature? proxyFeature,
@@ -106,6 +126,11 @@ public sealed class ProxyLogCapture : IProxyLogCapture
         });
     }
 
+    /// <summary>
+    /// Builds downstream URL from the supplied inputs.
+    /// </summary>
+    /// <param name="proxy">The proxy used for proxy log capture.</param>
+    /// <param name="request">The incoming HTTP request to inspect.</param>
     private static string? BuildDownstreamUrl(IReverseProxyFeature? proxy, HttpRequest request)
     {
         if (proxy?.ProxiedDestination?.Model?.Config?.Address is not { } baseUrl)
@@ -172,6 +197,11 @@ public sealed class ProxyLogCapture : IProxyLogCapture
         return baseUrl + downstreamPath + request.QueryString;
     }
 
+    /// <summary>
+    /// Extracts catch all value from the supplied data.
+    /// </summary>
+    /// <param name="requestPath">The request path used for proxy log capture.</param>
+    /// <param name="matchPath">The match path used for proxy log capture.</param>
     private static string? ExtractCatchAllValue(string requestPath, string? matchPath)
     {
         if (string.IsNullOrEmpty(matchPath))

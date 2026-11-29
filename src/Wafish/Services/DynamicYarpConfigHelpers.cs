@@ -12,6 +12,7 @@ internal static class DynamicYarpConfigHelpers
     /// <summary>
     /// Normalizes X-Forwarded transform values: any non-standard value is corrected to "Set".
     /// </summary>
+    /// <param name="route">The YARP route configuration used for this operation.</param>
     public static RouteConfig NormalizeTransforms(RouteConfig route)
     {
         if (route.Transforms == null || route.Transforms.Count == 0)
@@ -21,6 +22,7 @@ internal static class DynamicYarpConfigHelpers
 
         var normalized = new List<IReadOnlyDictionary<string, string>>();
         var changed = false;
+
         foreach (var transform in route.Transforms)
         {
             if (transform.TryGetValue("X-Forwarded", out var xForwarded)
@@ -42,24 +44,47 @@ internal static class DynamicYarpConfigHelpers
         return changed ? route with { Transforms = normalized } : route;
     }
 
-    /// <summary>Safely serializes a route to JSON; returns null on failure.</summary>
+    /// <summary>
+    /// Safely serializes a route to JSON; returns null on failure.
+    /// </summary>
+    /// <param name="route">The YARP route configuration used for this operation.</param>
     public static string? TrySerializeRoute(RouteConfig route)
     {
-        try { return Serialization.YarpJsonConfig.SerializeRoute(route); }
-        catch { return null; }
+        try
+        {
+            return Serialization.YarpJsonConfig.SerializeRoute(route);
+        }
+        catch
+        {
+            return null;
+        }
     }
 
-    /// <summary>Safely serializes a cluster to JSON; returns null on failure.</summary>
+    /// <summary>
+    /// Safely serializes a cluster to JSON; returns null on failure.
+    /// </summary>
+    /// <param name="cluster">The YARP cluster configuration used for this operation.</param>
     public static string? TrySerializeCluster(ClusterConfig cluster)
     {
-        try { return Serialization.YarpJsonConfig.SerializeCluster(cluster); }
-        catch { return null; }
+        try
+        {
+            return Serialization.YarpJsonConfig.SerializeCluster(cluster);
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     /// <summary>
     /// Patches basic fields of an existing route ConfigJson while preserving advanced properties.
     /// Returns null when there is no existing config (caller falls back to basic fields).
     /// </summary>
+    /// <param name="existingJson">The existing JSON used for dynamic YARP config helpers.</param>
+    /// <param name="clusterId">The configured ID of the destination cluster.</param>
+    /// <param name="matchPath">The match path used for dynamic YARP config helpers.</param>
+    /// <param name="order">The order used for dynamic YARP config helpers.</param>
+    /// <param name="transforms">The transforms used for dynamic YARP config helpers.</param>
     public static string? PatchRouteConfigJson(string? existingJson, string clusterId, string matchPath, int order, List<Dictionary<string, string>>? transforms)
     {
         if (string.IsNullOrWhiteSpace(existingJson))
@@ -68,8 +93,16 @@ internal static class DynamicYarpConfigHelpers
         }
 
         RouteConfig? parsed;
-        try { parsed = Serialization.YarpJsonConfig.DeserializeRoute(existingJson); }
-        catch { return null; }
+
+        try
+        {
+            parsed = Serialization.YarpJsonConfig.DeserializeRoute(existingJson);
+        }
+        catch
+        {
+            return null;
+        }
+
         if (parsed == null)
         {
             return null;
@@ -99,6 +132,9 @@ internal static class DynamicYarpConfigHelpers
     /// Patches basic fields of an existing cluster ConfigJson while preserving advanced properties.
     /// Returns null when there is no existing config (caller falls back to basic fields).
     /// </summary>
+    /// <param name="existingJson">The existing JSON used for dynamic YARP config helpers.</param>
+    /// <param name="destinations">The destinations used for dynamic YARP config helpers.</param>
+    /// <param name="loadBalancingPolicy">The load balancing policy used for dynamic YARP config helpers.</param>
     public static string? PatchClusterConfigJson(string? existingJson, Dictionary<string, string> destinations, string? loadBalancingPolicy)
     {
         if (string.IsNullOrWhiteSpace(existingJson))
@@ -107,8 +143,16 @@ internal static class DynamicYarpConfigHelpers
         }
 
         ClusterConfig? parsed;
-        try { parsed = Serialization.YarpJsonConfig.DeserializeCluster(existingJson); }
-        catch { return null; }
+
+        try
+        {
+            parsed = Serialization.YarpJsonConfig.DeserializeCluster(existingJson);
+        }
+        catch
+        {
+            return null;
+        }
+
         if (parsed == null)
         {
             return null;
@@ -139,6 +183,7 @@ internal static class DynamicYarpConfigHelpers
     /// <summary>
     /// Converts the domain-model <see cref="Models.HealthCheckConfig"/> to a native YARP health check config.
     /// </summary>
+    /// <param name="config">The config used for dynamic YARP config helpers.</param>
     public static HealthCheckConfig? BuildClusterHealthCheck(Models.HealthCheckConfig? config)
     {
         if (config == null)

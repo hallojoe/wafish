@@ -3,13 +3,16 @@ using static Wafish.Storage.Sqlite.Migrations.MigrationHelper;
 
 namespace Wafish.Storage.Sqlite.Migrations;
 
-/// <summary>Webhook delivery history table for the notification management page.</summary>
+/// <summary>
+/// Webhook delivery history table for the notification management page.
+/// </summary>
 internal sealed class Migration016_WebhookDeliveryRecords : ISchemaMigration
 {
     public int Version => 16;
     public string Id => "016_webhook_delivery_records";
     public string Description => "Create webhook delivery records table for notification history";
 
+    /// <inheritdoc/>
     public Task UpAsync(SqliteConnection conn, SqliteTransaction transaction, CancellationToken ct)
         => ExecuteAsync(conn, transaction, """
             CREATE TABLE IF NOT EXISTS webhook_delivery_records (

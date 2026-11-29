@@ -17,6 +17,8 @@ internal static class ProxyLogStoreExtensions
     /// Subscribe to new log entries. Returns an IDisposable to unsubscribe.
     /// Uses copy-on-write: creates a new array with the callback appended and atomically swaps the reference.
     /// </summary>
+    /// <param name="store">The store extended by this method.</param>
+    /// <param name="callback">The callback used for proxy log store.</param>
     public static IDisposable OnNewEntry(this IProxyLogStore store, Action<LogEntry> callback)
     {
         _subscriberMap.AddOrUpdate(store,
@@ -41,6 +43,8 @@ internal static class ProxyLogStoreExtensions
     /// Notify all subscribers of a new log entry. Called by ProxyLogStore.Add().
     /// Lock-free: reads the immutable array reference via TryGetValue, no lock contention.
     /// </summary>
+    /// <param name="store">The store used for proxy log store.</param>
+    /// <param name="entry">The entry used for proxy log store.</param>
     internal static void NotifySubscribers(IProxyLogStore store, LogEntry entry)
     {
         if (!_subscriberMap.TryGetValue(store, out var subscribers) || subscribers == null)
@@ -61,18 +65,27 @@ internal static class ProxyLogStoreExtensions
         }
     }
 
+    /// <summary>
+    /// Coordinates subscription operations for the proxy log plugin.
+    /// </summary>
     private sealed class Subscription : IDisposable
     {
         private readonly IProxyLogStore _store;
         private readonly Action<LogEntry> _callback;
         private bool _disposed;
 
+        /// <summary>
+        /// Creates an instance of <see cref="Subscription"/> with the supplied inputs.
+        /// </summary>
+        /// <param name="store">The store used for subscription.</param>
+        /// <param name="callback">The callback used for subscription.</param>
         public Subscription(IProxyLogStore store, Action<LogEntry> callback)
         {
             _store = store;
             _callback = callback;
         }
 
+        /// <inheritdoc/>
         public void Dispose()
         {
             if (_disposed)
@@ -92,8 +105,9 @@ internal static class ProxyLogStoreExtensions
                     }
 
                     var newArr = new Action<LogEntry>[existing.Length - 1];
-                    int j = 0;
-                    for (int i = 0; i < existing.Length; i++)
+                    var j = 0;
+
+                    for (var i = 0; i < existing.Length; i++)
                     {
                         if (existing[i] != _callback)
                         {

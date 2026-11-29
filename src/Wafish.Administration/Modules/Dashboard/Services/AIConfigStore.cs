@@ -23,6 +23,11 @@ public class AIConfigStore
     private readonly object _lock = new();
     private AIOptions? _current;
 
+    /// <summary>
+    /// Creates an instance of <see cref="AIConfigStore"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="boundOptions">The options that supply settings for AI config store.</param>
+    /// <param name="storageOptions">The options that supply settings for AI config store.</param>
     public AIConfigStore(IOptions<AIOptions> boundOptions, IOptions<StorageOptions> storageOptions)
     {
         _boundOptions = boundOptions;
@@ -41,11 +46,17 @@ public class AIConfigStore
         }
     }
 
-    /// <summary>Path of the ai-config.json file this store reads/writes.</summary>
+    /// <summary>
+    /// Path of the ai-config.json file this store reads/writes.
+    /// </summary>
     public string ConfigPath => _configPath;
 
     public bool IsConfigured => Current.IsConfigured;
 
+    /// <summary>
+    /// Saves AI config store for later use.
+    /// </summary>
+    /// <param name="options">The options to persist.</param>
     public void Save(AIOptions options)
     {
         lock (_lock)
@@ -63,6 +74,7 @@ public class AIConfigStore
 
             var json = JsonSerializer.Serialize(options, FileJsonOpts);
             var temporary = _configPath + "." + Guid.NewGuid().ToString("N");
+
             try
             {
                 var fileOptions = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
@@ -80,7 +92,9 @@ public class AIConfigStore
                 File.Move(temporary, _configPath, overwrite: true);
                 _current = JsonSerializer.Deserialize<AIOptions>(json, FileJsonOpts)!;
             }
-            finally { if (File.Exists(temporary))
+            finally
+            {
+                if (File.Exists(temporary))
                 {
                     File.Delete(temporary);
                 }
@@ -88,6 +102,9 @@ public class AIConfigStore
         }
     }
 
+    /// <summary>
+    /// Loads from file for the current operation.
+    /// </summary>
     private AIOptions? LoadFromFile()
     {
         try
@@ -100,9 +117,16 @@ public class AIConfigStore
             var json = File.ReadAllText(_configPath);
             return JsonSerializer.Deserialize<AIOptions>(json, FileJsonOpts);
         }
-        catch { return null; }
+        catch
+        {
+            return null;
+        }
     }
 
+    /// <summary>
+    /// Resolves config path using the available inputs.
+    /// </summary>
+    /// <param name="storage">The storage used for AI config store.</param>
     private static string ResolveConfigPath(StorageOptions storage)
     {
         // Place ai-config.json next to the SQLite database
@@ -127,6 +151,7 @@ public class AIConfigStore
                 }
             }
         }
+
         var dir = Path.GetDirectoryName(dbFileName);
         if (string.IsNullOrEmpty(dir))
         {

@@ -12,6 +12,7 @@ internal static class CollectionsMarshalHelper
     /// Gets a Span view of a List's underlying array (zero-allocation).
     /// Uses CollectionsMarshal.AsSpan for direct array access.
     /// </summary>
+    /// <param name="list">The list used for collections marshal helper.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Span<T> AsSpan<T>(List<T> list)
     {
@@ -22,6 +23,9 @@ internal static class CollectionsMarshalHelper
     /// Adds a value to a dictionary or increments existing value.
     /// Uses GetValueRefOrAddDefault for efficient single-lookup operation.
     /// </summary>
+    /// <param name="dict">The dict used for collections marshal helper.</param>
+    /// <param name="key">The key used for collections marshal helper.</param>
+    /// <param name="increment">The increment used for collections marshal helper.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void AddOrIncrement<TKey>(Dictionary<TKey, int> dict, TKey key, int increment = 1)
         where TKey : notnull
@@ -34,6 +38,8 @@ internal static class CollectionsMarshalHelper
     /// Gets a reference to a value in the dictionary or adds default.
     /// Allows direct modification without double lookup.
     /// </summary>
+    /// <param name="dict">The dict used for collections marshal helper.</param>
+    /// <param name="key">The key used for collections marshal helper.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ref TValue? GetValueRefOrNullAdd<TKey, TValue>(Dictionary<TKey, TValue> dict, TKey key)
         where TKey : notnull

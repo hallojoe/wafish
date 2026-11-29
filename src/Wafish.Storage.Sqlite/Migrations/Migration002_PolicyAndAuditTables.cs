@@ -3,13 +3,16 @@ using static Wafish.Storage.Sqlite.Migrations.MigrationHelper;
 
 namespace Wafish.Storage.Sqlite.Migrations;
 
-/// <summary>Policy, audit, config history, and WAF settings tables.</summary>
+/// <summary>
+/// Policy, audit, config history, and WAF settings tables.
+/// </summary>
 internal sealed class Migration002_PolicyAndAuditTables : ISchemaMigration
 {
     public int Version => 2;
     public string Id => "002_policy_audit_tables";
     public string Description => "Create policy, audit log, config history and WAF settings tables";
 
+    /// <inheritdoc/>
     public Task UpAsync(SqliteConnection conn, SqliteTransaction transaction, CancellationToken ct)
         => ExecuteAsync(conn, transaction, """
             CREATE TABLE IF NOT EXISTS gateway_policies (

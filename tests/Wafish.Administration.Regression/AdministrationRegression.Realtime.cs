@@ -24,6 +24,9 @@ using Microsoft.Extensions.Logging;
 
 internal sealed partial class AdministrationRegressionSuite
 {
+    /// <summary>
+    /// Checks the required conditions for API key host.
+    /// </summary>
     private async Task CheckApiKeyHostAsync()
     {
         await using (var host = await StartHost("ApiKey"))
@@ -42,5 +45,4 @@ internal sealed partial class AdministrationRegressionSuite
             await host.StopAsync();
         }
     }
-
 }

@@ -8,7 +8,9 @@ using Microsoft.Extensions.Options;
 
 namespace Wafish.Dashboard.Modules.Dashboard.Services;
 
-/// <summary>Event yielded by the streaming chat method.</summary>
+/// <summary>
+/// Event yielded by the streaming chat method.
+/// </summary>
 public record AIStreamEvent
 {
     public string Type { get; init; } = "";
@@ -39,6 +41,12 @@ public class AIService
     private readonly AIFunctionService _functionService;
     private readonly IAIConversationRepository _conversationRepo;
 
+    /// <summary>
+    /// Creates an instance of <see cref="AIService"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="config">The config used for AI.</param>
+    /// <param name="functionService">The function service used for AI.</param>
+    /// <param name="conversationRepo">The conversation repo used for AI.</param>
     public AIService(AIConfigStore config, AIFunctionService functionService, IAIConversationRepository conversationRepo)
     {
         _http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
@@ -49,7 +57,9 @@ public class AIService
 
     public bool IsConfigured => _config.IsConfigured;
 
-    /// <summary>Test the LLM API connection with a minimal request.</summary>
+    /// <summary>
+    /// Test the LLM API connection with a minimal request.
+    /// </summary>
     public async Task<(bool ok, string message)> TestConnectionAsync()
     {
         var opts = _config.Current;
@@ -90,6 +100,10 @@ public class AIService
     /// Non-streaming completion used by notification enhancement. Uses the configured
     /// chat model by default; callers can override <paramref name="model"/>.
     /// </summary>
+    /// <param name="systemPrompt">The system prompt used for AI.</param>
+    /// <param name="userMessage">The user message used for AI.</param>
+    /// <param name="model">The optional model for this operation.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     public async Task<(bool ok, string content)> CompleteAsync(
         string systemPrompt, string userMessage, string? model = null, CancellationToken ct = default)
     {
@@ -124,6 +138,7 @@ public class AIService
                 var errBody = await resp.Content.ReadAsStringAsync(ct);
                 return (false, $"HTTP {(int)resp.StatusCode}: {Truncate(errBody, 300)}");
             }
+
             var json = await resp.Content.ReadAsStringAsync(ct);
             using var doc = JsonDocument.Parse(json);
             if (doc.RootElement.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0)
@@ -139,6 +154,7 @@ public class AIService
                     return (true, r.GetString()!.Trim());
                 }
             }
+
             return (true, "");
         }
         catch (OperationCanceledException)
@@ -155,6 +171,9 @@ public class AIService
     /// Stream a chat completion with Function Calling support.
     /// Yields content chunks, tool call/result events, and a final done event.
     /// </summary>
+    /// <param name="sessionId">The session ID used for AI.</param>
+    /// <param name="userMessage">The user message used for AI.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     public async IAsyncEnumerable<AIStreamEvent> StreamChatAsync(
         string sessionId,
         string userMessage,
@@ -251,7 +270,13 @@ public class AIService
         yield return new AIStreamEvent { Type = "done" };
     }
 
-    /// <summary>Low-level LLM streaming call with tool handling.</summary>
+    /// <summary>
+    /// Low-level LLM streaming call with tool handling.
+    /// </summary>
+    /// <param name="messages">The messages used for AI.</param>
+    /// <param name="tools">The tools used for AI.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
+    /// <param name="disableReasoning">The disable reasoning used for AI.</param>
     private async IAsyncEnumerable<AIStreamEvent> StreamLLMCallAsync(
         List<Dictionary<string, object?>> messages,
         List<object>? tools,
@@ -288,6 +313,7 @@ public class AIService
         string? errorMsg = null;
         int? statusCode = null;
         string? respContentType = null;
+
         try
         {
             for (var attempt = 0; attempt < 2; attempt++)
@@ -366,8 +392,16 @@ public class AIService
             }
 
             ChatChunk? chunk;
-            try { chunk = JsonSerializer.Deserialize<ChatChunk>(data, JsonOpts); }
-            catch { continue; }
+
+            try
+            {
+                chunk = JsonSerializer.Deserialize<ChatChunk>(data, JsonOpts);
+            }
+            catch
+            {
+                continue;
+            }
+
             if (chunk?.Choices == null || chunk.Choices.Count == 0)
             {
                 continue;
@@ -395,6 +429,7 @@ public class AIService
             if (delta.ToolCalls != null)
             {
                 hasToolCalls = true;
+
                 foreach (var tc in delta.ToolCalls)
                 {
                     var idx = tc.Index ?? 0;
@@ -446,6 +481,7 @@ public class AIService
                 }).ToArray()
             });
             var executedAnyReadTool = false;
+
             foreach (var kvp in toolCallAccumulator.OrderBy(x => x.Key))
             {
                 var (id, name, args) = (kvp.Value.id, kvp.Value.name, kvp.Value.args.ToString());
@@ -463,7 +499,15 @@ public class AIService
                 if (!isWrite)
                 {
                     JsonElement? parsedArgs = null;
-                    try { parsedArgs = JsonDocument.Parse(args).RootElement.Clone(); } catch { }
+
+                    try
+                    {
+                        parsedArgs = JsonDocument.Parse(args).RootElement.Clone();
+                    }
+                    catch
+                    {
+                    }
+
                     var sw = System.Diagnostics.Stopwatch.StartNew();
                     var result = await _functionService.ExecuteReadToolAsync(name, parsedArgs);
                     sw.Stop();
@@ -507,6 +551,10 @@ public class AIService
         }
     }
 
+    /// <summary>
+    /// Tests for the tool reasoning rejection condition.
+    /// </summary>
+    /// <param name="body">The body used for AI.</param>
     private static bool IsToolReasoningRejection(string body)
     {
         try
@@ -514,38 +562,65 @@ public class AIService
             using var document = JsonDocument.Parse(body);
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("error", out var error)
-                || error.ValueKind != JsonValueKind.Object) return false;
+                || error.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
             return error.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String
-                && type.GetString() == "invalid_request_error"
-                && error.TryGetProperty("param", out var param) && param.ValueKind == JsonValueKind.String
-                && param.GetString() == "reasoning_effort"
-                && error.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.String
-                && message.GetString()!.Contains("Function tools with reasoning_effort are not supported", StringComparison.OrdinalIgnoreCase)
-                && message.GetString()!.Contains("reasoning_effort to 'none'", StringComparison.OrdinalIgnoreCase);
+                                                              && type.GetString() == "invalid_request_error"
+                                                              && error.TryGetProperty("param", out var param) && param.ValueKind == JsonValueKind.String
+                                                              && param.GetString() == "reasoning_effort"
+                                                              && error.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.String
+                                                              && message.GetString()!.Contains("Function tools with reasoning_effort are not supported", StringComparison.OrdinalIgnoreCase)
+                                                              && message.GetString()!.Contains("reasoning_effort to 'none'", StringComparison.OrdinalIgnoreCase);
         }
-        catch (JsonException) { return false; }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     // OpenAI replaced max_tokens. Other compatible providers can still require the legacy field.
+    /// <summary>
+    /// Handles token limit parameter.
+    /// </summary>
+    /// <param name="options">The options used for AI.</param>
     private static string TokenLimitParameter(AIOptions options) =>
         string.Equals(options.Provider, "openai", StringComparison.OrdinalIgnoreCase)
             ? "max_completion_tokens"
             : "max_tokens";
 
+    /// <summary>
+    /// Limits AI to the allowed length.
+    /// </summary>
+    /// <param name="s">The s used for AI.</param>
+    /// <param name="max">The max used for AI.</param>
     private static string Truncate(string s, int max) => s.Length <= max ? s : s[..max] + "...";
 
     // JSON DTOs for parsing OpenAI SSE chunks
+    /// <summary>
+    /// Carries one increment from a streamed chat response.
+    /// </summary>
     private class ChatChunk
     {
         public string? Id { get; set; }
         public List<ChatChoice>? Choices { get; set; }
     }
+
+    /// <summary>
+    /// Carries a choice returned in a streamed chat response.
+    /// </summary>
     private class ChatChoice
     {
         public ChatDelta? Delta { get; set; }
         [System.Text.Json.Serialization.JsonPropertyName("finish_reason")]
         public string? FinishReason { get; set; }
     }
+
+    /// <summary>
+    /// Carries the content or tool call changes in one chat choice.
+    /// </summary>
     private class ChatDelta
     {
         public string? Role { get; set; }
@@ -555,12 +630,20 @@ public class AIService
         [System.Text.Json.Serialization.JsonPropertyName("tool_calls")]
         public List<ToolCallDelta>? ToolCalls { get; set; }
     }
+
+    /// <summary>
+    /// Carries one increment of a tool invocation from the chat stream.
+    /// </summary>
     private class ToolCallDelta
     {
         public int? Index { get; set; }
         public string? Id { get; set; }
         public ToolCallFunction? Function { get; set; }
     }
+
+    /// <summary>
+    /// Carries streamed function names and arguments for a tool invocation.
+    /// </summary>
     private class ToolCallFunction
     {
         public string? Name { get; set; }

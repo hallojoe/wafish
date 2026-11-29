@@ -7,23 +7,32 @@ using Microsoft.Extensions.Logging;
 
 namespace Wafish.Controllers;
 
-/// <summary>Gateway config API: dynamic route registration, deletion, and query.</summary>
+/// <summary>
+/// Gateway config API: dynamic route registration, deletion, and query.
+/// </summary>
 [Route("api/gateway")]
 [ApiController]
-[Wafish.Filters.ConfigurationMutation]
+[Filters.ConfigurationMutation]
 public class GatewayConfigController : ControllerBase
 {
     private readonly DynamicYarpConfigService _dynamicConfig;
     private readonly ILogger<GatewayConfigController> _logger;
 
-    /// <summary>Creates a new instance of the controller.</summary>
+    /// <summary>
+    /// Creates a new instance of the controller.
+    /// </summary>
+    /// <param name="dynamicConfig">The dynamic config used for gateway config.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public GatewayConfigController(DynamicYarpConfigService dynamicConfig, ILogger<GatewayConfigController> logger)
     {
         _dynamicConfig = dynamicConfig;
         _logger = logger;
     }
 
-    /// <summary>Register or update a route and its cluster.</summary>
+    /// <summary>
+    /// Register or update a route and its cluster.
+    /// </summary>
+    /// <param name="request">The request used for gateway config.</param>
     [HttpPost("register-route")]
     [ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(object), StatusCodes.Status400BadRequest)]
@@ -39,7 +48,9 @@ public class GatewayConfigController : ControllerBase
         return result.ToHttpResult();
     }
 
-    /// <summary>Delete a route. Also removes the cluster if no remaining routes reference it.</summary>
+    /// <summary>
+    /// Delete a route. Also removes the cluster if no remaining routes reference it.
+    /// </summary>
     /// <param name="routeName">Route name to delete.</param>
     /// <param name="clientIp">Optional client IP for IP-based isolation: only removes the matching destination.</param>
     [HttpDelete("{routeName}")]
@@ -51,7 +62,9 @@ public class GatewayConfigController : ControllerBase
         return result.ToHttpResult();
     }
 
-    /// <summary>Get all registered routes.</summary>
+    /// <summary>
+    /// Get all registered routes.
+    /// </summary>
     [HttpGet("routes")]
     [ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
     public IActionResult GetRoutes()
@@ -66,7 +79,9 @@ public class GatewayConfigController : ControllerBase
         return Ok(new { code = 200, data });
     }
 
-    /// <summary>Get dynamic configuration (routes and clusters with metadata).</summary>
+    /// <summary>
+    /// Get dynamic configuration (routes and clusters with metadata).
+    /// </summary>
     [HttpGet("dynamic-config")]
     [ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
     public IActionResult GetDynamicConfig()
@@ -75,7 +90,11 @@ public class GatewayConfigController : ControllerBase
         return Ok(new { code = 200, data = config });
     }
 
-    /// <summary>Update a route's configuration (JSON format).</summary>
+    /// <summary>
+    /// Update a route's configuration (JSON format).
+    /// </summary>
+    /// <param name="routeId">The configured ID of the gateway route.</param>
+    /// <param name="config">The config used for gateway config.</param>
     [HttpPut("routes/{routeId}")]
     [ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(object), StatusCodes.Status400BadRequest)]
@@ -105,7 +124,10 @@ public class GatewayConfigController : ControllerBase
             var result = await _dynamicConfig.TryAddRoute(request, "dynamic", null, HttpContext?.RequestAborted ?? default);
             return result.ToHttpResult();
         }
-        catch (OperationCanceledException) when (HttpContext?.RequestAborted.IsCancellationRequested == true) { throw; }
+        catch (OperationCanceledException) when (HttpContext?.RequestAborted.IsCancellationRequested == true)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to update route {RouteId}: invalid JSON", routeId);
@@ -113,7 +135,10 @@ public class GatewayConfigController : ControllerBase
         }
     }
 
-    /// <summary>Delete a cluster (if no routes reference it).</summary>
+    /// <summary>
+    /// Delete a cluster (if no routes reference it).
+    /// </summary>
+    /// <param name="clusterId">The configured ID of the destination cluster.</param>
     [HttpDelete("clusters/{clusterId}")]
     [ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(object), StatusCodes.Status400BadRequest)]
@@ -123,7 +148,10 @@ public class GatewayConfigController : ControllerBase
         return result.ToHttpResult();
     }
 
-    /// <summary>Create a new cluster.</summary>
+    /// <summary>
+    /// Create a new cluster.
+    /// </summary>
+    /// <param name="request">The request used for gateway config.</param>
     [HttpPost("clusters")]
     [ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(object), StatusCodes.Status400BadRequest)]
@@ -139,7 +167,11 @@ public class GatewayConfigController : ControllerBase
         return result.ToHttpResult();
     }
 
-    /// <summary>Update an existing cluster.</summary>
+    /// <summary>
+    /// Update an existing cluster.
+    /// </summary>
+    /// <param name="clusterId">The configured ID of the destination cluster.</param>
+    /// <param name="request">The request used for gateway config.</param>
     [HttpPut("clusters/{clusterId}")]
     [ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(object), StatusCodes.Status400BadRequest)]
@@ -150,7 +182,9 @@ public class GatewayConfigController : ControllerBase
         return result.ToHttpResult();
     }
 
-    /// <summary>Health check endpoint.</summary>
+    /// <summary>
+    /// Health check endpoint.
+    /// </summary>
     [HttpGet("ping")]
     [ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
     public IActionResult Ping() => Ok(new { code = 200, message = "pong" });
@@ -178,7 +212,10 @@ public class GatewayConfigController : ControllerBase
 
     #region Batch Operations
 
-    /// <summary>Batch register routes and clusters in a single atomic operation.</summary>
+    /// <summary>
+    /// Batch register routes and clusters in a single atomic operation.
+    /// </summary>
+    /// <param name="request">The request used for gateway config.</param>
     [HttpPost("batch/register")]
     [ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(object), StatusCodes.Status400BadRequest)]
@@ -203,8 +240,11 @@ public class GatewayConfigController : ControllerBase
                     allSucceeded = false;
                 }
             }
-            catch (OperationCanceledException) when (HttpContext?.RequestAborted.IsCancellationRequested == true) { throw; }
-        catch (Exception ex)
+            catch (OperationCanceledException) when (HttpContext?.RequestAborted.IsCancellationRequested == true)
+            {
+                throw;
+            }
+            catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Batch register failed for route {RouteName}", routeReq.RouteName);
                 results.Add(new { route = routeReq.RouteName, success = false, message = SafeErrorMessages.Create(HttpContext, "Batch route registration failed", ex) });
@@ -216,7 +256,10 @@ public class GatewayConfigController : ControllerBase
         return Ok(new { code = 200, message = summary, details = results });
     }
 
-    /// <summary>Batch delete routes in a single atomic operation.</summary>
+    /// <summary>
+    /// Batch delete routes in a single atomic operation.
+    /// </summary>
+    /// <param name="request">The request used for gateway config.</param>
     [HttpPost("batch/delete-routes")]
     [ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
     public async Task<IActionResult> BatchDeleteRoutes([FromBody] BatchDeleteRoutesRequest request)
@@ -240,8 +283,11 @@ public class GatewayConfigController : ControllerBase
                     allSucceeded = false;
                 }
             }
-            catch (OperationCanceledException) when (HttpContext?.RequestAborted.IsCancellationRequested == true) { throw; }
-        catch (Exception ex)
+            catch (OperationCanceledException) when (HttpContext?.RequestAborted.IsCancellationRequested == true)
+            {
+                throw;
+            }
+            catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Batch delete failed for route {RouteName}", routeName);
                 results.Add(new { route = routeName, success = false, message = ex.Message });
@@ -256,7 +302,9 @@ public class GatewayConfigController : ControllerBase
     #endregion
 }
 
-/// <summary>Request model for batch register operation.</summary>
+/// <summary>
+/// Request model for batch register operation.
+/// </summary>
 public class BatchRegisterRequest
 {
     /// <summary>
@@ -273,7 +321,9 @@ public class BatchRegisterRequest
     public string? CreatedBy { get; set; }
 }
 
-/// <summary>Request model for batch delete routes operation.</summary>
+/// <summary>
+/// Request model for batch delete routes operation.
+/// </summary>
 public class BatchDeleteRoutesRequest
 {
     /// <summary>

@@ -14,9 +14,16 @@ namespace Wafish.Dashboard.Infrastructure.Realtime;
 /// </summary>
 public interface IOverviewSnapshotProvider
 {
+    /// <summary>
+    /// Returns snapshot for the current operation.
+    /// </summary>
+    /// <param name="ct">A token that cancels the read.</param>
     Task<OverviewSnapshot> GetSnapshotAsync(CancellationToken ct = default);
 }
 
+/// <summary>
+/// Builds the gateway state used in the administration overview.
+/// </summary>
 public sealed class OverviewSnapshotProvider : IOverviewSnapshotProvider
 {
     private static readonly TimeSpan TrafficWindow = TimeSpan.FromSeconds(60);
@@ -28,6 +35,15 @@ public sealed class OverviewSnapshotProvider : IOverviewSnapshotProvider
     private readonly IProxyConfigErrorStore _errorStore;
     private readonly ILogger<OverviewSnapshotProvider> _logger;
 
+    /// <summary>
+    /// Creates an instance of <see cref="OverviewSnapshotProvider"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="clusterQuery">The cluster query used for overview snapshot provider.</param>
+    /// <param name="routeQuery">The route query used for overview snapshot provider.</param>
+    /// <param name="infoQuery">The info query used for overview snapshot provider.</param>
+    /// <param name="logStore">The log store used for overview snapshot provider.</param>
+    /// <param name="errorStore">The error store used for overview snapshot provider.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public OverviewSnapshotProvider(
         IDashboardClusterQueryService clusterQuery,
         IDashboardRouteQueryService routeQuery,
@@ -51,10 +67,12 @@ public sealed class OverviewSnapshotProvider : IOverviewSnapshotProvider
 
         // --- Cluster + health distribution (cluster-level, not destination-level) ---
         int clusterCount = 0, healthyCount = 0, unknownCount = 0, unhealthyCount = 0;
+
         try
         {
             var clusters = _clusterQuery.GetClusters();
             clusterCount = clusters.Count;
+
             foreach (var c in clusters)
             {
                 if (c.UnhealthyCount > 0)
@@ -78,6 +96,7 @@ public sealed class OverviewSnapshotProvider : IOverviewSnapshotProvider
 
         // --- Route count ---
         int routeCount = 0;
+
         try
         {
             routeCount = _routeQuery.GetRoutes().Count;
@@ -91,6 +110,7 @@ public sealed class OverviewSnapshotProvider : IOverviewSnapshotProvider
         double cpuUsage = 0;
         long memoryMb = 0;
         int gcCount = 0, threadCount = 0;
+
         try
         {
             var info = _infoQuery.GetInfo();
@@ -108,6 +128,7 @@ public sealed class OverviewSnapshotProvider : IOverviewSnapshotProvider
         double currentQps = 0;
         List<OverviewErrorRoute> topErrorRoutes = new();
         List<OverviewSlowCluster> topSlowClusters = new();
+
         try
         {
             var snapshot = _logStore.GetRecent(500);
@@ -175,6 +196,7 @@ public sealed class OverviewSnapshotProvider : IOverviewSnapshotProvider
 
         // --- Proxy config apply health (from IProxyConfigErrorStore) ---
         ProxyConfigHealthSnapshot? proxyConfigHealth = null;
+
         try
         {
             proxyConfigHealth = _errorStore.GetHealth();
@@ -203,6 +225,10 @@ public sealed class OverviewSnapshotProvider : IOverviewSnapshotProvider
         };
     }
 
+    /// <summary>
+    /// Calculates p99 from the supplied inputs.
+    /// </summary>
+    /// <param name="sorted">The sorted used for overview snapshot provider.</param>
     private static double CalculateP99(List<double> sorted)
     {
         if (sorted.Count == 0)

@@ -20,6 +20,11 @@ public sealed partial class YarpConfigErrorListener : IConfigChangeListener
     private readonly IProxyConfigErrorStore _store;
     private readonly ILogger<YarpConfigErrorListener> _logger;
 
+    /// <summary>
+    /// Creates an instance of <see cref="YarpConfigErrorListener"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="store">The store used for YARP config error listener.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public YarpConfigErrorListener(
         IProxyConfigErrorStore store,
         ILogger<YarpConfigErrorListener> logger)
@@ -54,6 +59,11 @@ public sealed partial class YarpConfigErrorListener : IConfigChangeListener
         _store.MarkHealthy();
     }
 
+    /// <summary>
+    /// Captures YARP config error listener for later use.
+    /// </summary>
+    /// <param name="exception">The exception that caused the failure.</param>
+    /// <param name="source">The source used for YARP config error listener.</param>
     private void Capture(Exception exception, string source)
     {
         // Unwind aggregate exceptions so each inner fault is recorded with its own attribution.
@@ -65,6 +75,7 @@ public sealed partial class YarpConfigErrorListener : IConfigChangeListener
 
         var now = DateTime.UtcNow;
         var errors = new List<ProxyConfigError>(flat.Count);
+
         foreach (var ex in flat)
         {
             var (routeId, clusterId) = Attribute(ex);
@@ -84,6 +95,10 @@ public sealed partial class YarpConfigErrorListener : IConfigChangeListener
         _store.ReplaceErrors(source, errors);
     }
 
+    /// <summary>
+    /// Combines nested YARP config error listener values into one sequence.
+    /// </summary>
+    /// <param name="exception">The exception that caused the failure.</param>
     private static List<Exception> Flatten(Exception exception)
     {
         var result = new List<Exception>();
@@ -92,6 +107,12 @@ public sealed partial class YarpConfigErrorListener : IConfigChangeListener
         return result;
     }
 
+    /// <summary>
+    /// Combines nested core values into one sequence.
+    /// </summary>
+    /// <param name="exception">The exception that caused the failure.</param>
+    /// <param name="result">The result used for YARP config error listener.</param>
+    /// <param name="visited">The visited used for YARP config error listener.</param>
     private static void FlattenCore(Exception exception, List<Exception> result, HashSet<Exception> visited)
     {
         if (exception == null || !visited.Add(exception))
@@ -105,6 +126,7 @@ public sealed partial class YarpConfigErrorListener : IConfigChangeListener
             {
                 FlattenCore(inner, result, visited);
             }
+
             // If the aggregate itself carries a distinct message, keep it as a fallback only
             // when there were no inner exceptions to record.
             if (result.Count == 0 && !string.IsNullOrWhiteSpace(agg.Message))
@@ -121,6 +143,10 @@ public sealed partial class YarpConfigErrorListener : IConfigChangeListener
         }
     }
 
+    /// <summary>
+    /// Handles attribute YARP config error listener.
+    /// </summary>
+    /// <param name="exception">The exception that caused the failure.</param>
     private static (string? routeId, string? clusterId) Attribute(Exception exception)
     {
         // Walk inner chain so a wrapped validation message is still attributed.
@@ -134,6 +160,7 @@ public sealed partial class YarpConfigErrorListener : IConfigChangeListener
 
             Match clusterMatch;
             Match routeMatch;
+
             try
             {
                 clusterMatch = ClusterIdPattern().Match(msg);

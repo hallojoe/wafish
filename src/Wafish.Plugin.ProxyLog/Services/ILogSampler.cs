@@ -5,6 +5,8 @@ namespace Wafish.Plugin.ProxyLog.Services;
 /// </summary>
 public interface ILogSampler
 {
-    /// <summary>Returns <c>true</c> if the current request should be included.</summary>
+    /// <summary>
+    /// Returns <c>true</c> if the current request should be included.
+    /// </summary>
     bool ShouldSample();
 }

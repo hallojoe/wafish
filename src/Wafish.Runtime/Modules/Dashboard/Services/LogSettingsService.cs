@@ -28,6 +28,13 @@ public sealed class LogSettingsService : IHostedService
     private readonly ProxyLogPluginOptions _options;
     private readonly ILogger<LogSettingsService> _logger;
 
+    /// <summary>
+    /// Creates an instance of <see cref="LogSettingsService"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="repository">The repository used for log settings.</param>
+    /// <param name="runtime">The runtime used for log settings.</param>
+    /// <param name="options">The options that supply settings for log settings.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public LogSettingsService(
         ILogSettingsRepository repository,
         ProxyLogRuntimeSettings runtime,
@@ -65,7 +72,10 @@ public sealed class LogSettingsService : IHostedService
     /// <inheritdoc />
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    /// <summary>Gets the current runtime settings and whether they are customized.</summary>
+    /// <summary>
+    /// Gets the current runtime settings and whether they are customized.
+    /// </summary>
+    /// <param name="cancellationToken">A token that cancels the read.</param>
     public async Task<LogSettingsResponse> GetSettingsAsync(CancellationToken cancellationToken)
     {
         var response = FromSnapshot(_runtime.Current);
@@ -83,7 +93,11 @@ public sealed class LogSettingsService : IHostedService
         return response;
     }
 
-    /// <summary>Applies a partial update, hot-reloads the runtime, and persists the override.</summary>
+    /// <summary>
+    /// Applies a partial update, hot-reloads the runtime, and persists the override.
+    /// </summary>
+    /// <param name="request">The request used for log settings.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
     public async Task<LogSettingsResponse> UpdateSettingsAsync(LogSettingsUpdateRequest request, CancellationToken cancellationToken)
     {
         var current = _runtime.Current;
@@ -113,7 +127,10 @@ public sealed class LogSettingsService : IHostedService
         return next;
     }
 
-    /// <summary>Reverts runtime settings to appsettings defaults and clears persisted overrides.</summary>
+    /// <summary>
+    /// Reverts runtime settings to appsettings defaults and clears persisted overrides.
+    /// </summary>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
     public async Task<LogSettingsResponse> ResetSettingsAsync(CancellationToken cancellationToken)
     {
         var defaults = FromOptions();
@@ -139,7 +156,9 @@ public sealed class LogSettingsService : IHostedService
         };
     }
 
-    /// <summary>Builds the default snapshot from <c>ProxyLog</c> options.</summary>
+    /// <summary>
+    /// Builds the default snapshot from <c>ProxyLog</c> options.
+    /// </summary>
     private ProxyLogRuntimeSnapshot FromOptions() => new(
         _options.LogPersistenceEnabled,
         _options.LogMetaRetentionDays,
@@ -153,6 +172,10 @@ public sealed class LogSettingsService : IHostedService
         _options.LogErrorsOnly,
         ParseLevel(_options.MinLogLevel));
 
+    /// <summary>
+    /// Converts the supplied data to snapshot.
+    /// </summary>
+    /// <param name="response">The response used for log settings.</param>
     private static ProxyLogRuntimeSnapshot ToSnapshot(LogSettingsResponse response) => new(
         response.PersistenceEnabled,
         response.MetaRetentionDays,
@@ -166,6 +189,10 @@ public sealed class LogSettingsService : IHostedService
         response.ErrorsOnly,
         ParseLevel(response.MinLogLevel));
 
+    /// <summary>
+    /// Creates a value from the supplied snapshot.
+    /// </summary>
+    /// <param name="snapshot">The snapshot used for log settings.</param>
     private static LogSettingsResponse FromSnapshot(ProxyLogRuntimeSnapshot snapshot) => new()
     {
         PersistenceEnabled = snapshot.PersistenceEnabled,
@@ -181,6 +208,10 @@ public sealed class LogSettingsService : IHostedService
         MinLogLevel = ToLevelName(snapshot.MinLogLevelNumeric)
     };
 
+    /// <summary>
+    /// Handles sanitize log settings.
+    /// </summary>
+    /// <param name="value">The value used for log settings.</param>
     private static LogSettingsResponse Sanitize(LogSettingsResponse value)
     {
         value.MetaRetentionDays = Math.Clamp(value.MetaRetentionDays, 1, 365);
@@ -192,6 +223,10 @@ public sealed class LogSettingsService : IHostedService
         return value;
     }
 
+    /// <summary>
+    /// Converts level name to the expected form.
+    /// </summary>
+    /// <param name="level">The level used for log settings.</param>
     private static string? NormalizeLevelName(string? level) => level?.Trim() switch
     {
         "Trace" => "Trace",
@@ -202,6 +237,10 @@ public sealed class LogSettingsService : IHostedService
         _ => null
     };
 
+    /// <summary>
+    /// Converts the supplied data to level name.
+    /// </summary>
+    /// <param name="numeric">The numeric used for log settings.</param>
     private static string ToLevelName(int numeric) => numeric switch
     {
         4 => "Critical",
@@ -211,6 +250,10 @@ public sealed class LogSettingsService : IHostedService
         _ => "Trace"
     };
 
+    /// <summary>
+    /// Reads the supplied input as level.
+    /// </summary>
+    /// <param name="level">The level to parse.</param>
     private static int ParseLevel(string? level) => level?.Trim() switch
     {
         "Critical" => 4,

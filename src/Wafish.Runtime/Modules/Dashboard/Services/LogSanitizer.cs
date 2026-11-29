@@ -122,6 +122,7 @@ public sealed class LogSanitizer : ILogSanitizer
 
         // Pre-allocate with expected capacity
         var sanitized = new Dictionary<string, string>(query.Count);
+
         foreach (var param in query)
         {
             sanitized[param.Key] = _queryBlacklist!.Contains(param.Key)
@@ -131,10 +132,12 @@ public sealed class LogSanitizer : ILogSanitizer
 
         // Use pooled StringBuilder for efficient string concatenation
         var sb = PooledStringBuilder.Rent();
+
         try
         {
             sb.Append('?');
             var first = true;
+
             foreach (var kvp in sanitized)
             {
                 if (!first)
@@ -145,6 +148,7 @@ public sealed class LogSanitizer : ILogSanitizer
                 sb.Append(kvp.Key).Append('=').Append(kvp.Value);
                 first = false;
             }
+
             return sb.ToString();
         }
         finally
@@ -181,6 +185,8 @@ public sealed class LogSanitizer : ILogSanitizer
     /// <summary>
     /// Sanitizes body content only when its media type is JSON.
     /// </summary>
+    /// <param name="body">The body used for log sanitizer.</param>
+    /// <param name="contentType">The content type used for log sanitizer.</param>
     public string? SanitizeBody(string? body, string? contentType)
     {
         if (string.IsNullOrEmpty(body) || !IsJsonContentType(contentType))
@@ -191,6 +197,10 @@ public sealed class LogSanitizer : ILogSanitizer
         return SanitizeJsonBody(body);
     }
 
+    /// <summary>
+    /// Tests for the JSON content type condition.
+    /// </summary>
+    /// <param name="contentType">The content type used for log sanitizer.</param>
     private static bool IsJsonContentType(string? contentType)
     {
         if (string.IsNullOrWhiteSpace(contentType))
@@ -232,6 +242,7 @@ public sealed class LogSanitizer : ILogSanitizer
     /// <summary>
     /// Recursively sanitizes JSON element.
     /// </summary>
+    /// <param name="element">The element used for log sanitizer.</param>
     private object? SanitizeJsonElement(JsonElement element)
     {
         return element.ValueKind switch
@@ -252,20 +263,24 @@ public sealed class LogSanitizer : ILogSanitizer
     /// <summary>
     /// Sanitizes JSON array elements.
     /// </summary>
+    /// <param name="element">The element used for log sanitizer.</param>
     private List<object?> SanitizeJsonArray(JsonElement element)
     {
         var array = element.EnumerateArray();
         var result = new List<object?>();
+
         foreach (var item in array)
         {
             result.Add(SanitizeJsonElement(item));
         }
+
         return result;
     }
 
     /// <summary>
     /// Sanitizes JSON object by masking sensitive fields.
     /// </summary>
+    /// <param name="element">The element used for log sanitizer.</param>
     private Dictionary<string, object?> SanitizeJsonObject(JsonElement element)
     {
         var result = new Dictionary<string, object?>();

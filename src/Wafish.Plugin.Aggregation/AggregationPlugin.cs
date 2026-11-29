@@ -4,14 +4,17 @@ using Wafish.Plugins;
 
 namespace Wafish.Plugin.Aggregation;
 
+/// <summary>
+/// Registers the services and pipeline hooks for the aggregation plugin.
+/// </summary>
 public sealed class AggregationPlugin : IGatewayPlugin
 {
-    public string PluginId=>"request-aggregation";
-    public string DisplayName=>"JSON request aggregation";
-    public string Version=>"1.0";
-    public PluginManifest Manifest=>new(PluginId,DisplayName,Version,[PluginScope.Route],
-        [PluginCapability.RequestMiddleware],60,new(RequestMiddleware:true),
-        [new(1,"builtin://plugins/request-aggregation/schemas/config-v1.json","""
+    public string PluginId => "request-aggregation";
+    public string DisplayName => "JSON request aggregation";
+    public string Version => "1.0";
+    public PluginManifest Manifest => new(PluginId, DisplayName, Version, [PluginScope.Route],
+        [PluginCapability.RequestMiddleware], 60, new(RequestMiddleware: true),
+        [new(1, "builtin://plugins/request-aggregation/schemas/config-v1.json", """
         {"type":"object","additionalProperties":false,"required":["children"],"properties":{
           "maxChildren":{"type":"integer","minimum":1,"maximum":8,"default":4},
           "parallelism":{"type":"integer","minimum":1,"maximum":8,"default":4},
@@ -28,7 +31,7 @@ public sealed class AggregationPlugin : IGatewayPlugin
             "forwardHeaders":{"type":"array","maxItems":32,"uniqueItems":true,"default":[],"items":{"type":"string"}}
           }}}
         }}
-        """), new(2,"builtin://plugins/request-aggregation/schemas/config-v2.json","""
+        """), new(2, "builtin://plugins/request-aggregation/schemas/config-v2.json", """
         {"type":"object","additionalProperties":false,"required":["children"],"properties":{
           "maxChildren":{"type":"integer","minimum":1,"maximum":8,"default":4},
           "parallelism":{"type":"integer","minimum":1,"maximum":8,"default":4},
@@ -60,9 +63,21 @@ public sealed class AggregationPlugin : IGatewayPlugin
             "forwardHeaders":{"type":"array","maxItems":32,"uniqueItems":true,"items":{"type":"string"}}
           }}}
         }}
-        """)],"Combine bounded JSON reads with dependencies, explicit writes, partial results, and NDJSON output.")
-        {RequiredHostCapabilities=[new("wafish.request-aggregation",4)]};
-    public void ConfigureServices(IServiceCollection services,object? pluginOptions=null) { }
-    public void ConfigureMiddleware(IApplicationBuilder app) { }
-    public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline) { }
+        """)], "Combine bounded JSON reads with dependencies, explicit writes, partial results, and NDJSON output.")
+    { RequiredHostCapabilities = [new("wafish.request-aggregation", 4)] };
+
+    /// <inheritdoc/>
+    public void ConfigureServices(IServiceCollection services, object? pluginOptions = null)
+    {
+    }
+
+    /// <inheritdoc/>
+    public void ConfigureMiddleware(IApplicationBuilder app)
+    {
+    }
+
+    /// <inheritdoc/>
+    public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline)
+    {
+    }
 }

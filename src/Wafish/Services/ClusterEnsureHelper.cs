@@ -11,6 +11,7 @@ internal static class ClusterEnsureHelper
     /// <summary>
     /// Build the IP-isolation destination key: &quot;ip-10-0-0-1&quot;.
     /// </summary>
+    /// <param name="clientIp">The client IP used for cluster ensure helper.</param>
     public static string GetDestinationKey(string clientIp) =>
         $"ip-{clientIp.Replace(".", "-")}";
 
@@ -136,6 +137,9 @@ internal static class ClusterEnsureHelper
     /// Remove the IP-specific destination from the cluster.
     /// Returns (updated clusters, destinationKey, wasClusterRemoved, wasDestinationFound).
     /// </summary>
+    /// <param name="clusters">The clusters used for cluster ensure helper.</param>
+    /// <param name="clusterId">The configured ID of the destination cluster.</param>
+    /// <param name="clientIp">The client IP used for cluster ensure helper.</param>
     public static (List<ClusterConfig> Clusters, string DestKey, bool ClusterRemoved, bool Found)
         RemoveIpDestination(
             List<ClusterConfig> clusters,

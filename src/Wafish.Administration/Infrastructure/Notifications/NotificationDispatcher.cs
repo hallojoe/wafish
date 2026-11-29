@@ -17,6 +17,9 @@ public sealed class NotificationDispatcher : BackgroundService
     private readonly Channel<WebhookNotificationMessage> _queue;
     private long _submitted, _delivered, _failed, _discarded, _suppressed, _inFlight;
 
+    /// <summary>
+    /// Returns snapshot for the current operation.
+    /// </summary>
     public NotificationDispatchSnapshot GetSnapshot() => new(
         Interlocked.Read(ref _submitted), _queue.Reader.Count, Interlocked.Read(ref _inFlight),
         Interlocked.Read(ref _delivered), Interlocked.Read(ref _failed),
@@ -27,6 +30,11 @@ public sealed class NotificationDispatcher : BackgroundService
     private readonly object _cooldownLock = new();
     private readonly Dictionary<string, DateTimeOffset> _cooldownUntil = new();
 
+    /// <summary>
+    /// Creates an instance of <see cref="NotificationDispatcher"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="services">The service provider used to resolve dependencies.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public NotificationDispatcher(
         IServiceProvider services,
         ILogger<NotificationDispatcher> logger)
@@ -41,7 +49,12 @@ public sealed class NotificationDispatcher : BackgroundService
             }, _ => Interlocked.Increment(ref _discarded));
     }
 
-    /// <summary>Enqueue a config-change notification (fire-and-forget).</summary>
+    /// <summary>
+    /// Enqueue a config-change notification (fire-and-forget).
+    /// </summary>
+    /// <param name="eventType">The event type used for notification dispatcher.</param>
+    /// <param name="target">The target used for notification dispatcher.</param>
+    /// <param name="operatorName">The operator name used for notification dispatcher.</param>
     public void EnqueueConfigChange(string eventType, string? target, string? operatorName)
         => Enqueue(new WebhookNotificationMessage
         {
@@ -51,7 +64,13 @@ public sealed class NotificationDispatcher : BackgroundService
             Severity = "Info"
         });
 
-    /// <summary>Enqueue a gateway alert notification (fire-and-forget).</summary>
+    /// <summary>
+    /// Enqueue a gateway alert notification (fire-and-forget).
+    /// </summary>
+    /// <param name="alertType">The alert type used for notification dispatcher.</param>
+    /// <param name="target">The target used for notification dispatcher.</param>
+    /// <param name="message">The diagnostic or user-facing text to report.</param>
+    /// <param name="severity">The severity used for notification dispatcher.</param>
     public void EnqueueAlert(string alertType, string? target, string message, string severity = "Warning")
         => Enqueue(new WebhookNotificationMessage
         {
@@ -61,7 +80,9 @@ public sealed class NotificationDispatcher : BackgroundService
             Severity = severity
         });
 
-    /// <summary>Reset all cooldowns so suppressed events deliver again immediately.</summary>
+    /// <summary>
+    /// Reset all cooldowns so suppressed events deliver again immediately.
+    /// </summary>
     public void ClearCooldown()
     {
         lock (_cooldownLock)
@@ -70,6 +91,10 @@ public sealed class NotificationDispatcher : BackgroundService
         }
     }
 
+    /// <summary>
+    /// Handles enqueue notification dispatcher.
+    /// </summary>
+    /// <param name="message">The diagnostic or user-facing text to report.</param>
     private void Enqueue(WebhookNotificationMessage message)
     {
         Interlocked.Increment(ref _submitted);
@@ -79,6 +104,10 @@ public sealed class NotificationDispatcher : BackgroundService
         }
     }
 
+    /// <summary>
+    /// Stops notification dispatcher and waits for its work to finish.
+    /// </summary>
+    /// <param name="cancellationToken">A token that cancels the shutdown.</param>
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
         _queue.Writer.TryComplete();
@@ -90,6 +119,9 @@ public sealed class NotificationDispatcher : BackgroundService
         }
     }
 
+    /// <summary>
+    /// Discards pending queued.
+    /// </summary>
     private void DiscardQueued()
     {
         while (_queue.Reader.TryRead(out _))
@@ -98,17 +130,24 @@ public sealed class NotificationDispatcher : BackgroundService
         }
     }
 
+    /// <summary>
+    /// Runs the pending notification dispatcher work and reports the result.
+    /// </summary>
+    /// <param name="stoppingToken">A token that cancels the operation.</param>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try
         {
             await Task.Delay(TimeSpan.FromSeconds(3), stoppingToken);
+
             await foreach (var message in _queue.Reader.ReadAllAsync(stoppingToken))
             {
                 Interlocked.Increment(ref _inFlight);
+
                 try
                 {
                     var outcome = await DispatchAsync(message, stoppingToken);
+
                     switch (outcome)
                     {
                         case DispatchOutcome.Delivered: Interlocked.Increment(ref _delivered); break;
@@ -126,10 +165,15 @@ public sealed class NotificationDispatcher : BackgroundService
                     Interlocked.Increment(ref _failed);
                     _logger.LogWarning(ex, "Failed to dispatch webhook notification {EventType}", message.EventType);
                 }
-                finally { Interlocked.Decrement(ref _inFlight); }
+                finally
+                {
+                    Interlocked.Decrement(ref _inFlight);
+                }
             }
         }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+        }
         finally
         {
             _queue.Writer.TryComplete();
@@ -137,12 +181,21 @@ public sealed class NotificationDispatcher : BackgroundService
         }
     }
 
+    /// <summary>
+    /// Lists the supported values for dispatch outcome.
+    /// </summary>
     private enum DispatchOutcome { Delivered, Failed, Suppressed }
 
+    /// <summary>
+    /// Handles dispatch notification dispatcher.
+    /// </summary>
+    /// <param name="message">The diagnostic or user-facing text to report.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async Task<DispatchOutcome> DispatchAsync(WebhookNotificationMessage message, CancellationToken ct)
     {
         WebhookSettingsData settings;
         WebhookNotificationService sender;
+
         try
         {
             using (var scope = _services.CreateScope())
@@ -152,7 +205,10 @@ public sealed class NotificationDispatcher : BackgroundService
             }
             sender = _services.GetRequiredService<WebhookNotificationService>();
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to load webhook settings for {EventType}", message.EventType);
@@ -167,6 +223,7 @@ public sealed class NotificationDispatcher : BackgroundService
         // Route: platforms with an explicit subscription list only receive their
         // subscribed events; platforms without one fall back to the global list.
         var platforms = new List<string>();
+
         foreach (var platform in settings.Platforms.Keys)
         {
             var subscribed = settings.PlatformEvents.TryGetValue(platform, out var events)
@@ -211,7 +268,7 @@ public sealed class NotificationDispatcher : BackgroundService
 
             if (platforms.Count == 0)
             {
-                if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Debug))
+                if (_logger.IsEnabled(LogLevel.Debug))
                 {
                     _logger.LogDebug("Notification {EventType} suppressed by cooldown", message.EventType);
                 }
@@ -236,6 +293,15 @@ public sealed class NotificationDispatcher : BackgroundService
     }
 }
 
-/// <summary>Event counts. Partial endpoint delivery counts as one failed event.</summary>
+/// <summary>
+/// Event counts. Partial endpoint delivery counts as one failed event.
+/// </summary>
+/// <param name="Submitted">The submitted included in this notification dispatch snapshot.</param>
+/// <param name="Queued">The queued included in this notification dispatch snapshot.</param>
+/// <param name="InFlight">The in flight included in this notification dispatch snapshot.</param>
+/// <param name="Delivered">The delivered included in this notification dispatch snapshot.</param>
+/// <param name="Failed">The failed included in this notification dispatch snapshot.</param>
+/// <param name="Discarded">The discarded included in this notification dispatch snapshot.</param>
+/// <param name="Suppressed">The suppressed included in this notification dispatch snapshot.</param>
 public sealed record NotificationDispatchSnapshot(long Submitted, long Queued, long InFlight,
     long Delivered, long Failed, long Discarded, long Suppressed);

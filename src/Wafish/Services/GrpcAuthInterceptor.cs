@@ -18,6 +18,12 @@ internal class GrpcAuthInterceptor : Interceptor
     private readonly ILogger<GrpcAuthInterceptor> _logger;
     private readonly ControlPlaneAccessPolicy _policy;
 
+    /// <summary>
+    /// Creates an instance of <see cref="GrpcAuthInterceptor"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="options">The options that supply settings for gRPC auth interceptor.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
+    /// <param name="policy">The policy used for gRPC auth interceptor.</param>
     public GrpcAuthInterceptor(
         IOptions<GatewayApiAuthOptions> options,
         ILogger<GrpcAuthInterceptor> logger,
@@ -28,6 +34,12 @@ internal class GrpcAuthInterceptor : Interceptor
         _policy = policy;
     }
 
+    /// <summary>
+    /// Handles unary server handler.
+    /// </summary>
+    /// <param name="request">The request used for gRPC auth interceptor.</param>
+    /// <param name="context">The gRPC call context that provides metadata and cancellation.</param>
+    /// <param name="continuation">The continuation used for gRPC auth interceptor.</param>
     public override async Task<TResponse> UnaryServerHandler<TRequest, TResponse>(
         TRequest request,
         ServerCallContext context,
@@ -51,14 +63,20 @@ internal class GrpcAuthInterceptor : Interceptor
         return await continuation(request, context);
     }
 
+    /// <summary>
+    /// Validates auth before it is used.
+    /// </summary>
+    /// <param name="context">The gRPC call context that provides metadata and cancellation.</param>
     private bool ValidateAuth(ServerCallContext context)
     {
         var headers = new Microsoft.AspNetCore.Http.HeaderDictionary();
+
         foreach (var entry in context.RequestHeaders.Where(e => !e.IsBinary))
         {
             headers.TryGetValue(entry.Key, out var values);
             headers[entry.Key] = Microsoft.Extensions.Primitives.StringValues.Concat(values, entry.Value);
         }
+
         return ControlPlaneCredentials.Validate(headers, _options);
     }
 }

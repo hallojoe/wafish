@@ -4,6 +4,9 @@ using Wafish.Plugins;
 
 namespace Wafish.Plugin.Redirect;
 
+/// <summary>
+/// Registers the services and pipeline hooks for the redirect plugin.
+/// </summary>
 public sealed class RedirectPlugin : IGatewayPlugin
 {
     public string PluginId => "redirect";
@@ -22,8 +25,20 @@ public sealed class RedirectPlugin : IGatewayPlugin
           "httpsPort":{"type":"integer","minimum":1,"maximum":65535,"default":443}
         }}
         """)], "Route redirects with validated targets, host templates, and HTTPS enforcement.")
-        { RequiredHostCapabilities = [new("wafish.redirect-endpoint")] };
-    public void ConfigureServices(IServiceCollection services, object? pluginOptions = null) { }
-    public void ConfigureMiddleware(IApplicationBuilder app) { }
-    public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline) { }
+    { RequiredHostCapabilities = [new("wafish.redirect-endpoint")] };
+
+    /// <inheritdoc/>
+    public void ConfigureServices(IServiceCollection services, object? pluginOptions = null)
+    {
+    }
+
+    /// <inheritdoc/>
+    public void ConfigureMiddleware(IApplicationBuilder app)
+    {
+    }
+
+    /// <inheritdoc/>
+    public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline)
+    {
+    }
 }

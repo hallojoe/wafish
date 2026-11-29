@@ -9,14 +9,22 @@ using Microsoft.Extensions.Logging;
 
 namespace Wafish.Administration;
 
+/// <summary>
+/// Selects which administration modules a host exposes.
+/// </summary>
 public sealed class AdministrationFeatures
 {
     public bool Ai { get; internal set; }
     public bool Mcp { get; internal set; }
 }
 
+/// <summary>
+/// Filters discovered MVC controllers so the host exposes only enabled administration modules.
+/// </summary>
+/// <param name="features">The features included in this administration feature convention.</param>
 internal sealed class AdministrationFeatureConvention(AdministrationFeatures features) : IApplicationModelConvention
 {
+    /// <inheritdoc/>
     public void Apply(ApplicationModel application)
     {
         if (!features.Ai)
@@ -29,8 +37,15 @@ internal sealed class AdministrationFeatureConvention(AdministrationFeatures fea
     }
 }
 
+/// <summary>
+/// Applies the selected administration features when registering MVC endpoints.
+/// </summary>
 public static class AdministrationFeatureExtensions
 {
+    /// <summary>
+    /// Adds Wafish AI to the current configuration or collection.
+    /// </summary>
+    /// <param name="services">The host service collection that receives the registrations.</param>
     public static IServiceCollection AddWafishAI(this IServiceCollection services)
     {
         var features = GetFeatures(services);
@@ -49,6 +64,10 @@ public static class AdministrationFeatureExtensions
         return services;
     }
 
+    /// <summary>
+    /// Adds Wafish MCP to the current configuration or collection.
+    /// </summary>
+    /// <param name="services">The host service collection that receives the registrations.</param>
     public static IServiceCollection AddWafishMcp(this IServiceCollection services)
     {
         var features = GetFeatures(services);
@@ -64,6 +83,10 @@ public static class AdministrationFeatureExtensions
         return services;
     }
 
+    /// <summary>
+    /// Returns features for the current operation.
+    /// </summary>
+    /// <param name="services">The host service collection that receives the registrations.</param>
     private static AdministrationFeatures GetFeatures(IServiceCollection services)
     {
         services.AddWafishAdministration();

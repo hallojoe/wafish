@@ -8,10 +8,14 @@ public class ControlPlaneSecurityOptions
 {
     public const string SectionName = "Gateway:Security:ControlPlane";
 
-    /// <summary>Auth mode: None, ApiKey, BasicAuth, DefaultJwt, CustomJwt.</summary>
+    /// <summary>
+    /// Auth mode: None, ApiKey, BasicAuth, DefaultJwt, CustomJwt.
+    /// </summary>
     public string? AuthMode { get; set; }
 
-    /// <summary>Permit anonymous requests only from direct loopback connections.</summary>
+    /// <summary>
+    /// Permit anonymous requests only from direct loopback connections.
+    /// </summary>
     public bool AllowAnonymousLoopback { get; set; }
 
     public string? Username { get; set; }
@@ -20,9 +24,13 @@ public class ControlPlaneSecurityOptions
     public string? JwtSecret { get; set; }
     public string ApiKeyHeaderName { get; set; } = "X-Api-Key";
 
-    /// <summary>Legacy option. Enabling API keys in query strings is rejected.</summary>
+    /// <summary>
+    /// Legacy option. Enabling API keys in query strings is rejected.
+    /// </summary>
     public bool AllowApiKeyInQuery { get; set; } = false;
 
-    /// <summary>Legacy compatibility option. All environments now enforce the shared access policy.</summary>
+    /// <summary>
+    /// Legacy compatibility option. All environments now enforce the shared access policy.
+    /// </summary>
     public bool RequireAuthInProduction { get; set; } = true;
 }

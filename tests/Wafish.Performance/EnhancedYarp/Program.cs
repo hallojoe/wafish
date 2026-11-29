@@ -35,7 +35,11 @@ if (mode is not ("core" or "storage" or "services" or "host-native" or "minimal"
 }
 
 var pluginSelection = mode == "plugins" ? BenchmarkPluginMatrix.ParseSet(BenchmarkOptions.Read(args, "--plugins", "none")) : null;
-if (mode != "plugins" && BenchmarkOptions.Read(args, "--plugins", "").Length > 0) throw new ArgumentException("--plugins requires --mode=plugins.");
+if (mode != "plugins" && BenchmarkOptions.Read(args, "--plugins", "").Length > 0)
+{
+    throw new ArgumentException("--plugins requires --mode=plugins.");
+}
+
 var retryEnabled = mode.StartsWith("retry", StringComparison.OrdinalIgnoreCase);
 var circuitEnabled = mode.StartsWith("circuit", StringComparison.OrdinalIgnoreCase);
 
@@ -69,13 +73,13 @@ var nativeHost = mode == "host-native";
 if (nativeHost)
 {
     builder.Services.AddReverseProxy().LoadFromMemory(
-        [new Yarp.ReverseProxy.Configuration.RouteConfig
+        [new RouteConfig
         {
             RouteId = "perf",
             ClusterId = "backend",
-            Match = new Yarp.ReverseProxy.Configuration.RouteMatch { Path = "/api/perf/{**catch-all}" }
+            Match = new RouteMatch { Path = "/api/perf/{**catch-all}" }
         }],
-        [new Yarp.ReverseProxy.Configuration.ClusterConfig
+        [new ClusterConfig
         {
             ClusterId = "backend",
             HttpRequest = new ForwarderRequestConfig { Version = transport.Version, VersionPolicy = HttpVersionPolicy.RequestVersionExact },
@@ -127,14 +131,30 @@ app.MapGet("/benchmark/manifest", () =>
     var manager = app.Services.GetService<IGatewayPluginManager>();
     var bindings = snapshot?.RoutePlugins.Values.SelectMany(value => value).Concat(snapshot.ClusterPlugins.Values.SelectMany(value => value))
         .OrderBy(binding => binding.Scope).ThenBy(binding => binding.ScopeId).ThenBy(binding => binding.Order).ThenBy(binding => binding.PluginId)
-        .Select(binding => new { binding.PluginId, version = manager?.GetManifest(binding.PluginId)?.Version,
-            binding.Scope, binding.ScopeId, binding.SchemaVersion, binding.Order, manifestOrder = manager?.GetManifest(binding.PluginId)?.Order, configuration = JsonSerializer.Deserialize<JsonElement>(binding.ConfigJson) }).ToArray();
+        .Select(binding => new
+        {
+            binding.PluginId,
+            version = manager?.GetManifest(binding.PluginId)?.Version,
+            binding.Scope,
+            binding.ScopeId,
+            binding.SchemaVersion,
+            binding.Order,
+            manifestOrder = manager?.GetManifest(binding.PluginId)?.Order,
+            configuration = JsonSerializer.Deserialize<JsonElement>(binding.ConfigJson)
+        }).ToArray();
     var configuration = BenchmarkManifest.Create(new
     {
-        mode, pluginSelection, presetVersion = 1, effectivePolicies, proxyVersion = typeof(IProxyConfigProvider).Assembly.GetName().Version?.ToString(),
-        listener = listener.ToString(), routes = proxy.Routes.Select(route => new { route.RouteId, route.ClusterId, route.Match, route.Order, route.Transforms }),
-        clusters = proxy.Clusters.Select(cluster => new { cluster.ClusterId, cluster.Destinations, cluster.LoadBalancingPolicy, cluster.HttpClient, cluster.HttpRequest, cluster.SessionAffinity, cluster.HealthCheck }), bindings,
-        clientTransport = transport.Description, upstreamTransport = transport.Description
+        mode,
+        pluginSelection,
+        presetVersion = 1,
+        effectivePolicies,
+        proxyVersion = typeof(IProxyConfigProvider).Assembly.GetName().Version?.ToString(),
+        listener = listener.ToString(),
+        routes = proxy.Routes.Select(route => new { route.RouteId, route.ClusterId, route.Match, route.Order, route.Transforms }),
+        clusters = proxy.Clusters.Select(cluster => new { cluster.ClusterId, cluster.Destinations, cluster.LoadBalancingPolicy, cluster.HttpClient, cluster.HttpRequest, cluster.SessionAffinity, cluster.HealthCheck }),
+        bindings,
+        clientTransport = transport.Description,
+        upstreamTransport = transport.Description
     });
     var lifecycle = app.Services.GetService<IPluginResourceLifecycleCoordinator>();
     var resources = effectivePolicies.SelectMany(plugin => (lifecycle?.GetRuntimeResources(plugin) ?? [])
@@ -149,6 +169,7 @@ if (!coreOnly && !storageOnly && !servicesOnly && !nativeHost && mode != "minima
     var mutations = app.Services.GetRequiredService<IPluginBindingMutationService>();
     var manifests = app.Services.GetRequiredService<IGatewayPluginManager>();
     var dynamicConfig = configService.GetDynamicConfig();
+
     async Task BindRouteAsync(string pluginId, object settings)
     {
         var route = dynamicConfig!.Routes.First(item => item.Config.RouteId == "perf");
@@ -163,9 +184,14 @@ if (!coreOnly && !storageOnly && !servicesOnly && !nativeHost && mode != "minima
 
         await mutations.UpsertAsync(new PluginBindingEntity
         {
-            Id = $"route:{route.RouteUid}:{pluginId}", PluginId = pluginId,
-            PluginVersion = manifest.Version, Scope = PluginBindingScope.Route,
-            ScopeId = "perf", RouteUid = route.RouteUid, ConfigJson = json, SchemaVersion = schema.Version,
+            Id = $"route:{route.RouteUid}:{pluginId}",
+            PluginId = pluginId,
+            PluginVersion = manifest.Version,
+            Scope = PluginBindingScope.Route,
+            ScopeId = "perf",
+            RouteUid = route.RouteUid,
+            ConfigJson = json,
+            SchemaVersion = schema.Version,
             Order = mode == "plugins" ? manifest.Order : 0
         });
         var active = app.Services.GetRequiredService<IGatewaySnapshotPublisher>().Current;
@@ -175,8 +201,13 @@ if (!coreOnly && !storageOnly && !servicesOnly && !nativeHost && mode != "minima
         }
     }
     if (pluginSelection is not null)
+    {
         foreach (var plugin in pluginSelection.Plugins)
+        {
             await BindRouteAsync(plugin, JsonSerializer.Deserialize<JsonElement>(BenchmarkPluginMatrix.Configuration(plugin)));
+        }
+    }
+
     if (mode is "waf" or "waf-attack")
     {
         await BindRouteAsync("waf", new { enabled = true });
@@ -186,19 +217,33 @@ if (!coreOnly && !storageOnly && !servicesOnly && !nativeHost && mode != "minima
     {
         var algorithm = mode switch
         {
-            "rate-fixed" => "FixedWindow", "rate-sliding" => "SlidingWindow",
-            "rate-token" => "TokenBucket", "rate-concurrency" => "Concurrency",
+            "rate-fixed" => "FixedWindow",
+            "rate-sliding" => "SlidingWindow",
+            "rate-token" => "TokenBucket",
+            "rate-concurrency" => "Concurrency",
             _ => throw new ArgumentException("Unknown rate benchmark mode.")
         };
-        await BindRouteAsync("rate-limit", new { enabled = true, algorithm, permitLimit = 100,
-            window = "1s", queueLimit = 0, partitionKey = "Global", tokenLimit = 100, tokensPerPeriod = 100 });
+        await BindRouteAsync("rate-limit", new
+        {
+            enabled = true,
+            algorithm,
+            permitLimit = 100,
+            window = "1s",
+            queueLimit = 0,
+            partitionKey = "Global",
+            tokenLimit = 100,
+            tokensPerPeriod = 100
+        });
     }
     if (mode.StartsWith("log-", StringComparison.Ordinal))
     {
-        await BindRouteAsync("proxy-log", new {
+        await BindRouteAsync("proxy-log", new
+        {
             requestBodyCaptureEnabled = mode is "log-request" or "log-bodies" or "log-sqlite",
             responseBodyCaptureEnabled = mode is "log-response" or "log-bodies" or "log-sqlite",
-            maxBodyLength = 262144, maxBodyBufferBytes = 262144 });
+            maxBodyLength = 262144,
+            maxBodyBufferBytes = 262144
+        });
     }
 
     if (retryEnabled)
@@ -261,6 +306,7 @@ if (!coreOnly && !storageOnly && !servicesOnly && !nativeHost && mode != "minima
     var snapshot = app.Services.GetRequiredService<IGatewaySnapshotPublisher>().Current;
     var manifests = app.Services.GetRequiredService<IGatewayPluginManager>();
     var validator = app.Services.GetRequiredService<IPluginConfigurationSchemaValidator>();
+
     foreach (var binding in snapshot.RoutePlugins.Values.SelectMany(x => x).Concat(snapshot.ClusterPlugins.Values.SelectMany(x => x)))
     {
         var schema = manifests.GetManifest(binding.PluginId)!.Schemas.Single(s => s.Version == binding.SchemaVersion);
@@ -269,13 +315,17 @@ if (!coreOnly && !storageOnly && !servicesOnly && !nativeHost && mode != "minima
             throw new InvalidOperationException(error);
         }
     }
+
     var plans = app.Services.GetRequiredService<GatewayPluginExecutionPlanProvider>().Current;
     effectivePolicies = snapshot.RoutePlugins.Values.SelectMany(x => x).Concat(snapshot.ClusterPlugins.Values.SelectMany(x => x))
         .Select(binding => binding.PluginId).Distinct().Order().ToArray();
     if (pluginSelection is not null)
     {
         if (!effectivePolicies.ToHashSet(StringComparer.Ordinal).SetEquals(pluginSelection.Plugins))
+        {
             throw new InvalidOperationException("Effective plugins differ from the selected combination.");
+        }
+
         foreach (var plugin in pluginSelection.Plugins)
         {
             var active = plugin switch
@@ -288,7 +338,10 @@ if (!coreOnly && !storageOnly && !servicesOnly && !nativeHost && mode != "minima
                 "request-retry" => plans.RetryByRoute.TryGetValue("perf", out var config) && config.Enabled,
                 _ => false
             };
-            if (!active) throw new InvalidOperationException("Selected benchmark plugin is inactive: " + plugin);
+            if (!active)
+            {
+                throw new InvalidOperationException("Selected benchmark plugin is inactive: " + plugin);
+            }
         }
     }
     if (mode is "waf" or "waf-attack" && (!plans.WafByRoute.TryGetValue("perf", out var waf) || !waf.Enabled))
@@ -322,7 +375,9 @@ if (app.Services.GetService<IPluginResourceLifecycleCoordinator>() is { } coordi
 {
     await coordinator.ReconcileAsync();
     if (effectivePolicies.SelectMany(coordinator.GetRuntimeResources).Any(resource => !resource.Running || resource.Health == PluginResourceHealthStatus.Faulted))
+    {
         throw new InvalidOperationException("Benchmark resources are not ready.");
+    }
 }
 Volatile.Write(ref ready, true);
 await app.WaitForShutdownAsync();

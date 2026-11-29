@@ -7,6 +7,14 @@ namespace Wafish.Storage.Sqlite.Migrations;
 /// </summary>
 internal static class MigrationHelper
 {
+    /// <summary>
+    /// Checks the conditions for column exists.
+    /// </summary>
+    /// <param name="conn">The open database connection used for this operation.</param>
+    /// <param name="transaction">The transaction that owns the database changes.</param>
+    /// <param name="table">The table used for migration helper.</param>
+    /// <param name="column">The column used for migration helper.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     internal static async Task<bool> ColumnExistsAsync(
         SqliteConnection conn, SqliteTransaction transaction, string table, string column, CancellationToken ct)
     {
@@ -18,6 +26,15 @@ internal static class MigrationHelper
         return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct)) > 0;
     }
 
+    /// <summary>
+    /// Adds column if not exists to the current configuration or collection.
+    /// </summary>
+    /// <param name="conn">The open database connection used for this operation.</param>
+    /// <param name="transaction">The transaction that owns the database changes.</param>
+    /// <param name="table">The table used for migration helper.</param>
+    /// <param name="column">The column used for migration helper.</param>
+    /// <param name="definition">The definition used for migration helper.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     internal static async Task AddColumnIfNotExistsAsync(
         SqliteConnection conn, SqliteTransaction transaction, string table, string column, string definition, CancellationToken ct)
     {
@@ -27,6 +44,13 @@ internal static class MigrationHelper
         }
     }
 
+    /// <summary>
+    /// Runs the pending migration helper work and reports the result.
+    /// </summary>
+    /// <param name="conn">The open database connection used for this operation.</param>
+    /// <param name="transaction">The transaction that owns the database changes.</param>
+    /// <param name="sql">The SQL used for migration helper.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     internal static async Task<int> ExecuteAsync(SqliteConnection conn, SqliteTransaction transaction, string sql, CancellationToken ct)
     {
         await using var cmd = conn.CreateCommand();
@@ -36,6 +60,12 @@ internal static class MigrationHelper
         return await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    /// <summary>
+    /// Runs the pending migration helper work and reports the result.
+    /// </summary>
+    /// <param name="conn">The open database connection used for this operation.</param>
+    /// <param name="sql">The SQL used for migration helper.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     internal static async Task<int> ExecuteAsync(SqliteConnection conn, string sql, CancellationToken ct)
     {
         await using var cmd = conn.CreateCommand();
@@ -44,6 +74,13 @@ internal static class MigrationHelper
         return await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    /// <summary>
+    /// Runs scalar string for the current operation.
+    /// </summary>
+    /// <param name="conn">The open database connection used for this operation.</param>
+    /// <param name="transaction">The transaction that owns the database changes.</param>
+    /// <param name="sql">The SQL used for migration helper.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     internal static async Task<string?> ExecuteScalarStringAsync(SqliteConnection conn, SqliteTransaction transaction, string sql, CancellationToken ct)
     {
         await using var cmd = conn.CreateCommand();

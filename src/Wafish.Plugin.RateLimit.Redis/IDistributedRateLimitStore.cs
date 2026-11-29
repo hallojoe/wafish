@@ -1,13 +1,27 @@
 namespace Wafish.Plugin.RateLimit.Redis;
 
-/// <summary>Optional atomic admission against two fixed windows. Rejection consumes neither allowance.</summary>
+/// <summary>
+/// Optional atomic admission against two fixed windows. Rejection consumes neither allowance.
+/// </summary>
 public interface IDualWindowRateLimitStore
 {
+    /// <summary>
+    /// Attempts to acquire dual window and reports whether it succeeds.
+    /// </summary>
+    /// <param name="key">The key used for dual window rate limit store.</param>
+    /// <param name="limit">The maximum value the operation allows.</param>
+    /// <param name="windowSeconds">The window in seconds.</param>
+    /// <param name="burstLimit">The burst limit used for dual window rate limit store.</param>
+    /// <param name="burstWindowSeconds">The burst window in seconds.</param>
+    /// <param name="redisConnectionString">The Redis connection string used for dual window rate limit store.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
     ValueTask<DistributedRateLimitResult> TryAcquireDualWindowAsync(string key, long limit, int windowSeconds,
         long burstLimit, int burstWindowSeconds, string? redisConnectionString, CancellationToken cancellationToken = default);
 }
 
-/// <summary>Outcome of a single distributed rate-limit acquisition attempt.</summary>
+/// <summary>
+/// Outcome of a single distributed rate-limit acquisition attempt.
+/// </summary>
 /// <param name="Allowed">Whether the request is within the configured budget.</param>
 /// <param name="Limit">The configured capacity (for response headers).</param>
 /// <param name="Remaining">Remaining units after this attempt.</param>
@@ -15,6 +29,11 @@ public interface IDualWindowRateLimitStore
 public readonly record struct DistributedRateLimitResult(bool Allowed, long Limit, long Remaining, long RetryAfterSeconds)
 {
     public bool Available { get; init; } = true;
+
+    /// <summary>
+    /// Handles unavailable distributed rate limit result.
+    /// </summary>
+    /// <param name="limit">The maximum value the operation allows.</param>
     public static DistributedRateLimitResult Unavailable(long limit)
         => new(false, limit, 0, 1) { Available = false };
 }

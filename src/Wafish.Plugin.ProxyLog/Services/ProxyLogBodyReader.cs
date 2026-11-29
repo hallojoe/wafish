@@ -18,6 +18,7 @@ public static class ProxyLogBodyReader
     /// Parses the charset from a Content-Type header value.
     /// Returns null if not found, falling back to UTF-8 for JSON.
     /// </summary>
+    /// <param name="contentType">The content type used for proxy log body reader.</param>
     private static Encoding? ResolveEncoding(string? contentType)
     {
         if (string.IsNullOrWhiteSpace(contentType))
@@ -35,6 +36,7 @@ public static class ProxyLogBodyReader
             // Find end of charset value (semicolon or end)
             var end = rest.IndexOf(';');
             var charset = end >= 0 ? rest[..end].ToString().Trim().Trim('"', '\'') : rest.ToString().Trim().Trim('"', '\'');
+
             try
             {
                 return Encoding.GetEncoding(charset);
@@ -52,6 +54,7 @@ public static class ProxyLogBodyReader
     /// Gets the appropriate encoding for a content type.
     /// Uses charset from Content-Type if specified, otherwise UTF-8 for JSON/text.
     /// </summary>
+    /// <param name="contentType">The content type used for proxy log body reader.</param>
     private static Encoding GetEncoding(string? contentType)
     {
         return ResolveEncoding(contentType) ?? Encoding.UTF8;
@@ -60,6 +63,7 @@ public static class ProxyLogBodyReader
     /// <summary>
     /// Determines if request body capture is safe (text-like, not streaming, not too large).
     /// </summary>
+    /// <param name="request">The incoming HTTP request to inspect.</param>
     public static bool IsRequestBodyCaptureSafe(HttpRequest request)
     {
         if (request.ContentLength is null or 0)
@@ -79,6 +83,7 @@ public static class ProxyLogBodyReader
     /// Determines if response body capture via TeeStream is a candidate
     /// (not binary content type, not streaming, not range request).
     /// </summary>
+    /// <param name="request">The incoming HTTP request to inspect.</param>
     public static bool IsResponseBodyCaptureCandidate(HttpRequest request)
     {
         // The downstream response content type is not available before proxying.
@@ -89,6 +94,7 @@ public static class ProxyLogBodyReader
     /// <summary>
     /// Determines if response body capture is safe (not SSE, text-like).
     /// </summary>
+    /// <param name="response">The HTTP response to inspect or update.</param>
     public static bool IsResponseBodyCaptureSafe(HttpResponse response)
     {
         return !IsTextEventStream(response.ContentType) && IsTextLikeContentType(response.ContentType);
@@ -98,6 +104,8 @@ public static class ProxyLogBodyReader
     /// Reads request body with truncation using ArrayPool for reduced allocations.
     /// Automatically decompresses gzip/deflate/br encoded bodies.
     /// </summary>
+    /// <param name="request">The incoming HTTP request to inspect.</param>
+    /// <param name="maxBodyBytes">The max body bytes used for proxy log body reader.</param>
     public static async Task<string> ReadRequestBodyAsync(HttpRequest request, int maxBodyBytes)
     {
         if (request.ContentLength == null || request.ContentLength == 0 || maxBodyBytes <= 0)
@@ -119,6 +127,7 @@ public static class ProxyLogBodyReader
         var contentLength = (int)request.ContentLength.Value;
         request.EnableBuffering(bufferThreshold: contentLength, bufferLimit: maxBodyBytes);
         request.Body.Position = 0;
+
         try
         {
             return await ReadStreamAsync(request.Body, maxBodyBytes, request.ContentType,
@@ -135,9 +144,21 @@ public static class ProxyLogBodyReader
     /// Uses the response Content-Type charset for correct decoding.
     /// Automatically decompresses gzip/deflate/br encoded bodies.
     /// </summary>
+    /// <param name="stream">The stream used for proxy log body reader.</param>
+    /// <param name="maxBodyBytes">The max body bytes used for proxy log body reader.</param>
+    /// <param name="contentType">The optional content type for this operation.</param>
+    /// <param name="contentEncoding">The optional content encoding for this operation.</param>
     public static Task<string> ReadStreamAsync(Stream stream, int maxBodyBytes, string? contentType = null, string? contentEncoding = null)
         => ReadStreamAsync(stream, maxBodyBytes, contentType, contentEncoding, CancellationToken.None);
 
+    /// <summary>
+    /// Reads stream for the current operation.
+    /// </summary>
+    /// <param name="stream">The stream used for proxy log body reader.</param>
+    /// <param name="maxBodyBytes">The max body bytes used for proxy log body reader.</param>
+    /// <param name="contentType">The content type used for proxy log body reader.</param>
+    /// <param name="contentEncoding">The content encoding used for proxy log body reader.</param>
+    /// <param name="cancellationToken">A token that cancels the read.</param>
     public static async Task<string> ReadStreamAsync(Stream stream, int maxBodyBytes, string? contentType,
         string? contentEncoding, CancellationToken cancellationToken)
     {
@@ -152,9 +173,11 @@ public static class ProxyLogBodyReader
         // One extra byte detects overflow without expanding the rest of the input.
         var limit = Math.Min(maxBodyBytes, 1024 * 1024);
         var bytes = ArrayPool<byte>.Shared.Rent(limit);
+
         try
         {
             var count = 0;
+
             while (count < limit)
             {
                 var read = await decoder.ReadAsync(bytes.AsMemory(count, limit - count), cancellationToken);
@@ -165,6 +188,7 @@ public static class ProxyLogBodyReader
 
                 count += read;
             }
+
             var truncated = count == limit && await decoder.ReadAsync(new byte[1], cancellationToken) > 0;
             var encoding = GetEncoding(contentType);
             var length = Math.Min(count, limit);
@@ -194,6 +218,8 @@ public static class ProxyLogBodyReader
     /// Wraps a stream with a decompression stream based on the Content-Encoding value.
     /// Supports gzip, deflate, and br (Brotli).
     /// </summary>
+    /// <param name="stream">The stream used for proxy log body reader.</param>
+    /// <param name="contentEncoding">The content encoding used for proxy log body reader.</param>
     private static Stream WrapDecompressionStream(Stream stream, string contentEncoding)
     {
         var encoding = contentEncoding.Trim().ToLowerInvariant();
@@ -210,6 +236,8 @@ public static class ProxyLogBodyReader
     /// Trims incomplete UTF-8 multi-byte sequences from the end of a byte buffer.
     /// For non-UTF-8 encodings (e.g. GBK), this is a no-op since they use 2-byte fixed-width.
     /// </summary>
+    /// <param name="buffer">The buffer used for proxy log body reader.</param>
+    /// <param name="length">The length used for proxy log body reader.</param>
     private static int TrimIncompleteUtf8(byte[] buffer, int length)
     {
         if (length == 0)
@@ -239,6 +267,7 @@ public static class ProxyLogBodyReader
                 return length;
             }
         }
+
         // All bytes are continuation bytes (very unusual) -- trim 1
         return length > 0 ? length - 1 : 0;
     }
@@ -246,6 +275,7 @@ public static class ProxyLogBodyReader
     /// <summary>
     /// Gets downstream body from HttpContext.Items (set by DownstreamCaptureTransformProvider).
     /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
     public static string? GetDownstreamBody(HttpContext context)
     {
         if (context.Items.TryGetValue("DownstreamBody", out var obj) && obj is byte[] bodyBytes && bodyBytes.Length > 0)
@@ -256,7 +286,10 @@ public static class ProxyLogBodyReader
         return null;
     }
 
-    /// <summary>Gets downstream method from HttpContext.Items.</summary>
+    /// <summary>
+    /// Gets downstream method from HttpContext.Items.
+    /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
     public static string? GetDownstreamMethod(HttpContext context)
     {
         if (context.Items.TryGetValue("DownstreamMethod", out var obj) && obj is string method)
@@ -267,7 +300,10 @@ public static class ProxyLogBodyReader
         return null;
     }
 
-    /// <summary>Gets downstream URL from HttpContext.Items.</summary>
+    /// <summary>
+    /// Gets downstream URL from HttpContext.Items.
+    /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
     public static string? GetDownstreamUrl(HttpContext context)
     {
         if (context.Items.TryGetValue("DownstreamUrl", out var obj) && obj is string url)
@@ -282,6 +318,11 @@ public static class ProxyLogBodyReader
     /// Creates a TeeResponseCaptureStream and replaces the response body stream
     /// for response body capture. Returns null if capture is not applicable.
     /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
+    /// <param name="maxBodyBufferBytes">The max body buffer bytes used for proxy log body reader.</param>
+    /// <param name="memoryStreamManager">The memory stream manager used for proxy log body reader.</param>
+    /// <param name="originalBody">Receives the original body when the operation succeeds.</param>
+    /// <param name="originalBodyFeature">Receives the original body feature when the operation succeeds.</param>
     public static TeeResponseCaptureStream? SetupResponseCapture(
         HttpContext context,
         int maxBodyBufferBytes,
@@ -309,7 +350,12 @@ public static class ProxyLogBodyReader
         return teeStream;
     }
 
-    /// <summary>Restores the original response stream after capture.</summary>
+    /// <summary>
+    /// Restores the original response stream after capture.
+    /// </summary>
+    /// <param name="originalBody">The original body used for proxy log body reader.</param>
+    /// <param name="originalBodyFeature">The original body feature used for proxy log body reader.</param>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
     public static void RestoreResponseStream(
         Stream originalBody,
         IHttpResponseBodyFeature originalBodyFeature,
@@ -319,7 +365,10 @@ public static class ProxyLogBodyReader
         context.Features.Set(originalBodyFeature);
     }
 
-    /// <summary>Gets log level string based on HTTP status code.</summary>
+    /// <summary>
+    /// Gets log level string based on HTTP status code.
+    /// </summary>
+    /// <param name="statusCode">The HTTP status code for the response.</param>
     public static string GetLogLevel(int statusCode)
     {
         return statusCode switch
@@ -330,17 +379,29 @@ public static class ProxyLogBodyReader
         };
     }
 
+    /// <summary>
+    /// Tests for the streaming request condition.
+    /// </summary>
+    /// <param name="request">The incoming HTTP request to inspect.</param>
     private static bool IsStreamingRequest(HttpRequest request)
     {
         return request.Headers.Connection.Any(v => v != null && v.Contains("Upgrade", StringComparison.OrdinalIgnoreCase)) ||
                request.Headers.Accept.Any(v => v != null && v.Contains("text/event-stream", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// Tests for the text event stream condition.
+    /// </summary>
+    /// <param name="contentType">The content type used for proxy log body reader.</param>
     private static bool IsTextEventStream(string? contentType)
     {
         return contentType != null && contentType.Contains("text/event-stream", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// Tests for the text like content type condition.
+    /// </summary>
+    /// <param name="contentType">The content type used for proxy log body reader.</param>
     private static bool IsTextLikeContentType(string? contentType)
     {
         return contentType != null &&

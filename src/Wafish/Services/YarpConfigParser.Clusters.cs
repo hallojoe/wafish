@@ -5,16 +5,23 @@ using Yarp.ReverseProxy.Forwarder;
 
 namespace Wafish.Services;
 
-/// <summary>Cluster parsing methods for <see cref="YarpConfigParser"/>.</summary>
+/// <summary>
+/// Cluster parsing methods for <see cref="YarpConfigParser"/>.
+/// </summary>
 partial class YarpConfigParser
 {
-    /// <summary>Parse clusters from configuration section.</summary>
+    /// <summary>
+    /// Parse clusters from configuration section.
+    /// </summary>
+    /// <param name="section">The configuration section that contains the settings.</param>
     public static List<ClusterConfig> ParseClusters(IConfigurationSection section)
     {
         var clusters = new List<ClusterConfig>();
+
         foreach (var child in section.GetChildren())
         {
             var destinations = new Dictionary<string, DestinationConfig>(StringComparer.OrdinalIgnoreCase);
+
             foreach (var dest in child.GetSection("Destinations").GetChildren())
             {
                 destinations[dest.Key] = new DestinationConfig
@@ -40,9 +47,14 @@ partial class YarpConfigParser
                 Metadata = clusterMetadata
             });
         }
+
         return clusters;
     }
 
+    /// <summary>
+    /// Reads the supplied input as session affinity.
+    /// </summary>
+    /// <param name="section">The configuration section that contains the settings.</param>
     private static SessionAffinityConfig? ParseSessionAffinity(IConfigurationSection section)
     {
         if (!section.Exists())
@@ -59,7 +71,11 @@ partial class YarpConfigParser
         };
     }
 
-    private static global::Yarp.ReverseProxy.Configuration.HealthCheckConfig? ParseHealthCheck(IConfigurationSection section)
+    /// <summary>
+    /// Reads the supplied input as health check.
+    /// </summary>
+    /// <param name="section">The configuration section that contains the settings.</param>
+    private static HealthCheckConfig? ParseHealthCheck(IConfigurationSection section)
     {
         if (!section.Exists())
         {
@@ -68,7 +84,7 @@ partial class YarpConfigParser
 
         var active = section.GetSection("Active");
         var passive = section.GetSection("Passive");
-        return new global::Yarp.ReverseProxy.Configuration.HealthCheckConfig
+        return new HealthCheckConfig
         {
             Active = active.Exists()
                 ? new ActiveHealthCheckConfig
@@ -94,6 +110,10 @@ partial class YarpConfigParser
         };
     }
 
+    /// <summary>
+    /// Reads the supplied input as HTTP client config.
+    /// </summary>
+    /// <param name="section">The configuration section that contains the settings.</param>
     private static HttpClientConfig? ParseHttpClientConfig(IConfigurationSection section)
     {
         if (!section.Exists())
@@ -117,6 +137,10 @@ partial class YarpConfigParser
         };
     }
 
+    /// <summary>
+    /// Reads the supplied input as web proxy config.
+    /// </summary>
+    /// <param name="section">The configuration section that contains the settings.</param>
     private static WebProxyConfig? ParseWebProxyConfig(IConfigurationSection section)
     {
         if (!section.Exists())
@@ -135,6 +159,10 @@ partial class YarpConfigParser
         };
     }
 
+    /// <summary>
+    /// Reads the supplied input as forwarder request config.
+    /// </summary>
+    /// <param name="section">The configuration section that contains the settings.</param>
     private static ForwarderRequestConfig? ParseForwarderRequestConfig(IConfigurationSection section)
     {
         if (!section.Exists())
@@ -147,9 +175,9 @@ partial class YarpConfigParser
             ActivityTimeout = section["ActivityTimeout"] is { Length: > 0 } a
                 && TimeSpan.TryParse(a, out var at) ? at : null,
             Version = section["Version"] is { Length: > 0 } ve
-                && System.Version.TryParse(ve, out var vv) ? vv : null,
+                && Version.TryParse(ve, out var vv) ? vv : null,
             VersionPolicy = section["VersionPolicy"] is { Length: > 0 } vp
-                ? Enum.TryParse<System.Net.Http.HttpVersionPolicy>(vp, ignoreCase: true, out var vpe) ? vpe : null
+                ? Enum.TryParse<HttpVersionPolicy>(vp, ignoreCase: true, out var vpe) ? vpe : null
                 : null,
             AllowResponseBuffering = section["AllowResponseBuffering"] is { Length: > 0 } ar
                 && bool.TryParse(ar, out var arv) ? arv : null

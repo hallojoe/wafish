@@ -21,6 +21,16 @@ public class ConfigHistoryController : ConfigControllerBase
     private readonly ILogger<ConfigHistoryController> _logger;
     private readonly IConfigDiffService _diffService;
 
+    /// <summary>
+    /// Creates an instance of <see cref="ConfigHistoryController"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="persistenceService">The persistence service used for config history.</param>
+    /// <param name="dynamicConfig">The dynamic config used for config history.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
+    /// <param name="memoryCache">The memory cache used for config history.</param>
+    /// <param name="snapshotScheduler">The snapshot scheduler used for config history.</param>
+    /// <param name="configHistoryOptions">The options that supply settings for config history.</param>
+    /// <param name="diffService">The diff service used for config history.</param>
     public ConfigHistoryController(
         IConfigPersistenceService persistenceService,
         IDynamicYarpConfigService dynamicConfig,
@@ -65,8 +75,9 @@ public class ConfigHistoryController : ConfigControllerBase
     /// <summary>
     /// Import full configuration from standard YARP format.
     /// </summary>
+    /// <param name="config">The config used for config history.</param>
     [HttpPost("import")]
-    [Wafish.Filters.ConfigurationMutation]
+    [Filters.ConfigurationMutation]
     public async Task<IActionResult> ImportConfig([FromBody] JsonElement config)
     {
         try
@@ -117,6 +128,10 @@ public class ConfigHistoryController : ConfigControllerBase
     /// <summary>
     /// Get configuration history snapshots.
     /// </summary>
+    /// <param name="page">The page used for config history.</param>
+    /// <param name="pageSize">The page size used for config history.</param>
+    /// <param name="q">The optional q for this operation.</param>
+    /// <param name="changeType">The optional change type for this operation.</param>
     [HttpGet("history")]
     public async Task<IActionResult> GetConfigHistory(
         [FromQuery] int page = 1,
@@ -219,8 +234,9 @@ public class ConfigHistoryController : ConfigControllerBase
     /// <summary>
     /// Rollback configuration to a specific version.
     /// </summary>
+    /// <param name="versionId">The version ID used for config history.</param>
     [HttpPost("rollback/{versionId}")]
-    [Wafish.Filters.ConfigurationMutation]
+    [Filters.ConfigurationMutation]
     public async Task<IActionResult> RollbackConfig(string versionId)
     {
         try
@@ -236,7 +252,10 @@ public class ConfigHistoryController : ConfigControllerBase
                 ? Ok(new { code = 200, message = $"Rolled back to version: {versionId}" })
                 : BadRequest(new { code = 400, message = $"Version not found: {versionId}" });
         }
-        catch (ConfigurationUpdateException ex) { return ex.Result.ToHttpResult(); }
+        catch (ConfigurationUpdateException ex)
+        {
+            return ex.Result.ToHttpResult();
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to rollback to version: {VersionId}", versionId);
@@ -249,6 +268,7 @@ public class ConfigHistoryController : ConfigControllerBase
     /// <summary>
     /// Create a manual configuration snapshot.
     /// </summary>
+    /// <param name="request">The request used for config history.</param>
     [HttpPost("snapshot")]
     public async Task<IActionResult> CreateSnapshot([FromBody] SnapshotRequest? request)
     {
@@ -298,6 +318,7 @@ public class ConfigHistoryController : ConfigControllerBase
     /// <summary>
     /// Diff a historical version against the current live configuration.
     /// </summary>
+    /// <param name="versionId">The version ID used for config history.</param>
     [HttpGet("diff/{versionId}")]
     public async Task<IActionResult> ConfigDiff(string versionId)
     {
@@ -354,6 +375,7 @@ public class ConfigHistoryController : ConfigControllerBase
     /// <summary>
     /// Validate configuration format.
     /// </summary>
+    /// <param name="config">The config to check before use.</param>
     [HttpPost("validate")]
     public IActionResult ValidateConfig([FromBody] JsonElement config)
     {

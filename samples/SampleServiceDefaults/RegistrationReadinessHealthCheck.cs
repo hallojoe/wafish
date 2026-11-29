@@ -4,9 +4,13 @@ using Wafish.Services;
 
 namespace Microsoft.Extensions.Hosting;
 
-/// <summary>Optional readiness check. It never performs a network operation.</summary>
+/// <summary>
+/// Optional readiness check. It never performs a network operation.
+/// </summary>
+/// <param name="services">The service provider used to resolve dependencies.</param>
 public sealed class RegistrationReadinessHealthCheck(IServiceProvider services) : IHealthCheck
 {
+    /// <inheritdoc/>
     public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

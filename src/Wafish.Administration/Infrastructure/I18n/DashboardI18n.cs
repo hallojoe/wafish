@@ -10,12 +10,17 @@ namespace Wafish.Dashboard.Infrastructure.I18n;
 /// </summary>
 public static class DashboardI18n
 {
-    /// <summary>Return the supported English UI locale.</summary>
+    /// <summary>
+    /// Return the supported English UI locale.
+    /// </summary>
+    /// <param name="request">The request used for dashboard i18n.</param>
     public static string ResolveLocale(Microsoft.AspNetCore.Http.HttpRequest request) => "en-US";
 
     private const string ResourcePrefix = "Wafish.Dashboard.Infrastructure.I18n";
 
-    /// <summary>English translation dictionary.</summary>
+    /// <summary>
+    /// English translation dictionary.
+    /// </summary>
     public static readonly Dictionary<string, string> EnUS;
 
     static DashboardI18n()
@@ -23,16 +28,26 @@ public static class DashboardI18n
         EnUS = LoadLocale("en-US");
     }
 
-    /// <summary>Returns the translation dictionary for the given locale.</summary>
+    /// <summary>
+    /// Returns the translation dictionary for the given locale.
+    /// </summary>
+    /// <param name="locale">The locale used for dashboard i18n.</param>
     public static Dictionary<string, string> GetDict(string? locale) => EnUS;
 
-    /// <summary>Serializes the full translation dictionary to JSON for client-side consumption.</summary>
+    /// <summary>
+    /// Serializes the full translation dictionary to JSON for client-side consumption.
+    /// </summary>
+    /// <param name="locale">The locale used for dashboard i18n.</param>
     public static string AllAsJson(string? locale)
     {
         var dict = GetDict(locale);
         return JsonSerializer.Serialize(dict);
     }
 
+    /// <summary>
+    /// Loads locale for the current operation.
+    /// </summary>
+    /// <param name="locale">The locale used for dashboard i18n.</param>
     private static Dictionary<string, string> LoadLocale(string locale)
     {
         var dict = new Dictionary<string, string>();

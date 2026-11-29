@@ -8,6 +8,9 @@ using Microsoft.Extensions.Logging;
 
 namespace Wafish.Services;
 
+/// <summary>
+/// Builds runtime policy lookups from the gateway snapshot selected for the request.
+/// </summary>
 public sealed class GatewayPluginExecutionPlanProvider
 {
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
@@ -24,6 +27,11 @@ public sealed class GatewayPluginExecutionPlanProvider
     private GatewaySnapshot? _snapshot;
     private GatewayPluginExecutionPlan _plan = GatewayPluginExecutionPlan.Empty;
 
+    /// <summary>
+    /// Creates an instance of <see cref="GatewayPluginExecutionPlanProvider"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="publisher">The publisher used for gateway plugin execution plan provider.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public GatewayPluginExecutionPlanProvider(
         IGatewaySnapshotPublisher publisher,
         ILogger<GatewayPluginExecutionPlanProvider> logger)
@@ -36,7 +44,11 @@ public sealed class GatewayPluginExecutionPlanProvider
     {
         get
         {
-            if (RequestExecutionSnapshot.Current is { } captured) return _requestPlans.GetValue(captured, Compile);
+            if (RequestExecutionSnapshot.Current is { } captured)
+            {
+                return _requestPlans.GetValue(captured, Compile);
+            }
+
             var snapshot = _publisher.Current;
             if (ReferenceEquals(snapshot, Volatile.Read(ref _snapshot)))
             {
@@ -57,6 +69,10 @@ public sealed class GatewayPluginExecutionPlanProvider
         }
     }
 
+    /// <summary>
+    /// Validates and compiles gateway plugin execution plan provider for use at runtime.
+    /// </summary>
+    /// <param name="snapshot">The compiled routes, clusters, and policies to use for this operation.</param>
     private GatewayPluginExecutionPlan Compile(GatewaySnapshot snapshot)
     {
         var waf = new Dictionary<string, WafBindingOptions>(StringComparer.OrdinalIgnoreCase);
@@ -116,6 +132,15 @@ public sealed class GatewayPluginExecutionPlanProvider
             compression.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// Validates and compiles binding for use at runtime.
+    /// </summary>
+    /// <param name="bindings">The bindings used for gateway plugin execution plan provider.</param>
+    /// <param name="pluginId">The unique ID of the gateway plugin.</param>
+    /// <param name="key">The key used for gateway plugin execution plan provider.</param>
+    /// <param name="options">The options used for gateway plugin execution plan provider.</param>
+    /// <param name="destination">The destination used for gateway plugin execution plan provider.</param>
+    /// <param name="transform">The optional transform for this operation.</param>
     private void CompileBinding<T>(
         IReadOnlyList<PluginBindingSnapshot> bindings,
         string pluginId,
@@ -146,6 +171,21 @@ public sealed class GatewayPluginExecutionPlanProvider
     }
 }
 
+/// <summary>
+/// Groups compiled route and cluster policies for the selected gateway snapshot.
+/// </summary>
+/// <param name="SnapshotVersion">The snapshot version included in this gateway plugin execution plan.</param>
+/// <param name="WafByRoute">The WAF by route included in this gateway plugin execution plan.</param>
+/// <param name="RetryByRoute">The retry by route included in this gateway plugin execution plan.</param>
+/// <param name="RateLimitByRoute">The rate limit by route included in this gateway plugin execution plan.</param>
+/// <param name="RedisRateLimitByRoute">The Redis rate limit by route included in this gateway plugin execution plan.</param>
+/// <param name="CircuitBreakerByCluster">The circuit breaker by cluster included in this gateway plugin execution plan.</param>
+/// <param name="ProxyLogByRoute">The proxy log by route included in this gateway plugin execution plan.</param>
+/// <param name="ResponseCacheByRoute">The response cache by route included in this gateway plugin execution plan.</param>
+/// <param name="TrafficMetricsByRoute">The traffic metrics by route included in this gateway plugin execution plan.</param>
+/// <param name="ClusterMetricsByCluster">The cluster metrics by cluster included in this gateway plugin execution plan.</param>
+/// <param name="ServiceDiscoveryByCluster">The service discovery by cluster included in this gateway plugin execution plan.</param>
+/// <param name="CompressionByRoute">The compression by route included in this gateway plugin execution plan.</param>
 public sealed record GatewayPluginExecutionPlan(
     long SnapshotVersion,
     FrozenDictionary<string, WafBindingOptions> WafByRoute,

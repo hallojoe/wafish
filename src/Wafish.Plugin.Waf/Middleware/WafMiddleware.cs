@@ -37,6 +37,14 @@ public sealed class WafMiddleware : GatewayMiddlewareBase
         XssRuleChecker.Instance,
     ];
 
+    /// <summary>
+    /// Creates an instance of <see cref="WafMiddleware"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="next">The next component in the HTTP request pipeline.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
+    /// <param name="dashOptions">The options that supply settings for WAF.</param>
+    /// <param name="pluginManager">The plugin manager used for WAF.</param>
+    /// <param name="executionPlans">The provider of the policy plan pinned to the current request.</param>
     public WafMiddleware(
         RequestDelegate next,
         ILogger<WafMiddleware> logger,
@@ -50,6 +58,10 @@ public sealed class WafMiddleware : GatewayMiddlewareBase
         DashPrefix = "/" + dashOptions.Value.RoutePrefix.Trim('/');
     }
 
+    /// <summary>
+    /// Applies WAF rules to the current request and continues the pipeline when allowed.
+    /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
     public async Task InvokeAsync(HttpContext context)
     {
         var routeId = context.Features.Get<IReverseProxyFeature>()?.Route?.Config?.RouteId
@@ -96,7 +108,10 @@ public sealed class WafMiddleware : GatewayMiddlewareBase
                 wafContext.DecodedBodyText = context.Request.ContentType?.Contains("urlencoded", StringComparison.OrdinalIgnoreCase) == true
                     ? WebUtility.UrlDecode(body.Text) : body.Text;
             }
-            catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { throw; }
+            catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (DecoderFallbackException)
             {
                 await BlockRequest(context, "Request body is not valid UTF-8", StatusCodes.Status400BadRequest);
@@ -114,7 +129,11 @@ public sealed class WafMiddleware : GatewayMiddlewareBase
         foreach (var checker in Checkers)
         {
             WafCheckResult result;
-            try { result = checker.Check(WafFieldExclusions.ForRule(wafContext, checker.RuleId)); }
+
+            try
+            {
+                result = checker.Check(WafFieldExclusions.ForRule(wafContext, checker.RuleId));
+            }
             catch (JsonException)
             {
                 await BlockRequest(context, "Field inspection requires valid structured content", StatusCodes.Status400BadRequest);
@@ -125,6 +144,7 @@ public sealed class WafMiddleware : GatewayMiddlewareBase
                 await BlockRequest(context, "Request inspection timed out", StatusCodes.Status503ServiceUnavailable);
                 return;
             }
+
             if (result.IsBlocked)
             {
                 if (checker.RuleId != "request-limits" && opts.DetectionOnlyRules.Contains(checker.RuleId, StringComparer.Ordinal))
@@ -151,6 +171,11 @@ public sealed class WafMiddleware : GatewayMiddlewareBase
 
     #region Private helpers
 
+    /// <summary>
+    /// Attempts to resolve binding options and reports whether it succeeds.
+    /// </summary>
+    /// <param name="routeId">The configured ID of the gateway route.</param>
+    /// <param name="options">Receives the options when the operation succeeds.</param>
     private bool TryResolveBindingOptions(string? routeId, out WafBindingOptions options)
     {
         options = null!;
@@ -168,6 +193,10 @@ public sealed class WafMiddleware : GatewayMiddlewareBase
         return true;
     }
 
+    /// <summary>
+    /// Returns raw request path for the current operation.
+    /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
     private static string GetRawRequestPath(HttpContext context)
     {
         var raw = context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpRequestFeature>()?.RawTarget;
@@ -180,6 +209,10 @@ public sealed class WafMiddleware : GatewayMiddlewareBase
         return qIdx >= 0 ? raw[..qIdx] : raw;
     }
 
+    /// <summary>
+    /// Handles decode query.
+    /// </summary>
+    /// <param name="rawQuery">The raw query used for WAF.</param>
     private static string DecodeQuery(string? rawQuery)
     {
         if (string.IsNullOrEmpty(rawQuery))
@@ -193,6 +226,12 @@ public sealed class WafMiddleware : GatewayMiddlewareBase
 
     public const int MaxInspectionBodyBytes = 100 * 1024;
 
+    /// <summary>
+    /// Reads and decode body for the current operation.
+    /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
+    /// <param name="options">The options used for WAF.</param>
+    /// <param name="inspect">The inspect used for WAF.</param>
     private static async Task<(bool TooLarge, string? Text)> ReadAndDecodeBodyAsync(
         HttpContext context, WafBindingOptions options, bool inspect)
     {
@@ -210,9 +249,11 @@ public sealed class WafMiddleware : GatewayMiddlewareBase
         context.Request.EnableBuffering(bufferThreshold: 64 * 1024,
             bufferLimit: limit == long.MaxValue ? limit : limit + 1);
         var buffer = ArrayPool<byte>.Shared.Rent(8192);
+
         try
         {
             long total = 0;
+
             while (true)
             {
                 var size = limit - total >= 8192 ? 8192 : (int)(limit - total + 1);
@@ -228,6 +269,7 @@ public sealed class WafMiddleware : GatewayMiddlewareBase
                     return (true, null);
                 }
             }
+
             if (!inspect || total == 0)
             {
                 return (false, null);
@@ -250,15 +292,26 @@ public sealed class WafMiddleware : GatewayMiddlewareBase
         }
     }
 
+    /// <summary>
+    /// Records WAF block through the host logger.
+    /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
+    /// <param name="eventType">The event type used for WAF.</param>
+    /// <param name="details">The details used for WAF.</param>
     private void LogWafBlock(HttpContext context, string eventType, string? details)
     {
         var clientIp = ClientIpResolver.GetClientIp(context);
         var routeId = context.Features.Get<IReverseProxyFeature>()?.Route?.Config.RouteId;
         _logger.LogWarning("WAF rejected request: Rule={Rule}, Route={Route}, Trace={Trace}, IP={Ip}",
             eventType, routeId, context.TraceIdentifier, clientIp);
-
     }
 
+    /// <summary>
+    /// Handles block request.
+    /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
+    /// <param name="message">The diagnostic or user-facing text to report.</param>
+    /// <param name="status">The status used for WAF.</param>
     private static async Task BlockRequest(HttpContext context, string message, int status = StatusCodes.Status403Forbidden)
     {
         context.Response.StatusCode = status;

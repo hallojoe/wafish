@@ -8,36 +8,58 @@ namespace Wafish.Models;
 /// </summary>
 public class GatewayRegistrationOptions
 {
-    /// <summary>JSON config section name.</summary>
+    /// <summary>
+    /// JSON config section name.
+    /// </summary>
     public const string SectionName = "Gateway:Registration";
 
-    /// <summary>Auto-enabled when <see cref="GatewayUrl"/> is set.</summary>
+    /// <summary>
+    /// Auto-enabled when <see cref="GatewayUrl"/> is set.
+    /// </summary>
     public bool? Enabled { get; set; }
 
-    /// <summary>Gateway URL, e.g. http://192.168.1.100:5000. Required field.</summary>
+    /// <summary>
+    /// Gateway URL, e.g. http://192.168.1.100:5000. Required field.
+    /// </summary>
     public string? GatewayUrl { get; set; }
 
-    /// <summary>Ordered trusted gRPC origins. Requires instance leases. An empty list preserves single-gateway behavior.</summary>
+    /// <summary>
+    /// Ordered trusted gRPC origins. Requires instance leases. An empty list preserves single-gateway behavior.
+    /// </summary>
     public List<string> RegistrationEndpoints { get; set; } = [];
 
-    /// <summary>Explicit gRPC endpoint. Takes precedence over GrpcPort and the legacy port+1 fallback.</summary>
+    /// <summary>
+    /// Explicit gRPC endpoint. Takes precedence over GrpcPort and the legacy port+1 fallback.
+    /// </summary>
     public string? GrpcUrl { get; set; }
 
-    /// <summary>Stable instance identifier for shared-cluster registration. Requires gRPC.</summary>
+    /// <summary>
+    /// Stable instance identifier for shared-cluster registration. Requires gRPC.
+    /// </summary>
     public string? InstanceId { get; set; }
 
-    /// <summary>Opt-in lease duration, 15–3600 seconds. Zero preserves legacy registration.</summary>
+    /// <summary>
+    /// Opt-in lease duration, 15–3600 seconds. Zero preserves legacy registration.
+    /// </summary>
     public int LeaseDurationSeconds { get; set; }
-    /// <summary>Optional graceful shutdown delay after a successful drain, 0–300 seconds.</summary>
+    /// <summary>
+    /// Optional graceful shutdown delay after a successful drain, 0–300 seconds.
+    /// </summary>
     public int DrainSeconds { get; set; }
 
-    /// <summary>Route name (default: entry assembly name).</summary>
+    /// <summary>
+    /// Route name (default: entry assembly name).
+    /// </summary>
     public string? RouteName { get; set; }
 
-    /// <summary>Cluster name (default: same as RouteName).</summary>
+    /// <summary>
+    /// Cluster name (default: same as RouteName).
+    /// </summary>
     public string? ClusterName { get; set; }
 
-    /// <summary>Match path template, e.g. /api/my-service/{**catch-all}. Default: /{**catch-all}.</summary>
+    /// <summary>
+    /// Match path template, e.g. /api/my-service/{**catch-all}. Default: /{**catch-all}.
+    /// </summary>
     public string? MatchPath { get; set; }
 
     /// <summary>
@@ -69,28 +91,44 @@ public class GatewayRegistrationOptions
     /// </summary>
     public string? DestinationAddress { get; set; }
 
-    /// <summary>Route priority - lower = higher precedence. Default: 50.</summary>
+    /// <summary>
+    /// Route priority - lower = higher precedence. Default: 50.
+    /// </summary>
     public int? Order { get; set; }
 
-    /// <summary>Auto-resolve localhost/127.0.0.1/0.0.0.0 to LAN IPv4. Default: true.</summary>
+    /// <summary>
+    /// Auto-resolve localhost/127.0.0.1/0.0.0.0 to LAN IPv4. Default: true.
+    /// </summary>
     public bool? AutoResolveIp { get; set; }
 
-    /// <summary>HTTP timeout in seconds. Default: 5.</summary>
+    /// <summary>
+    /// HTTP timeout in seconds. Default: 5.
+    /// </summary>
     public int? TimeoutSeconds { get; set; }
 
-    /// <summary>Bearer token for gateway API auth.</summary>
+    /// <summary>
+    /// Bearer token for gateway API auth.
+    /// </summary>
     public string? AuthToken { get; set; }
 
-    /// <summary>API Key for gateway API auth. Sent as X-Api-Key header.</summary>
+    /// <summary>
+    /// API Key for gateway API auth. Sent as X-Api-Key header.
+    /// </summary>
     public string? ApiKey { get; set; }
 
-    /// <summary>Basic auth username. Must pair with <see cref="BasicAuthPassword"/>.</summary>
+    /// <summary>
+    /// Basic auth username. Must pair with <see cref="BasicAuthPassword"/>.
+    /// </summary>
     public string? BasicAuthUsername { get; set; }
 
-    /// <summary>Basic auth password. Must pair with <see cref="BasicAuthUsername"/>.</summary>
+    /// <summary>
+    /// Basic auth password. Must pair with <see cref="BasicAuthUsername"/>.
+    /// </summary>
     public string? BasicAuthPassword { get; set; }
 
-    /// <summary>Use gRPC registration instead of the legacy HTTP registration endpoints.</summary>
+    /// <summary>
+    /// Use gRPC registration instead of the legacy HTTP registration endpoints.
+    /// </summary>
     public bool? UseGrpcRegistration { get; set; }
 
     /// <summary>

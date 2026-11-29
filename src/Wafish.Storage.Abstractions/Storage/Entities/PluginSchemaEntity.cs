@@ -1,6 +1,8 @@
 namespace Wafish.Storage.Entities;
 
-/// <summary>Versioned JSON Schema published by a gateway plugin.</summary>
+/// <summary>
+/// Versioned JSON Schema published by a gateway plugin.
+/// </summary>
 public sealed class PluginSchemaEntity
 {
     public string PluginId { get; set; } = string.Empty;

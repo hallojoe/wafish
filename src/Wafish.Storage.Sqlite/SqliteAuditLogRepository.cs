@@ -4,15 +4,25 @@ using System.Globalization;
 
 namespace Wafish.Storage.Sqlite;
 
-/// <summary>SQLite implementation of <see cref="IAuditLogRepository"/>.</summary>
+/// <summary>
+/// SQLite implementation of <see cref="IAuditLogRepository"/>.
+/// </summary>
 public sealed class SqliteAuditLogRepository : IAuditLogRepository
 {
     private readonly SqliteConnectionFactory _connections;
     private bool _initialized;
     private readonly SemaphoreSlim _initLock = new(1, 1);
 
+    /// <summary>
+    /// Creates an instance of <see cref="SqliteAuditLogRepository"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="connections">The connections used for SQLite audit log.</param>
     public SqliteAuditLogRepository(SqliteConnectionFactory connections) => _connections = connections;
 
+    /// <summary>
+    /// Initializes the component on first use.
+    /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async ValueTask EnsureInitializedAsync(CancellationToken ct)
     {
         if (_initialized)
@@ -21,6 +31,7 @@ public sealed class SqliteAuditLogRepository : IAuditLogRepository
         }
 
         await _initLock.WaitAsync(ct);
+
         try
         {
             if (_initialized)
@@ -30,15 +41,23 @@ public sealed class SqliteAuditLogRepository : IAuditLogRepository
 
             await InitializeAsync(ct);
         }
-        finally { _initLock.Release(); }
+        finally
+        {
+            _initLock.Release();
+        }
     }
 
+    /// <summary>
+    /// Initializes SQLite audit log before its first use.
+    /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async Task InitializeAsync(CancellationToken ct)
     {
         await SqliteRepositoryInitializer.EnsureTableExistsAsync(_connections, "config_audit_logs", ct);
         _initialized = true;
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<AuditLogEntity>> GetAuditLogsAsync(int limit = 200, CancellationToken ct = default)
     {
         await EnsureInitializedAsync(ct);
@@ -49,6 +68,7 @@ public sealed class SqliteAuditLogRepository : IAuditLogRepository
         cmd.Parameters.AddWithValue("@limit", RepositoryQueryLimits.Limit(limit));
         var list = new List<AuditLogEntity>();
         await using var reader = await cmd.ExecuteReaderAsync(ct);
+
         while (await reader.ReadAsync(ct))
         {
             list.Add(Map(reader));
@@ -57,6 +77,7 @@ public sealed class SqliteAuditLogRepository : IAuditLogRepository
         return list.AsReadOnly();
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<AuditLogEntity>> GetAuditLogsByTargetAsync(string target, int limit = 50, CancellationToken ct = default)
     {
         await EnsureInitializedAsync(ct);
@@ -68,6 +89,7 @@ public sealed class SqliteAuditLogRepository : IAuditLogRepository
         cmd.Parameters.AddWithValue("@limit", RepositoryQueryLimits.Limit(limit));
         var list = new List<AuditLogEntity>();
         await using var reader = await cmd.ExecuteReaderAsync(ct);
+
         while (await reader.ReadAsync(ct))
         {
             list.Add(Map(reader));
@@ -76,6 +98,7 @@ public sealed class SqliteAuditLogRepository : IAuditLogRepository
         return list.AsReadOnly();
     }
 
+    /// <inheritdoc/>
     public async Task SaveAuditLogAsync(AuditLogEntity audit, CancellationToken ct = default)
     {
         await EnsureInitializedAsync(ct);
@@ -103,6 +126,7 @@ public sealed class SqliteAuditLogRepository : IAuditLogRepository
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    /// <inheritdoc/>
     public async Task DeleteOldAuditLogsAsync(int keepCount, CancellationToken ct = default)
     {
         await EnsureInitializedAsync(ct);
@@ -117,6 +141,10 @@ public sealed class SqliteAuditLogRepository : IAuditLogRepository
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    /// <summary>
+    /// Converts the supplied r to the representation used by SQLite audit log.
+    /// </summary>
+    /// <param name="r">The database reader positioned at the row to map.</param>
     private static AuditLogEntity Map(SqliteDataReader r) => new()
     {
         Id = r.GetString(0),
@@ -129,6 +157,6 @@ public sealed class SqliteAuditLogRepository : IAuditLogRepository
         AfterData = r.IsDBNull(7) ? null : r.GetString(7),
         Success = r.GetInt32(8) == 1,
         ErrorMessage = r.IsDBNull(9) ? null : r.GetString(9),
-        Timestamp = DateTime.Parse(r.GetString(10), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal)
+        Timestamp = DateTime.Parse(r.GetString(10), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal)
     };
 }

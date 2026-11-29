@@ -25,6 +25,11 @@ public sealed class SqliteProxyLogWriter
     public long QuotaDiscardedBodies => Interlocked.Read(ref _discardedBodies);
     public long QuotaDiscardedMetadata => Interlocked.Read(ref _discardedMetadata);
 
+    /// <summary>
+    /// Creates an instance of <see cref="SqliteProxyLogWriter"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="repository">The repository used for SQLite proxy log writer.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public SqliteProxyLogWriter(IProxyLogRepository repository, ILogger<SqliteProxyLogWriter> logger)
     {
         _quota = new(0, 0);
@@ -32,22 +37,38 @@ public sealed class SqliteProxyLogWriter
         _logger = logger;
     }
 
+    /// <summary>
+    /// Creates an instance of <see cref="SqliteProxyLogWriter"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="repository">The repository used for SQLite proxy log writer.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
+    /// <param name="options">The options used for SQLite proxy log writer.</param>
     public SqliteProxyLogWriter(IProxyLogRepository repository, ILogger<SqliteProxyLogWriter> logger,
         Microsoft.Extensions.Options.IOptions<ProxyLogPluginOptions> options) : this(repository, logger)
     {
         _quota = new(options.Value.LogMetadataQuotaBytes, options.Value.LogBodyQuotaBytes);
-        if (_quota.MetadataBytes < 0 || _quota.BodyBytes < 0) throw new ArgumentOutOfRangeException(nameof(options));
+        if (_quota.MetadataBytes < 0 || _quota.BodyBytes < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options));
+        }
+
         if ((_quota.MetadataBytes > 0 || _quota.BodyBytes > 0) && repository is not IQuotaProxyLogRepository)
+        {
             throw new InvalidOperationException("Configured log quotas require a quota-capable repository.");
+        }
     }
 
-    /// <summary>Total number of log entries successfully written to SQLite.</summary>
+    /// <summary>
+    /// Total number of log entries successfully written to SQLite.
+    /// </summary>
     public long WrittenCount => Volatile.Read(ref _writtenCount);
 
     /// <summary>
     /// Convert a batch of LogEntry objects to entity pairs and write to SQLite.
     /// Each LogEntry is split into a lightweight meta row and a body row (if it has large fields).
     /// </summary>
+    /// <param name="entries">The entries used for SQLite proxy log writer.</param>
+    /// <param name="ct">A token that cancels the write.</param>
     public async Task WriteBatchAsync(IEnumerable<LogEntry> entries, CancellationToken ct = default)
     {
         var capacity = entries.TryGetNonEnumeratedCount(out var count) ? count : 0;
@@ -74,7 +95,11 @@ public sealed class SqliteProxyLogWriter
                 Interlocked.Add(ref _discardedBodies, result.DiscardedBodies);
                 Interlocked.Add(ref _discardedMetadata, result.DiscardedMetadata);
             }
-            else await _repository.WriteBatchAsync(metaList, bodyList, ct);
+            else
+            {
+                await _repository.WriteBatchAsync(metaList, bodyList, ct);
+            }
+
             Interlocked.Add(ref _writtenCount, metaList.Count);
         }
         catch (Exception ex)
@@ -87,13 +112,16 @@ public sealed class SqliteProxyLogWriter
     /// <summary>
     /// Clean up expired log records and run WAL checkpoint.
     /// </summary>
+    /// <param name="metaRetentionDays">The meta retention days used for SQLite proxy log writer.</param>
+    /// <param name="bodyRetentionDays">The body retention days used for SQLite proxy log writer.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     public async Task CleanupAsync(int metaRetentionDays, int bodyRetentionDays, CancellationToken ct = default)
     {
         try
         {
             await _repository.CleanupAsync(metaRetentionDays, bodyRetentionDays, ct);
             await _repository.CheckpointAsync(ct);
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("Log cleanup completed: meta={MetaDays}d, body={BodyDays}d", metaRetentionDays, bodyRetentionDays);
             }
@@ -104,6 +132,10 @@ public sealed class SqliteProxyLogWriter
         }
     }
 
+    /// <summary>
+    /// Maps to meta to the form expected by the caller.
+    /// </summary>
+    /// <param name="entry">The entry used for SQLite proxy log writer.</param>
     private static ProxyLogMetaEntity MapToMeta(LogEntry entry) => new()
     {
         Timestamp = entry.Timestamp.ToUniversalTime().ToString("O"),
@@ -121,6 +153,10 @@ public sealed class SqliteProxyLogWriter
         DownstreamUrl = entry.DownstreamUrl
     };
 
+    /// <summary>
+    /// Maps to body to the form expected by the caller.
+    /// </summary>
+    /// <param name="entry">The entry used for SQLite proxy log writer.</param>
     private static ProxyLogBodyEntity? MapToBody(LogEntry entry)
     {
         // Only create a body row if there are large fields to store
@@ -148,6 +184,10 @@ public sealed class SqliteProxyLogWriter
         };
     }
 
+    /// <summary>
+    /// Encodes headers for storage or transport.
+    /// </summary>
+    /// <param name="headers">The HTTP headers used for this operation.</param>
     private static string? SerializeHeaders(HeaderList? headers)
     {
         if (headers == null || headers.Count == 0)

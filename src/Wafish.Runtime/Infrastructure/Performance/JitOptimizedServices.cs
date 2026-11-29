@@ -15,6 +15,11 @@ namespace Wafish.Dashboard.Infrastructure.Performance;
 internal sealed class HotPathAttribute : Attribute
 {
     public string? Description { get; }
+
+    /// <summary>
+    /// Creates an instance of <see cref="HotPathAttribute"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="description">The optional description for this operation.</param>
     public HotPathAttribute(string? description = null) => Description = description;
 }
 
@@ -23,21 +28,27 @@ internal sealed class HotPathAttribute : Attribute
 /// Ensures method is JITted at startup, not during first request.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method)]
-internal sealed class PreJitAttribute : Attribute { }
+internal sealed class PreJitAttribute : Attribute
+{
+}
 
 /// <summary>
 /// Hints to JIT that method should not be inlined if it increases code size significantly.
 /// Use for large methods that are not extremely hot.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method)]
-internal sealed class NoInlineAttribute : Attribute { }
+internal sealed class NoInlineAttribute : Attribute
+{
+}
 
 /// <summary>
 /// Marks struct as readonly to enable JIT optimizations.
 /// Prevents defensive copies and enables better register allocation.
 /// </summary>
 [AttributeUsage(AttributeTargets.Struct)]
-internal sealed class JitReadonlyAttribute : Attribute { }
+internal sealed class JitReadonlyAttribute : Attribute
+{
+}
 
 #endregion
 
@@ -55,6 +66,8 @@ internal static class JitOptimizedHotPaths
     /// Fast ordinal string comparison using pointer arithmetic.
     /// JIT produces: 3-4 instructions per character comparison.
     /// </summary>
+    /// <param name="a">The a used for jit optimized hot paths.</param>
+    /// <param name="b">The b used for jit optimized hot paths.</param>
     [HotPath("String comparison in routing")]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     [SkipLocalsInit]
@@ -95,10 +108,11 @@ internal static class JitOptimizedHotPaths
 
         // Process 4 chars at a time using ulong comparison
         int i = 0;
+
         for (; i <= a.Length - 4; i += 4)
         {
-            ulong va = Unsafe.ReadUnaligned<ulong>(ref Unsafe.As<char, byte>(ref Unsafe.Add(ref pa, i)));
-            ulong vb = Unsafe.ReadUnaligned<ulong>(ref Unsafe.As<char, byte>(ref Unsafe.Add(ref pb, i)));
+            var va = Unsafe.ReadUnaligned<ulong>(ref Unsafe.As<char, byte>(ref Unsafe.Add(ref pa, i)));
+            var vb = Unsafe.ReadUnaligned<ulong>(ref Unsafe.As<char, byte>(ref Unsafe.Add(ref pb, i)));
             if (va != vb)
             {
                 return false;
@@ -121,6 +135,8 @@ internal static class JitOptimizedHotPaths
     /// Case-insensitive ASCII comparison using bit manipulation.
     /// Only works for ASCII (0-127), returns false for non-ASCII.
     /// </summary>
+    /// <param name="a">The a used for jit optimized hot paths.</param>
+    /// <param name="b">The b used for jit optimized hot paths.</param>
     [HotPath("Route matching")]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool FastEqualsAsciiIgnoreCase(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)
@@ -133,7 +149,7 @@ internal static class JitOptimizedHotPaths
         ref byte pa = ref MemoryMarshal.GetReference(a);
         ref byte pb = ref MemoryMarshal.GetReference(b);
 
-        for (int i = 0; i < a.Length; i++)
+        for (var i = 0; i < a.Length; i++)
         {
             var ca = Unsafe.Add(ref pa, i);
             var cb = Unsafe.Add(ref pb, i);
@@ -173,6 +189,7 @@ internal static class JitOptimizedHotPaths
     /// FNV-1a hash with 64-bit output for reduced collisions.
     /// JIT produces tight loop with single multiply and XOR per byte.
     /// </summary>
+    /// <param name="data">The data used for jit optimized hot paths.</param>
     [HotPath("Dictionary keys")]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ulong FastHash64(ReadOnlySpan<byte> data)
@@ -183,7 +200,7 @@ internal static class JitOptimizedHotPaths
         ulong hash = FNVOffset;
         ref byte ptr = ref MemoryMarshal.GetReference(data);
 
-        for (int i = 0; i < data.Length; i++)
+        for (var i = 0; i < data.Length; i++)
         {
             hash ^= Unsafe.Add(ref ptr, i);
             hash *= FNVPrime;
@@ -196,6 +213,7 @@ internal static class JitOptimizedHotPaths
     /// Fast string hash using unsafe pointer.
     /// Mixed 32/64-bit processing for optimal speed.
     /// </summary>
+    /// <param name="str">The str used for jit optimized hot paths.</param>
     [HotPath("Route ID hashing")]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int FastStringHash(string str)
@@ -208,19 +226,24 @@ internal static class JitOptimizedHotPaths
         // Use string hash code cache if available (.NET 6+)
 #if NET6_0_OR_GREATER
         return str.GetHashCode();
-        #else
+#else
         return FastHash32(MemoryMarshal.AsBytes(str.AsSpan()));
-        #endif
+#endif
     }
 
+    /// <summary>
+    /// Handles fast hash32.
+    /// </summary>
+    /// <param name="data">The data used for jit optimized hot paths.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int FastHash32(ReadOnlySpan<byte> data)
     {
-        uint hash = 2166136261;
+        var hash = 2166136261;
         ref byte ptr = ref MemoryMarshal.GetReference(data);
 
         // Process 4 bytes at a time
         int i = 0;
+
         for (; i <= data.Length - 4; i += 4)
         {
             hash ^= Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref ptr, i));
@@ -245,6 +268,7 @@ internal static class JitOptimizedHotPaths
     /// Zero memory using SIMD instructions when available.
     /// Falls back to unrolled loop for small sizes.
     /// </summary>
+    /// <param name="buffer">The buffer used for jit optimized hot paths.</param>
     [HotPath("Log buffer clearing")]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     [SkipLocalsInit]
@@ -261,7 +285,8 @@ internal static class JitOptimizedHotPaths
         if (buffer.Length >= 128 && System.Runtime.Intrinsics.Vector256.IsHardwareAccelerated)
         {
             var zero = System.Runtime.Intrinsics.Vector256<byte>.Zero;
-            int i = 0;
+            var i = 0;
+
             for (; i <= buffer.Length - 32; i += 32)
             {
                 Unsafe.WriteUnaligned(ref Unsafe.Add(ref ptr, i), zero);
@@ -271,6 +296,7 @@ internal static class JitOptimizedHotPaths
 
         // Unrolled loop for remaining bytes
         int pos = 0;
+
         while (pos + 8 <= buffer.Length)
         {
             Unsafe.WriteUnaligned<ulong>(ref Unsafe.Add(ref ptr, pos), 0);
@@ -286,6 +312,9 @@ internal static class JitOptimizedHotPaths
     /// <summary>
     /// Branchless clamp using bitwise operations.
     /// </summary>
+    /// <param name="value">The value used for jit optimized hot paths.</param>
+    /// <param name="min">The min used for jit optimized hot paths.</param>
+    /// <param name="max">The max used for jit optimized hot paths.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int ClampBranchless(int value, int min, int max)
     {
@@ -308,6 +337,8 @@ internal static class JitOptimizedHotPaths
     /// Fast integer division by constant using multiplication.
     /// Only valid for power-of-2 divisors.
     /// </summary>
+    /// <param name="value">The value used for jit optimized hot paths.</param>
+    /// <param name="divisor">The divisor used for jit optimized hot paths.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int FastDividePowerOf2(int value, int divisor)
     {
@@ -319,6 +350,8 @@ internal static class JitOptimizedHotPaths
     /// Fast ceiling division.
     /// (a + b - 1) / b without overflow risk.
     /// </summary>
+    /// <param name="a">The a used for jit optimized hot paths.</param>
+    /// <param name="b">The b used for jit optimized hot paths.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int CeilingDivide(int a, int b)
     {
@@ -328,6 +361,8 @@ internal static class JitOptimizedHotPaths
     /// <summary>
     /// Round up to multiple of power-of-2.
     /// </summary>
+    /// <param name="value">The value used for jit optimized hot paths.</param>
+    /// <param name="alignment">The alignment used for jit optimized hot paths.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int AlignUp(int value, int alignment)
     {
@@ -402,6 +437,7 @@ internal static class GcOptimizations
     /// Pre-allocates and pins arrays to reduce GC movement.
     /// Use for long-lived buffers.
     /// </summary>
+    /// <param name="buffer">The buffer used for gc optimizations.</param>
     public static GCHandle PinBuffer(byte[] buffer)
     {
         return GCHandle.Alloc(buffer, GCHandleType.Pinned);
@@ -424,6 +460,7 @@ internal static class GcOptimizations
     /// Registers for LOH allocation notification.
     /// Useful for triggering compaction before fragmentation becomes severe.
     /// </summary>
+    /// <param name="thresholdReached">The threshold reached used for gc optimizations.</param>
     public static void RegisterLohNotification(Action thresholdReached)
     {
         // In .NET 6+, use GC.RegisterForFullGCNotification
@@ -439,6 +476,9 @@ internal static class GcOptimizations
 internal static class JitOptimizationInitializer
 {
 #pragma warning disable CA2255
+    /// <summary>
+    /// Initializes jit optimization initializer before its first use.
+    /// </summary>
     [ModuleInitializer]
     public static void Initialize()
 #pragma warning restore CA2255

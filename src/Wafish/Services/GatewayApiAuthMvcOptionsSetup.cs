@@ -9,6 +9,7 @@ namespace Wafish.Services;
 /// </summary>
 public sealed class GatewayApiAuthMvcOptionsSetup : IConfigureOptions<MvcOptions>
 {
+    /// <inheritdoc/>
     public void Configure(MvcOptions options)
     {
         options.Conventions.Add(new GatewayApiAuthConvention());

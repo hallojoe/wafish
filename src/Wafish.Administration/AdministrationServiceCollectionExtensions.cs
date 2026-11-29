@@ -23,13 +23,17 @@ using DashboardInfrastructure = Wafish.Dashboard.Infrastructure;
 
 namespace Wafish.Administration;
 
-/// <summary>Administration registration without Razor presentation.</summary>
+/// <summary>
+/// Administration registration without Razor presentation.
+/// </summary>
 public static partial class AdministrationServiceCollectionExtensions
 {
     /// <summary>
     /// Register administration services with configurable authentication and route prefix.
     /// Options are bound from <c>Gateway:Dashboard</c> configuration section.
     /// </summary>
+    /// <param name="services">The host service collection that receives the registrations.</param>
+    /// <param name="configureOptions">The optional configure options for this operation.</param>
     public static IServiceCollection AddWafishAdministration(
         this IServiceCollection services,
         Action<DashboardOptions>? configureOptions = null)
@@ -50,8 +54,8 @@ public static partial class AdministrationServiceCollectionExtensions
         services.Configure<MvcOptions>(options => options.Conventions.Add(new AdministrationFeatureConvention(features)));
         services.AddDashboardOptions(configureOptions);
         services.AddWafishRuntime();
-        services.AddOptions<Wafish.Infrastructure.Middleware.GatewayMiddlewareOptions>()
-            .Configure<Microsoft.Extensions.Options.IOptions<DashboardOptions>>((runtime, dashboard) =>
+        services.AddOptions<Infrastructure.Middleware.GatewayMiddlewareOptions>()
+            .Configure<IOptions<DashboardOptions>>((runtime, dashboard) =>
                 runtime.RoutePrefix = dashboard.Value.RoutePrefix);
         services.AddDashboardWebInfrastructure();
         services.AddDashboardStorageAndAudit();
@@ -67,6 +71,11 @@ public static partial class AdministrationServiceCollectionExtensions
 
     #region Option binding
 
+    /// <summary>
+    /// Adds dashboard options to the current configuration or collection.
+    /// </summary>
+    /// <param name="services">The host service collection that receives the registrations.</param>
+    /// <param name="configureOptions">The configure options used for administration.</param>
     private static IServiceCollection AddDashboardOptions(
         this IServiceCollection services,
         Action<DashboardOptions>? configureOptions)
@@ -169,6 +178,10 @@ public static partial class AdministrationServiceCollectionExtensions
 
     #region Web infrastructure (MVC, SignalR, compression)
 
+    /// <summary>
+    /// Adds dashboard web infrastructure to the current configuration or collection.
+    /// </summary>
+    /// <param name="services">The host service collection that receives the registrations.</param>
     private static IServiceCollection AddDashboardWebInfrastructure(this IServiceCollection services)
     {
         // MVC controllers with JSON camelCase naming policy.
@@ -201,6 +214,10 @@ public static partial class AdministrationServiceCollectionExtensions
 
     #region Configuration audit
 
+    /// <summary>
+    /// Adds dashboard storage and audit to the current configuration or collection.
+    /// </summary>
+    /// <param name="services">The host service collection that receives the registrations.</param>
     private static IServiceCollection AddDashboardStorageAndAudit(this IServiceCollection services)
     {
         // Storage backend (e.g. AddWafishStorage) is registered by the host application.
@@ -219,9 +236,13 @@ public static partial class AdministrationServiceCollectionExtensions
 
     #region Security (Gateway API auth, JWT, MVC conventions)
 
+    /// <summary>
+    /// Adds dashboard security to the current configuration or collection.
+    /// </summary>
+    /// <param name="services">The host service collection that receives the registrations.</param>
     private static IServiceCollection AddDashboardSecurity(this IServiceCollection services)
     {
-        Wafish.Extensions.WafishServiceCollectionExtensions.AddGatewayApiAuth(services);
+        Extensions.WafishServiceCollectionExtensions.AddGatewayApiAuth(services);
         services.AddSingleton<GatewayApiAuthFilter>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IConfigureOptions<MvcOptions>, GatewayApiAuthMvcOptionsSetup>());
 
@@ -232,7 +253,7 @@ public static partial class AdministrationServiceCollectionExtensions
         services.AddSingleton<DashboardSessionStore>();
         services.AddSingleton<DashboardWebAuthnService>();
         services.AddSingleton<IDashboardWebAuthnService>(sp => sp.GetRequiredService<DashboardWebAuthnService>());
-        services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(sp => sp.GetRequiredService<DashboardWebAuthnService>());
+        services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<DashboardWebAuthnService>());
         services.TryAddSingleton<JwtSecretProvider>();
         services.AddSingleton<IConfigureOptions<MvcOptions>, DashboardMvcOptionsSetup>();
 
@@ -243,6 +264,10 @@ public static partial class AdministrationServiceCollectionExtensions
 
     #region Proxy log store + persistence
 
+    /// <summary>
+    /// Adds dashboard proxy log to the current configuration or collection.
+    /// </summary>
+    /// <param name="services">The host service collection that receives the registrations.</param>
     private static IServiceCollection AddDashboardProxyLog(this IServiceCollection services)
     {
         // Register ProxyLogPluginOptions mapped from DashboardOptions.ProxyLog
@@ -277,6 +302,10 @@ public static partial class AdministrationServiceCollectionExtensions
 
     #region Query services + editable policy
 
+    /// <summary>
+    /// Adds dashboard query services to the current configuration or collection.
+    /// </summary>
+    /// <param name="services">The host service collection that receives the registrations.</param>
     private static IServiceCollection AddDashboardQueryServices(this IServiceCollection services)
     {
         services.AddSingleton<IDashboardInfoQueryService, DashboardInfoQueryService>();
@@ -292,6 +321,10 @@ public static partial class AdministrationServiceCollectionExtensions
 
     #region Real-time, performance, statistics
 
+    /// <summary>
+    /// Adds dashboard realtime and performance to the current configuration or collection.
+    /// </summary>
+    /// <param name="services">The host service collection that receives the registrations.</param>
     private static IServiceCollection AddDashboardRealtimeAndPerformance(this IServiceCollection services)
     {
         services.AddSingleton<TrafficBroadcastService>();
@@ -299,7 +332,7 @@ public static partial class AdministrationServiceCollectionExtensions
 
         services.AddSingleton<OverviewBroadcastService>();
         services.AddHostedService<OverviewBroadcastService>();
-        services.AddSingleton<DashboardInfrastructure.Realtime.IOverviewSnapshotProvider, DashboardInfrastructure.Realtime.OverviewSnapshotProvider>();
+        services.AddSingleton<IOverviewSnapshotProvider, OverviewSnapshotProvider>();
 
         // Webhook notifications (DingTalk / generic endpoints for config-change events)
         services.AddHttpClient("webhook");
@@ -312,6 +345,10 @@ public static partial class AdministrationServiceCollectionExtensions
 
     #region Config persistence + identity + health
 
+    /// <summary>
+    /// Adds dashboard config persistence to the current configuration or collection.
+    /// </summary>
+    /// <param name="services">The host service collection that receives the registrations.</param>
     private static IServiceCollection AddDashboardConfigPersistence(this IServiceCollection services)
     {
         services.AddSingleton<ConfigPersistenceService>();
@@ -329,6 +366,10 @@ public static partial class AdministrationServiceCollectionExtensions
 
     #region Warmup services
 
+    /// <summary>
+    /// Adds dashboard warmup services to the current configuration or collection.
+    /// </summary>
+    /// <param name="services">The host service collection that receives the registrations.</param>
     private static IServiceCollection AddDashboardWarmupServices(this IServiceCollection services)
     {
         services.AddBackgroundHostedService<StartupWarmupService>();
@@ -341,6 +382,7 @@ public static partial class AdministrationServiceCollectionExtensions
     /// Register deployment-related services (EndpointRoleResolver, config validators, snapshot store, hot-reload).
     /// Configuration is resolved from DI, so this can be called as <c>services.AddWafishAdministrationDeployment()</c>.
     /// </summary>
+    /// <param name="services">The host service collection that receives the registrations.</param>
     public static IServiceCollection AddWafishAdministrationDeployment(this IServiceCollection services)
     {
         services.AddOptions<DeploymentOptions>()
@@ -357,9 +399,12 @@ public static partial class AdministrationServiceCollectionExtensions
         });
 
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, DeploymentConfigValidator>());
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, Wafish.Dashboard.Infrastructure.HostedServices.KestrelEndpointChangeDetector>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, KestrelEndpointChangeDetector>());
         return services;
     }
 
+    /// <summary>
+    /// Identifies the administration assembly for MVC application part discovery.
+    /// </summary>
     private sealed class AdministrationMarker;
 }

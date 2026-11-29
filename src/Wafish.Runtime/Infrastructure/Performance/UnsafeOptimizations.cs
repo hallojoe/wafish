@@ -19,6 +19,8 @@ public static unsafe class UnsafeOptimizations
     /// Ultra-fast UTF-8 string comparison using pointer arithmetic.
     /// Zero-allocation, branchless where possible.
     /// </summary>
+    /// <param name="a">The a used for unsafe optimizations.</param>
+    /// <param name="b">The b used for unsafe optimizations.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool Utf8Equals(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)
     {
@@ -39,6 +41,12 @@ public static unsafe class UnsafeOptimizations
         }
     }
 
+    /// <summary>
+    /// Checks the conditions for memory equals.
+    /// </summary>
+    /// <param name="a">The a used for unsafe optimizations.</param>
+    /// <param name="b">The b used for unsafe optimizations.</param>
+    /// <param name="length">The length used for unsafe optimizations.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool MemoryEquals(byte* a, byte* b, nuint length)
     {
@@ -94,10 +102,12 @@ public static unsafe class UnsafeOptimizations
     /// <summary>
     /// Fast hash computation using FNV-1a with unrolled loop.
     /// </summary>
+    /// <param name="data">The data used for unsafe optimizations.</param>
+    /// <param name="length">The length used for unsafe optimizations.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static uint FastHash(byte* data, int length)
     {
-        uint hash = 2166136261;
+        var hash = 2166136261;
 
         // Process 4 bytes at a time
         while (length >= 4)
@@ -118,6 +128,10 @@ public static unsafe class UnsafeOptimizations
         return hash;
     }
 
+    /// <summary>
+    /// Handles fast hash.
+    /// </summary>
+    /// <param name="data">The data used for unsafe optimizations.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static uint FastHash(ReadOnlySpan<byte> data)
     {
@@ -136,6 +150,9 @@ public static unsafe class UnsafeOptimizations
     /// Fast integer parsing from ASCII bytes.
     /// No allocations, no exceptions.
     /// </summary>
+    /// <param name="start">The start to parse.</param>
+    /// <param name="length">The length to parse.</param>
+    /// <param name="value">Receives the value when the operation succeeds.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool TryParseInt32(byte* start, int length, out int value)
     {
@@ -154,6 +171,8 @@ public static unsafe class UnsafeOptimizations
     /// Copy strings using stackalloc for short strings, ArrayPool for longer ones.
     /// Zero-allocation for strings up to 256 bytes.
     /// </summary>
+    /// <param name="source">The source used for unsafe optimizations.</param>
+    /// <param name="destination">The destination used for unsafe optimizations.</param>
     public static Span<byte> CopyUtf8String(ReadOnlySpan<char> source, Span<byte> destination)
     {
         var actualBytes = Encoding.UTF8.GetBytes(source, destination);
@@ -163,12 +182,19 @@ public static unsafe class UnsafeOptimizations
     /// <summary>
     /// Branchless min/max using bit manipulation.
     /// </summary>
+    /// <param name="a">The a used for unsafe optimizations.</param>
+    /// <param name="b">The b used for unsafe optimizations.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int FastMin(int a, int b)
     {
         return Math.Min(a, b);
     }
 
+    /// <summary>
+    /// Handles fast max.
+    /// </summary>
+    /// <param name="a">The a used for unsafe optimizations.</param>
+    /// <param name="b">The b used for unsafe optimizations.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int FastMax(int a, int b)
     {
@@ -178,6 +204,7 @@ public static unsafe class UnsafeOptimizations
     /// <summary>
     /// Round up to next power of 2 using bit twiddling.
     /// </summary>
+    /// <param name="value">The value used for unsafe optimizations.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int NextPowerOf2(int value)
     {
@@ -199,6 +226,8 @@ public static unsafe class UnsafeOptimizations
     /// Fast modulo using pre-computed multiplicative inverse.
     /// For power-of-2 divisors only (uses bit mask).
     /// </summary>
+    /// <param name="value">The value used for unsafe optimizations.</param>
+    /// <param name="divisor">The divisor used for unsafe optimizations.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int FastModPowerOf2(int value, int divisor)
     {
@@ -210,6 +239,7 @@ public static unsafe class UnsafeOptimizations
     /// Prefetch memory into cache for upcoming reads.
     /// Reduces cache misses in sequential access patterns.
     /// </summary>
+    /// <param name="address">The address used for unsafe optimizations.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Prefetch(void* address)
     {
@@ -224,6 +254,8 @@ public static unsafe class UnsafeOptimizations
     /// Fast memory clear using pointer arithmetic.
     /// Faster than Array.Clear for small buffers.
     /// </summary>
+    /// <param name="ptr">The ptr used for unsafe optimizations.</param>
+    /// <param name="length">The length used for unsafe optimizations.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void FastClear(byte* ptr, int length)
     {
@@ -231,7 +263,7 @@ public static unsafe class UnsafeOptimizations
         var ul = (ulong*)ptr;
         var ulongCount = length / sizeof(ulong);
 
-        for (int i = 0; i < ulongCount; i++)
+        for (var i = 0; i < ulongCount; i++)
         {
             *ul++ = 0;
         }
@@ -239,7 +271,8 @@ public static unsafe class UnsafeOptimizations
         // Clear remaining
         var remaining = length % sizeof(ulong);
         var b = (byte*)ul;
-        for (int i = 0; i < remaining; i++)
+
+        for (var i = 0; i < remaining; i++)
         {
             *b++ = 0;
         }
@@ -264,6 +297,10 @@ public struct CacheOptimizedRingBuffer<T> : IDisposable where T : unmanaged
     public bool IsEmpty => _head == _tail;
     public bool IsFull => Count >= _capacity;
 
+    /// <summary>
+    /// Creates a ring buffer with capacity rounded up to a power of two.
+    /// </summary>
+    /// <param name="capacity">The minimum number of elements the buffer must hold.</param>
     public CacheOptimizedRingBuffer(int capacity)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity);
@@ -278,6 +315,10 @@ public struct CacheOptimizedRingBuffer<T> : IDisposable where T : unmanaged
         _storage = new BufferStorage(capacity);
     }
 
+    /// <summary>
+    /// Attempts to enqueue and reports whether it succeeds.
+    /// </summary>
+    /// <param name="item">The item used for cache optimized ring buffer.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryEnqueue(in T item)
     {
@@ -293,6 +334,10 @@ public struct CacheOptimizedRingBuffer<T> : IDisposable where T : unmanaged
         return true;
     }
 
+    /// <summary>
+    /// Attempts to dequeue and reports whether it succeeds.
+    /// </summary>
+    /// <param name="item">Receives the item when the operation succeeds.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryDequeue(out T item)
     {
@@ -309,6 +354,9 @@ public struct CacheOptimizedRingBuffer<T> : IDisposable where T : unmanaged
         return true;
     }
 
+    /// <summary>
+    /// Handles peek cache optimized ring buffer.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public T Peek()
     {
@@ -322,19 +370,32 @@ public struct CacheOptimizedRingBuffer<T> : IDisposable where T : unmanaged
         return buffer[index];
     }
 
+    /// <summary>
+    /// Clears the current cache optimized ring buffer state.
+    /// </summary>
     public void Clear()
     {
         Array.Clear(GetBuffer());
         _tail = _head;
     }
 
+    /// <inheritdoc/>
     public void Dispose() => _storage?.Dispose();
 
+    /// <summary>
+    /// Returns buffer for the current operation.
+    /// </summary>
     private T[] GetBuffer() => _storage?.Items ?? throw new ObjectDisposedException(nameof(CacheOptimizedRingBuffer<T>));
 
+    /// <summary>
+    /// Coordinates buffer storage operations for the gateway runtime.
+    /// </summary>
+    /// <param name="capacity">The capacity included in this buffer storage.</param>
     private sealed class BufferStorage(int capacity) : IDisposable
     {
         public T[]? Items = new T[capacity];
+
+        /// <inheritdoc/>
         public void Dispose()
         {
             var items = Interlocked.Exchange(ref Items, null);
@@ -355,6 +416,10 @@ internal static class BitManipulation
     /// Pack multiple small integers into a single long.
     /// Useful for reducing memory footprint of composite IDs.
     /// </summary>
+    /// <param name="a">The a used for bit manipulation.</param>
+    /// <param name="b">The b used for bit manipulation.</param>
+    /// <param name="c">The c used for bit manipulation.</param>
+    /// <param name="d">The d used for bit manipulation.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ulong PackInts(int a, int b, int c, int d)
     {
@@ -364,6 +429,14 @@ internal static class BitManipulation
                (ulong)(uint)d;
     }
 
+    /// <summary>
+    /// Handles unpack ints.
+    /// </summary>
+    /// <param name="packed">The packed used for bit manipulation.</param>
+    /// <param name="a">Receives the a when the operation succeeds.</param>
+    /// <param name="b">Receives the b when the operation succeeds.</param>
+    /// <param name="c">Receives the c when the operation succeeds.</param>
+    /// <param name="d">Receives the d when the operation succeeds.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void UnpackInts(ulong packed, out int a, out int b, out int c, out int d)
     {
@@ -376,6 +449,7 @@ internal static class BitManipulation
     /// <summary>
     /// Count leading zeros using hardware instruction.
     /// </summary>
+    /// <param name="value">The value used for bit manipulation.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int CountLeadingZeros(uint value)
     {
@@ -391,17 +465,20 @@ internal static class BitManipulation
         }
 
         int count = 0;
+
         while ((value & 0x80000000) == 0)
         {
             count++;
             value <<= 1;
         }
+
         return count;
     }
 
     /// <summary>
     /// Bit scan reverse (position of highest set bit).
     /// </summary>
+    /// <param name="value">The value used for bit manipulation.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int BitScanReverse(uint value)
     {
@@ -411,17 +488,20 @@ internal static class BitManipulation
         }
 
         int pos = 0;
+
         while (value > 1)
         {
             value >>= 1;
             pos++;
         }
+
         return pos;
     }
 
     /// <summary>
     /// Population count (number of set bits).
     /// </summary>
+    /// <param name="value">The value used for bit manipulation.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int PopCount(ulong value)
     {

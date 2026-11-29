@@ -33,6 +33,10 @@ public class DashboardAuthController : Controller
     /// <summary>
     /// Initializes a new instance of the <see cref="DashboardAuthController"/> class.
     /// </summary>
+    /// <param name="authService">The auth service used for dashboard auth.</param>
+    /// <param name="dashboardOptions">The options that supply settings for dashboard auth.</param>
+    /// <param name="attempts">The attempts used for dashboard auth.</param>
+    /// <param name="sessions">The sessions used for dashboard auth.</param>
     public DashboardAuthController(
         IDashboardAuthorizationService authService,
         IOptions<DashboardOptions> dashboardOptions,
@@ -58,7 +62,10 @@ public class DashboardAuthController : Controller
 
     // ── Login / Logout ──
 
-    /// <summary>Login POST — validate credentials and return JWT.</summary>
+    /// <summary>
+    /// Login POST — validate credentials and return JWT.
+    /// </summary>
+    /// <param name="request">The request used for dashboard auth.</param>
     [HttpPost("login")]
     public IActionResult Login([FromBody] LoginRequest request)
     {
@@ -99,9 +106,18 @@ public class DashboardAuthController : Controller
         }
 
         // 2FA verification
-        bool twoFactorEnabled; string? twoFactorSecret;
-        try { (twoFactorEnabled, twoFactorSecret) = GetTwoFactorState(); }
-        catch { return StatusCode(503, new { code = 503, message = "Two-factor authentication is unavailable" }); }
+        bool twoFactorEnabled;
+        string? twoFactorSecret;
+
+        try
+        {
+            (twoFactorEnabled, twoFactorSecret) = GetTwoFactorState();
+        }
+        catch
+        {
+            return StatusCode(503, new { code = 503, message = "Two-factor authentication is unavailable" });
+        }
+
         if (twoFactorEnabled)
         {
             if (string.IsNullOrWhiteSpace(twoFactorSecret))
@@ -136,13 +152,19 @@ public class DashboardAuthController : Controller
         return Json(new { code = 200, token });
     }
 
-    /// <summary>Revoke presented sessions and clear the auth token cookie.</summary>
+    /// <summary>
+    /// Revoke presented sessions and clear the auth token cookie.
+    /// </summary>
     [HttpPost("logout")]
     public IActionResult Logout()
     {
         _sessions.Revoke(Request.Cookies["dashboard_token"]);
         var authorization = Request.Headers.Authorization.ToString();
-        if (authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) _sessions.Revoke(authorization[7..]);
+        if (authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        {
+            _sessions.Revoke(authorization[7..]);
+        }
+
         Response.Cookies.Delete("dashboard_token");
         return Json(new { code = 200, message = "Logged out successfully" });
     }
@@ -151,17 +173,29 @@ public class DashboardAuthController : Controller
 
     #region Two-Factor Authentication
 
-    /// <summary>Get 2FA status.</summary>
+    /// <summary>
+    /// Get 2FA status.
+    /// </summary>
     [HttpGet("api/2fa/status")]
     public IActionResult GetTwoFactorStatus()
     {
         bool enabled;
-        try { (enabled, _) = GetTwoFactorState(); }
-        catch { return StatusCode(503, new { code = 503, message = "Two-factor authentication is unavailable" }); }
+
+        try
+        {
+            (enabled, _) = GetTwoFactorState();
+        }
+        catch
+        {
+            return StatusCode(503, new { code = 503, message = "Two-factor authentication is unavailable" });
+        }
+
         return Json(new { code = 200, data = new { enabled, minPasswordLength = _minPasswordLength } });
     }
 
-    /// <summary>Generate a new 2FA secret and QR URL.</summary>
+    /// <summary>
+    /// Generate a new 2FA secret and QR URL.
+    /// </summary>
     [HttpGet("api/2fa/setup")]
     public IActionResult SetupTwoFactor()
     {
@@ -172,7 +206,10 @@ public class DashboardAuthController : Controller
         return Json(new { code = 200, data = new { secret, qrUrl } });
     }
 
-    /// <summary>Verify 2FA code and enable 2FA.</summary>
+    /// <summary>
+    /// Verify 2FA code and enable 2FA.
+    /// </summary>
+    /// <param name="body">The body used for dashboard auth.</param>
     [HttpPost("api/2fa/verify")]
     public IActionResult VerifyTwoFactor([FromBody] JsonElement body)
     {
@@ -189,28 +226,52 @@ public class DashboardAuthController : Controller
             return Json(new { code = 400, message = "Invalid two-factor code" });
         }
 
-        try { SaveTwoFactorState(true, secret); }
-        catch { return StatusCode(503, new { code = 503, message = "Two-factor state could not be saved" }); }
+        try
+        {
+            SaveTwoFactorState(true, secret);
+        }
+        catch
+        {
+            return StatusCode(503, new { code = 503, message = "Two-factor state could not be saved" });
+        }
+
         return Json(new { code = 200, message = "Two-factor authentication enabled" });
     }
 
-    /// <summary>Disable 2FA.</summary>
+    /// <summary>
+    /// Disable 2FA.
+    /// </summary>
     [HttpPost("api/2fa/disable")]
     public IActionResult DisableTwoFactor()
     {
-        try { SaveTwoFactorState(false, null); }
-        catch { return StatusCode(503, new { code = 503, message = "Two-factor state could not be saved" }); }
+        try
+        {
+            SaveTwoFactorState(false, null);
+        }
+        catch
+        {
+            return StatusCode(503, new { code = 503, message = "Two-factor state could not be saved" });
+        }
+
         return Json(new { code = 200, message = "Two-factor authentication disabled" });
     }
 
     // ── 2FA State Persistence ──
 
+    /// <summary>
+    /// Returns two factor state for the current operation.
+    /// </summary>
     private (bool enabled, string? secret) GetTwoFactorState()
     {
         var state = TwoFactorStateStore.Read(_twoFactorStateFile, new(_enableTwoFactor, _twoFactorSecret));
         return (state.Enabled, state.Secret);
     }
 
+    /// <summary>
+    /// Saves two factor state for later use.
+    /// </summary>
+    /// <param name="enabled">Whether to enable dashboard auth.</param>
+    /// <param name="secret">The secret to persist.</param>
     private void SaveTwoFactorState(bool enabled, string? secret)
     {
         TwoFactorStateStore.Write(_twoFactorStateFile, new(enabled, secret));
@@ -221,7 +282,9 @@ public class DashboardAuthController : Controller
 
     #region Auth Status
 
-    /// <summary>Get current authorization status and mode.</summary>
+    /// <summary>
+    /// Get current authorization status and mode.
+    /// </summary>
     [HttpGet("api/auth/status")]
     public IActionResult GetAuthStatus()
     {

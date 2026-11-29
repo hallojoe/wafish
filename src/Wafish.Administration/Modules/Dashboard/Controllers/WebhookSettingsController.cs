@@ -23,6 +23,13 @@ public sealed partial class WebhookSettingsController : ControllerBase
     private readonly IServiceProvider _services;
     private readonly ILogger<WebhookSettingsController> _logger;
 
+    /// <summary>
+    /// Creates an instance of <see cref="WebhookSettingsController"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="webhooks">The webhooks used for webhook settings.</param>
+    /// <param name="dispatcher">The dispatcher used for webhook settings.</param>
+    /// <param name="services">The service provider used to resolve dependencies.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public WebhookSettingsController(
         WebhookNotificationService webhooks,
         NotificationDispatcher dispatcher,
@@ -36,6 +43,10 @@ public sealed partial class WebhookSettingsController : ControllerBase
     }
 
     // GET api/webhook/settings
+    /// <summary>
+    /// Returns settings for the current operation.
+    /// </summary>
+    /// <param name="ct">A token that cancels the read.</param>
     [HttpGet("settings")]
     public async Task<IActionResult> GetSettings(CancellationToken ct)
     {
@@ -43,12 +54,14 @@ public sealed partial class WebhookSettingsController : ControllerBase
 
         // Frontend contract: each platform key maps directly to an endpoint array.
         var data = new Dictionary<string, object>();
+
         foreach (var (platform, endpoints) in settings.Platforms)
         {
             data[platform] = endpoints
                 .Select(e => new { url = e.Url, secret = e.Secret })
                 .ToList();
         }
+
         // Always include known platforms so the UI can render empty cards.
         foreach (var platform in WebhookPlatforms.All)
         {
@@ -59,6 +72,7 @@ public sealed partial class WebhookSettingsController : ControllerBase
         data["enabledEvents"] = settings.EnabledEvents;
 
         var platformEvents = new Dictionary<string, object>();
+
         foreach (var (platform, events) in settings.PlatformEvents)
         {
             platformEvents[platform] = events;
@@ -74,6 +88,11 @@ public sealed partial class WebhookSettingsController : ControllerBase
     }
 
     // POST api/webhook/settings
+    /// <summary>
+    /// Saves settings for later use.
+    /// </summary>
+    /// <param name="request">The request to persist.</param>
+    /// <param name="ct">A token that cancels the write.</param>
     [HttpPost("settings")]
     public async Task<IActionResult> SaveSettings([FromBody] WebhookSettingsSaveRequest request, CancellationToken ct)
     {
@@ -135,7 +154,7 @@ public sealed partial class WebhookSettingsController : ControllerBase
         }
 
         await _webhooks.SaveSettingsAsync(settings, ct);
-        if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+        if (_logger.IsEnabled(LogLevel.Information))
         {
             _logger.LogInformation(
                 "Webhook settings saved: {PlatformCount} platform(s), {EventCount} global event(s), {PlatformEventCount} platform subscription(s)",
@@ -148,6 +167,11 @@ public sealed partial class WebhookSettingsController : ControllerBase
     // POST api/webhook/platform
     // Saves a single platform's endpoints (per-platform save on the notification page).
     // Other settings (events, cooldown, other platforms) are preserved untouched.
+    /// <summary>
+    /// Saves platform for later use.
+    /// </summary>
+    /// <param name="request">The request to persist.</param>
+    /// <param name="ct">A token that cancels the write.</param>
     [HttpPost("platform")]
     public async Task<IActionResult> SavePlatform([FromBody] WebhookPlatformSaveRequest request, CancellationToken ct)
     {
@@ -185,7 +209,7 @@ public sealed partial class WebhookSettingsController : ControllerBase
         }
 
         await _webhooks.SaveSettingsAsync(settings, ct);
-        if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+        if (_logger.IsEnabled(LogLevel.Information))
         {
             _logger.LogInformation(
                 "Webhook platform '{Platform}' saved: {EndpointCount} endpoint(s)", platform, endpoints.Count);
@@ -195,6 +219,11 @@ public sealed partial class WebhookSettingsController : ControllerBase
     }
 
     // POST api/webhook/test
+    /// <summary>
+    /// Handles test webhook settings.
+    /// </summary>
+    /// <param name="request">The request used for webhook settings.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     [HttpPost("test")]
     public async Task<IActionResult> Test([FromBody] WebhookTestRequest request, CancellationToken ct)
     {
@@ -250,6 +279,11 @@ public sealed partial class WebhookSettingsController : ControllerBase
     }
 
     // GET api/webhook/history?limit=200
+    /// <summary>
+    /// Returns history for the current operation.
+    /// </summary>
+    /// <param name="limit">The maximum value the operation allows.</param>
+    /// <param name="ct">A token that cancels the read.</param>
     [HttpGet("history")]
     public async Task<IActionResult> GetHistory([FromQuery] int limit = 200, CancellationToken ct = default)
     {
@@ -277,6 +311,10 @@ public sealed partial class WebhookSettingsController : ControllerBase
     }
 
     // DELETE api/webhook/history
+    /// <summary>
+    /// Clears the current history state.
+    /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     [HttpDelete("history")]
     public async Task<IActionResult> ClearHistory(CancellationToken ct)
     {
@@ -287,6 +325,9 @@ public sealed partial class WebhookSettingsController : ControllerBase
     }
 
     // POST api/webhook/cooldown/clear
+    /// <summary>
+    /// Clears the current cooldown state.
+    /// </summary>
     [HttpPost("cooldown/clear")]
     public IActionResult ClearCooldown()
     {
@@ -294,7 +335,10 @@ public sealed partial class WebhookSettingsController : ControllerBase
         return Ok(new { code = 200, data = new { cleared = true } });
     }
 
-    /// <summary>Hide access tokens / secrets in endpoint URLs before echoing them to the client.</summary>
+    /// <summary>
+    /// Hide access tokens / secrets in endpoint URLs before echoing them to the client.
+    /// </summary>
+    /// <param name="url">The URL used for webhook settings.</param>
     private static string MaskUrl(string url)
     {
         if (string.IsNullOrEmpty(url))
@@ -321,6 +365,9 @@ public sealed partial class WebhookSettingsController : ControllerBase
 
 // ─── Request DTOs ────────────────────────────────────────────────────────────
 
+/// <summary>
+/// Carries the input for the webhook settings save request.
+/// </summary>
 public sealed class WebhookSettingsSaveRequest
 {
     public Dictionary<string, WebhookPlatformInput>? Platforms { get; set; }
@@ -331,25 +378,39 @@ public sealed class WebhookSettingsSaveRequest
     public int? TimeoutSeconds { get; set; }
 }
 
+/// <summary>
+/// Coordinates webhook platform input operations for gateway administration.
+/// </summary>
 public sealed class WebhookPlatformInput
 {
     public List<WebhookEndpointInput>? Endpoints { get; set; }
 }
 
+/// <summary>
+/// Coordinates webhook endpoint input operations for gateway administration.
+/// </summary>
 public sealed class WebhookEndpointInput
 {
     public string? Url { get; set; }
     public string? Secret { get; set; }
 }
 
+/// <summary>
+/// Carries the input for the webhook test request.
+/// </summary>
 public sealed class WebhookTestRequest
 {
     public string? Platform { get; set; }
 
-    /// <summary>Optional staged endpoints (url + secret) to test before saving.</summary>
+    /// <summary>
+    /// Optional staged endpoints (url + secret) to test before saving.
+    /// </summary>
     public List<WebhookEndpointInput>? Endpoints { get; set; }
 }
 
+/// <summary>
+/// Carries the input for the webhook platform save request.
+/// </summary>
 public sealed class WebhookPlatformSaveRequest
 {
     public string? Platform { get; set; }

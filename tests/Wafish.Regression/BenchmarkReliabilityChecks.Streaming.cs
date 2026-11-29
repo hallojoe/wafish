@@ -5,14 +5,24 @@ using Wafish.Performance;
 
 internal static partial class BenchmarkReliabilityChecks
 {
+    /// <summary>
+    /// Handles paced streams.
+    /// </summary>
     private static async Task PacedStreamsAsync()
     {
         foreach (var (kind, chunks, bytes, interval) in new[] { ("bad", 2, 100, 100), ("chunks", 0, 1, 1),
             ("chunks", 257, 1, 1), ("events", 256, 65536, 1), ("chunks", 20, 100, 1000), ("chunks", 1, 1, -1), ("chunks", 1, 65537, 1) })
         {
-            try { _ = new BenchmarkStreamWorkload(kind, chunks, bytes, interval); throw new Exception("Invalid stream bounds accepted."); }
-            catch (ArgumentException) { }
+            try
+            {
+                _ = new BenchmarkStreamWorkload(kind, chunks, bytes, interval);
+                throw new Exception("Invalid stream bounds accepted.");
+            }
+            catch (ArgumentException)
+            {
+            }
         }
+
         var valid = new BenchmarkStreamWorkload("events", 2, 8, 0);
         Check(BenchmarkStreamWorkload.ParsePath(valid.Path) == valid && valid.Matches(valid.CreateChunk().Concat(valid.CreateChunk()).ToArray()), "Event framing or roundtrip failed.");
         Check(!valid.Matches([]) && !valid.Matches(new byte[valid.TotalBytes]), "Invalid stream payload accepted.");
@@ -20,6 +30,7 @@ internal static partial class BenchmarkReliabilityChecks
             Check((await BenchmarkBodyMeasurement.ReadAsync(empty, Stopwatch.GetTimestamp(), default)).Reads == 0, "Empty response invented a first byte.");
         await using var backend = await BenchmarkProcess.StartAsync("Backend", ["--listen-url=" + FreeAddress()]);
         using var client = new HttpClient { BaseAddress = backend.Address };
+
         foreach (var kind in new[] { "chunks", "events" })
         {
             await BenchmarkPreflight.VerifyAsync(backend.Address, HttpMethod.Get, new BenchmarkStreamWorkload(kind, 3, 128, 100).Path);
@@ -32,12 +43,16 @@ internal static partial class BenchmarkReliabilityChecks
             response.Dispose();
             await UntilAsync(async () => (await Counters(client)).GetProperty("active").GetInt64() == 0);
         }
+
         Check((await Counters(client)).GetProperty("cancelled").GetInt64() >= 2, "Disconnected stream producers kept working.");
         using (var bad = await client.GetAsync("/api/perf/stream/chunks/256/65536/1000"))
             Check(bad.StatusCode == HttpStatusCode.BadRequest, "Oversized stream accepted.");
         foreach (var kind in new[] { "chunks", "events" })
         {
-            var ports = new HashSet<int>(); while (ports.Count < 3) ports.Add(FreeAddress().Port);
+            var ports = new HashSet<int>();
+            while (ports.Count < 3)
+                ports.Add(FreeAddress().Port);
+
             var addresses = ports.Select(port => "http://127.0.0.1:" + port).ToArray();
             await using var runner = await BenchmarkProcess.StartAsync("Runner", ["--backend-url=" + addresses[0],
                 "--native-url=" + addresses[1], "--enhanced-url=" + addresses[2], "--modes=native,full",
@@ -50,6 +65,7 @@ internal static partial class BenchmarkReliabilityChecks
             Check(report.RootElement.GetProperty("streaming").GetProperty("kind").GetString() == kind, "Report omitted stream configuration.");
             var rows = report.RootElement.GetProperty("results").EnumerateArray().ToArray();
             Check(rows.Length == 2, "Streaming matrix contains unrelated workloads.");
+
             foreach (var row in rows)
             {
                 var responses = row.GetProperty("completedResponses").GetInt64();
@@ -58,6 +74,7 @@ internal static partial class BenchmarkReliabilityChecks
                 Check(row.GetProperty("responseBytes").GetInt64() == responses * new BenchmarkStreamWorkload(kind, 4, 128, 100).TotalBytes, "Response byte count changed.");
                 Check(row.GetProperty("readGapP95Ms").GetDouble() > 0, "Read-gap observations are missing.");
             }
+
             Check((await File.ReadAllTextAsync(Path.ChangeExtension(path, ".csv"))).Contains("FirstByteP95Ms"), "CSV omitted delivery measurements.");
         }
     }

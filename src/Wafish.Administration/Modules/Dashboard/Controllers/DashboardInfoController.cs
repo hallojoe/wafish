@@ -10,12 +10,18 @@ public class DashboardInfoController : Controller
 {
     private readonly IDashboardInfoQueryService _infoQuery;
 
+    /// <summary>
+    /// Creates an instance of <see cref="DashboardInfoController"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="infoQuery">The info query used for dashboard info.</param>
     public DashboardInfoController(IDashboardInfoQueryService infoQuery)
     {
         _infoQuery = infoQuery;
     }
 
-    /// <summary>Gateway basic info.</summary>
+    /// <summary>
+    /// Gateway basic info.
+    /// </summary>
     [HttpGet("api/info")]
     public IActionResult GetInfo()
     {

@@ -4,7 +4,9 @@ using System.Globalization;
 
 namespace Wafish.Storage.Sqlite;
 
-/// <summary>SQLite implementation of <see cref="IRouteRepository"/>.</summary>
+/// <summary>
+/// SQLite implementation of <see cref="IRouteRepository"/>.
+/// </summary>
 public sealed class SqliteRouteRepository : IRouteRepository
 {
     internal const string UpsertSql = """
@@ -19,8 +21,16 @@ public sealed class SqliteRouteRepository : IRouteRepository
     private bool _initialized;
     private readonly SemaphoreSlim _initLock = new(1, 1);
 
+    /// <summary>
+    /// Creates an instance of <see cref="SqliteRouteRepository"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="connections">The connections used for SQLite route.</param>
     public SqliteRouteRepository(SqliteConnectionFactory connections) => _connections = connections;
 
+    /// <summary>
+    /// Initializes the component on first use.
+    /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async ValueTask EnsureInitializedAsync(CancellationToken ct)
     {
         if (_initialized)
@@ -29,6 +39,7 @@ public sealed class SqliteRouteRepository : IRouteRepository
         }
 
         await _initLock.WaitAsync(ct);
+
         try
         {
             if (_initialized)
@@ -38,15 +49,23 @@ public sealed class SqliteRouteRepository : IRouteRepository
 
             await InitializeAsync(ct);
         }
-        finally { _initLock.Release(); }
+        finally
+        {
+            _initLock.Release();
+        }
     }
 
+    /// <summary>
+    /// Initializes SQLite route before its first use.
+    /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async Task InitializeAsync(CancellationToken ct)
     {
         await SqliteRepositoryInitializer.EnsureTableExistsAsync(_connections, "yarp_routes", ct);
         _initialized = true;
     }
 
+    /// <inheritdoc/>
     public async Task<RouteEntity?> GetRouteAsync(string routeId, CancellationToken ct = default)
     {
         await EnsureInitializedAsync(ct);
@@ -59,6 +78,7 @@ public sealed class SqliteRouteRepository : IRouteRepository
         return await reader.ReadAsync(ct) ? Map(reader) : null;
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<RouteEntity>> GetAllRoutesAsync(CancellationToken ct = default)
     {
         await EnsureInitializedAsync(ct);
@@ -68,6 +88,7 @@ public sealed class SqliteRouteRepository : IRouteRepository
         cmd.CommandText = """SELECT * FROM yarp_routes ORDER BY "order", route_id""";
         var list = new List<RouteEntity>();
         await using var reader = await cmd.ExecuteReaderAsync(ct);
+
         while (await reader.ReadAsync(ct))
         {
             list.Add(Map(reader));
@@ -76,6 +97,7 @@ public sealed class SqliteRouteRepository : IRouteRepository
         return list.AsReadOnly();
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<RouteEntity>> GetRoutesByClusterAsync(string clusterId, CancellationToken ct = default)
     {
         await EnsureInitializedAsync(ct);
@@ -86,6 +108,7 @@ public sealed class SqliteRouteRepository : IRouteRepository
         cmd.Parameters.AddWithValue("@cid", clusterId);
         var list = new List<RouteEntity>();
         await using var reader = await cmd.ExecuteReaderAsync(ct);
+
         while (await reader.ReadAsync(ct))
         {
             list.Add(Map(reader));
@@ -94,6 +117,7 @@ public sealed class SqliteRouteRepository : IRouteRepository
         return list.AsReadOnly();
     }
 
+    /// <inheritdoc/>
     public async Task SaveRouteAsync(RouteEntity route, CancellationToken ct = default)
     {
         await EnsureInitializedAsync(ct);
@@ -112,12 +136,14 @@ public sealed class SqliteRouteRepository : IRouteRepository
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    /// <inheritdoc/>
     public async Task SaveRoutesAsync(IEnumerable<RouteEntity> routes, CancellationToken ct = default)
     {
         await EnsureInitializedAsync(ct);
         await using var conn = await _connections.CreateConnectionAsync(ct);
         await conn.OpenAsync(ct);
         await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct);
+
         try
         {
             foreach (var r in routes)
@@ -135,11 +161,17 @@ public sealed class SqliteRouteRepository : IRouteRepository
                 AddParams(cmd, r);
                 await cmd.ExecuteNonQueryAsync(ct);
             }
+
             await tx.CommitAsync(ct);
         }
-        catch { await tx.RollbackAsync(ct); throw; }
+        catch
+        {
+            await tx.RollbackAsync(ct);
+            throw;
+        }
     }
 
+    /// <inheritdoc/>
     public async Task DeleteRouteAsync(string routeId, CancellationToken ct = default)
     {
         await EnsureInitializedAsync(ct);
@@ -151,6 +183,7 @@ public sealed class SqliteRouteRepository : IRouteRepository
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    /// <inheritdoc/>
     public async Task DeleteRoutesByClusterAsync(string clusterId, CancellationToken ct = default)
     {
         await EnsureInitializedAsync(ct);
@@ -162,6 +195,11 @@ public sealed class SqliteRouteRepository : IRouteRepository
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    /// <summary>
+    /// Adds params to the current configuration or collection.
+    /// </summary>
+    /// <param name="cmd">The cmd used for SQLite route.</param>
+    /// <param name="r">The r used for SQLite route.</param>
     internal static void AddParams(SqliteCommand cmd, RouteEntity r)
     {
         cmd.Parameters.AddWithValue("@uid", string.IsNullOrWhiteSpace(r.RouteUid) ? Guid.NewGuid().ToString("N") : r.RouteUid);
@@ -180,6 +218,10 @@ public sealed class SqliteRouteRepository : IRouteRepository
         cmd.Parameters.AddWithValue("@cfg", r.ConfigJson ?? (object)DBNull.Value);
     }
 
+    /// <summary>
+    /// Converts the supplied r to the representation used by SQLite route.
+    /// </summary>
+    /// <param name="r">The database reader positioned at the row to map.</param>
     internal static RouteEntity Map(SqliteDataReader r) => new()
     {
         RouteUid = ReadString(r, "route_uid") ?? Guid.NewGuid().ToString("N"),
@@ -198,15 +240,25 @@ public sealed class SqliteRouteRepository : IRouteRepository
         ConfigJson = ReadString(r, "config_json")
     };
 
+    /// <summary>
+    /// Reads string for the current operation.
+    /// </summary>
+    /// <param name="r">The database reader positioned at the row to map.</param>
+    /// <param name="name">The name used for SQLite route.</param>
     private static string? ReadString(SqliteDataReader r, string name)
     {
         var ordinal = r.GetOrdinal(name);
         return r.IsDBNull(ordinal) ? null : r.GetString(ordinal);
     }
 
+    /// <summary>
+    /// Reads date time for the current operation.
+    /// </summary>
+    /// <param name="r">The database reader positioned at the row to map.</param>
+    /// <param name="name">The name used for SQLite route.</param>
     private static DateTime? ReadDateTime(SqliteDataReader r, string name)
     {
         var value = ReadString(r, name);
-        return string.IsNullOrEmpty(value) ? null : DateTime.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal);
+        return string.IsNullOrEmpty(value) ? null : DateTime.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
     }
 }

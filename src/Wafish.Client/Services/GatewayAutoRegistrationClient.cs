@@ -33,7 +33,9 @@ public partial class GatewayAutoRegistrationClient
     private readonly KestrelAutoConfigService _kestrelConfig;
     private readonly GatewayGrpc.GatewayRegistryClient _grpcClient;
 
-    /// <summary>Initializes a new instance of GatewayAutoRegistrationClient.</summary>
+    /// <summary>
+    /// Initializes a new instance of GatewayAutoRegistrationClient.
+    /// </summary>
     /// <param name="httpClientFactory">HTTP client factory.</param>
     /// <param name="options">Gateway registration options.</param>
     /// <param name="serviceProvider">Service provider.</param>
@@ -56,10 +58,14 @@ public partial class GatewayAutoRegistrationClient
         _grpcClient = grpcClient;
     }
 
-    /// <summary>Query optional gRPC capabilities. An empty version-zero response identifies a legacy server.</summary>
+    /// <summary>
+    /// Query optional gRPC capabilities. An empty version-zero response identifies a legacy server.
+    /// </summary>
+    /// <param name="ct">A token that cancels the read.</param>
     public async Task<CapabilitiesResponse> GetCapabilitiesAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
+
         try
         {
             return await GrpcClient.GetCapabilitiesAsync(new CapabilitiesRequest(), BuildGrpcCallOptions(ct)).ConfigureAwait(false);
@@ -74,10 +80,16 @@ public partial class GatewayAutoRegistrationClient
         }
     }
 
-    /// <summary>Register this service's route with the gateway.</summary>
+    /// <summary>
+    /// Register this service's route with the gateway.
+    /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     public async Task<bool> RegisterAsync(CancellationToken ct = default) => (await RegisterResultAsync(ct).ConfigureAwait(false)).Success;
 
-    /// <summary>Register with revision and retry information. Caller cancellation propagates.</summary>
+    /// <summary>
+    /// Register with revision and retry information. Caller cancellation propagates.
+    /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async Task<RegistrationResult> RegisterCoreAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
@@ -89,7 +101,10 @@ public partial class GatewayAutoRegistrationClient
 
         if (_options.LeaseDurationSeconds != 0 && (_options.LeaseDurationSeconds is < 15 or > 3600 || _options.UseGrpcRegistration != true
             || string.IsNullOrWhiteSpace(_options.InstanceId) || _options.HeartbeatEnabled == false) || _options.DrainSeconds is < 0 or > 300)
+        {
             return new(false, RegistrationStatus.ValidationRejected, "Leases require gRPC, InstanceId, heartbeats, and 15–3600 seconds. DrainSeconds must be 0–300.");
+        }
+
         var gatewayUrl = GatewayUrl;
         var routeName = RegistrationOptionsResolver.GetRouteName(_options);
         var clusterName = RegistrationOptionsResolver.GetClusterName(_options);
@@ -106,7 +121,7 @@ public partial class GatewayAutoRegistrationClient
             return new(false, RegistrationStatus.ValidationRejected, "Gateway URL and destination address are required.");
         }
 
-        if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Debug))
+        if (_logger.IsEnabled(LogLevel.Debug))
         {
             _logger.LogDebug("Registering: Route={RouteName}, Match={MatchPath}, Dest={DestAddress}, GW={GatewayUrl}",
                 routeName, matchPath, destinationAddress, gatewayUrl);
@@ -114,7 +129,7 @@ public partial class GatewayAutoRegistrationClient
 
         if (transforms != null && transforms.Count > 0)
         {
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Debug))
+            if (_logger.IsEnabled(LogLevel.Debug))
             {
                 _logger.LogDebug("Transforms: {Transforms}", JsonSerializer.Serialize(transforms));
             }
@@ -174,10 +189,22 @@ public partial class GatewayAutoRegistrationClient
             using var response = await http.PostAsync(url, content, ct).ConfigureAwait(false);
             return await ReadResultAsync(response, ct).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (OperationCanceledException) { return new(false, RegistrationStatus.DeadlineExceeded, "Registration timed out. Inspect the gateway before retrying."); }
-        catch (HttpRequestException) { return new(false, RegistrationStatus.Unavailable, "Gateway transport failed. Inspect the gateway before retrying."); }
-        catch (RpcException ex) { return RpcResult(ex, ct); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            return new(false, RegistrationStatus.DeadlineExceeded, "Registration timed out. Inspect the gateway before retrying.");
+        }
+        catch (HttpRequestException)
+        {
+            return new(false, RegistrationStatus.Unavailable, "Gateway transport failed. Inspect the gateway before retrying.");
+        }
+        catch (RpcException ex)
+        {
+            return RpcResult(ex, ct);
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Unexpected registration error");
@@ -185,43 +212,78 @@ public partial class GatewayAutoRegistrationClient
         }
     }
 
-    /// <summary>Unregister this service's route from the gateway.</summary>
+    /// <summary>
+    /// Unregister this service's route from the gateway.
+    /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     public async Task<bool> UnregisterAsync(CancellationToken ct = default)
     {
         var result = await UnregisterResultAsync(ct).ConfigureAwait(false);
         return result.Success || result.Status == RegistrationStatus.NotFound;
     }
 
-    /// <summary>Unregister with revision and retry information. Caller cancellation propagates.</summary>
+    /// <summary>
+    /// Unregister with revision and retry information. Caller cancellation propagates.
+    /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async Task<RegistrationResult> UnregisterCoreAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        if (string.IsNullOrWhiteSpace(GatewayUrl)) return new(false, RegistrationStatus.Disabled, "Gateway URL is not configured.");
+        if (string.IsNullOrWhiteSpace(GatewayUrl))
+        {
+            return new(false, RegistrationStatus.Disabled, "Gateway URL is not configured.");
+        }
+
         var routeName = RegistrationOptionsResolver.GetRouteName(_options);
+
         try
         {
             if (_options.UseGrpcRegistration == true)
             {
                 var response = await GrpcClient.UnregisterServiceAsync(new UnregisterServiceRequest
-                    { ServiceId = routeName, InstanceId = _options.InstanceId ?? "", LeaseToken = _options.LeaseDurationSeconds > 0 ? _leaseToken : "" }, BuildGrpcCallOptions(ct)).ConfigureAwait(false);
+                { ServiceId = routeName, InstanceId = _options.InstanceId ?? "", LeaseToken = _options.LeaseDurationSeconds > 0 ? _leaseToken : "" }, BuildGrpcCallOptions(ct)).ConfigureAwait(false);
                 return RegistrationResult.Remote(response.Success, response.Message, response.Status,
                     response.HasPersistedVersion ? response.PersistedVersion : null, response.HasActiveVersion ? response.ActiveVersion : null);
             }
+
             using var http = _httpClientFactory.CreateClient();
             http.Timeout = TimeSpan.FromSeconds(RegistrationOptionsResolver.GetTimeoutSeconds(_options));
             ApplyAuthHeaders(http);
             var url = $"{GatewayUrl.TrimEnd('/')}/api/gateway/{Uri.EscapeDataString(routeName)}";
             var clientIp = RegistrationOptionsResolver.UseIpIsolation(_options) ? GetLocalIpv4() : null;
-            if (!string.IsNullOrWhiteSpace(clientIp)) url += $"?clientIp={Uri.EscapeDataString(clientIp)}";
+            if (!string.IsNullOrWhiteSpace(clientIp))
+            {
+                url += $"?clientIp={Uri.EscapeDataString(clientIp)}";
+            }
+
             using var responseHttp = await http.DeleteAsync(url, ct).ConfigureAwait(false);
             return await ReadResultAsync(responseHttp, ct).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (OperationCanceledException) { return new(false, RegistrationStatus.DeadlineExceeded, "Unregistration timed out. Inspect the gateway before retrying."); }
-        catch (HttpRequestException) { return new(false, RegistrationStatus.Unavailable, "Gateway transport failed. Inspect the gateway before retrying."); }
-        catch (RpcException ex) { return RpcResult(ex, ct); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            return new(false, RegistrationStatus.DeadlineExceeded, "Unregistration timed out. Inspect the gateway before retrying.");
+        }
+        catch (HttpRequestException)
+        {
+            return new(false, RegistrationStatus.Unavailable, "Gateway transport failed. Inspect the gateway before retrying.");
+        }
+        catch (RpcException ex)
+        {
+            return RpcResult(ex, ct);
+        }
     }
 
+    /// <summary>
+    /// Registers with gRPC so callers can use it.
+    /// </summary>
+    /// <param name="routeName">The route name used for gateway auto registration client.</param>
+    /// <param name="clusterName">The cluster name used for gateway auto registration client.</param>
+    /// <param name="destinationAddress">The destination address used for gateway auto registration client.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async Task<RegistrationResult> RegisterWithGrpcAsync(
         string routeName,
         string clusterName,
@@ -234,7 +296,10 @@ public partial class GatewayAutoRegistrationClient
             // multi-destination (all join the cluster for load balancing),
             // load balancing policy and metadata.
             if (_options.LeaseDurationSeconds > 0 && !(await GetCapabilitiesAsync(ct).ConfigureAwait(false)).Capabilities.Contains("instance-leases"))
+            {
                 return new(false, RegistrationStatus.ValidationRejected, "The gateway does not support registration leases.");
+            }
+
             var paths = RegistrationOptionsResolver.GetMatchPaths(_options);
             var extraDestinations = RegistrationOptionsResolver.GetExtraDestinationAddresses(_options);
             var metadata = RegistrationOptionsResolver.GetMetadata(_options);
@@ -244,7 +309,7 @@ public partial class GatewayAutoRegistrationClient
                 ServiceId = routeName,
                 LeaseDurationSeconds = _options.LeaseDurationSeconds,
                 LeaseToken = _options.LeaseDurationSeconds > 0 ? _leaseToken : "",
-                        InstanceId = _options.InstanceId ?? "",
+                InstanceId = _options.InstanceId ?? "",
                 ServiceName = clusterName,
                 LoadBalancing = MapLoadBalancingPolicy(_options.LoadBalancingPolicy)
             };
@@ -257,7 +322,8 @@ public partial class GatewayAutoRegistrationClient
                 Address = destinationAddress,
                 Enabled = true
             });
-            for (int i = 0; i < extraDestinations.Count; i++)
+
+            for (var i = 0; i < extraDestinations.Count; i++)
             {
                 request.Destinations.Add(new Destination
                 {
@@ -270,8 +336,15 @@ public partial class GatewayAutoRegistrationClient
             var callOptions = BuildGrpcCallOptions(ct);
             var response = await GrpcClient.RegisterServiceAsync(request, callOptions).ConfigureAwait(false);
             if (response.Success && _options.LeaseDurationSeconds > 0 && response.Lease is null)
+            {
                 return new(false, RegistrationStatus.Unknown, "The gateway omitted the negotiated lease; registration ownership is uncertain.");
-            if (response.Success) Volatile.Write(ref _lease, response.Lease?.Clone());
+            }
+
+            if (response.Success)
+            {
+                Volatile.Write(ref _lease, response.Lease?.Clone());
+            }
+
             if (response.Success && response.HasActiveVersion)
             {
                 Interlocked.Exchange(ref _registrationVersion, response.ActiveVersion);
@@ -280,25 +353,33 @@ public partial class GatewayAutoRegistrationClient
             return RegistrationResult.Remote(response.Success, response.Message, response.Status,
                 response.HasPersistedVersion ? response.PersistedVersion : null, response.HasActiveVersion ? response.ActiveVersion : null);
         }
-        catch (RpcException ex) { return RpcResult(ex, ct); }
+        catch (RpcException ex)
+        {
+            return RpcResult(ex, ct);
+        }
     }
 
     /// <summary>
     /// Map a load balancing policy name (case-insensitive) to the proto enum.
     /// Unknown/null values fall back to PowerOfTwoChoices (proto default).
     /// </summary>
-    private static GatewayRegistry.LoadBalancingPolicy MapLoadBalancingPolicy(string? policy)
+    /// <param name="policy">The policy used for gateway auto registration client.</param>
+    private static LoadBalancingPolicy MapLoadBalancingPolicy(string? policy)
     {
         return policy?.Trim().ToLowerInvariant() switch
         {
-            "random" => GatewayRegistry.LoadBalancingPolicy.Random,
-            "roundrobin" or "round_robin" => GatewayRegistry.LoadBalancingPolicy.RoundRobin,
-            "leastrequests" or "least_requests" => GatewayRegistry.LoadBalancingPolicy.LeastRequests,
-            "poweroftwochoices" or "power_of_two_choices" => GatewayRegistry.LoadBalancingPolicy.PowerOfTwoChoices,
-            _ => GatewayRegistry.LoadBalancingPolicy.PowerOfTwoChoices
+            "random" => LoadBalancingPolicy.Random,
+            "roundrobin" or "round_robin" => LoadBalancingPolicy.RoundRobin,
+            "leastrequests" or "least_requests" => LoadBalancingPolicy.LeastRequests,
+            "poweroftwochoices" or "power_of_two_choices" => LoadBalancingPolicy.PowerOfTwoChoices,
+            _ => LoadBalancingPolicy.PowerOfTwoChoices
         };
     }
 
+    /// <summary>
+    /// Applies auth headers to the current operation.
+    /// </summary>
+    /// <param name="http">The HTTP client used to send requests.</param>
     private void ApplyAuthHeaders(HttpClient http)
     {
         if (!string.IsNullOrWhiteSpace(_options.AuthToken))
@@ -327,6 +408,7 @@ public partial class GatewayAutoRegistrationClient
     /// Build gRPC call options with auth metadata from <see cref="GatewayRegistrationOptions"/>.
     /// Supports Bearer token, Basic auth, and API Key.
     /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     private CallOptions BuildGrpcCallOptions(CancellationToken ct = default)
     {
         var metadata = new Metadata();
@@ -349,8 +431,11 @@ public partial class GatewayAutoRegistrationClient
         return new CallOptions(headers: metadata, deadline: DateTime.UtcNow.AddSeconds(RegistrationOptionsResolver.GetTimeoutSeconds(_options)), cancellationToken: ct);
     }
 
-    /// <summary>Resolve localhost/127.0.0.1/0.0.0.0 in destination to LAN IPv4 with listening check.</summary>
+    /// <summary>
+    /// Resolve localhost/127.0.0.1/0.0.0.0 in destination to LAN IPv4 with listening check.
+    /// </summary>
     /// <returns>Tuple of (resolved address, warning message if any).</returns>
+    /// <param name="address">The address used for gateway auto registration client.</param>
     private (string address, string? warning) ResolveLocalAddressWithCheck(string address)
     {
         if (string.IsNullOrWhiteSpace(address))
@@ -377,7 +462,7 @@ public partial class GatewayAutoRegistrationClient
 
             if (isLocalOrAny)
             {
-                bool isListeningOnAny = IsListeningOnAnyAddress(uri.Port);
+                var isListeningOnAny = IsListeningOnAnyAddress(uri.Port);
                 var ip = GetLocalIpv4();
                 if (ip != null)
                 {
@@ -451,7 +536,10 @@ public partial class GatewayAutoRegistrationClient
         return true;
     }
 
-    /// <summary>Check if the service is listening on 0.0.0.0 (all interfaces) for the given port.</summary>
+    /// <summary>
+    /// Check if the service is listening on 0.0.0.0 (all interfaces) for the given port.
+    /// </summary>
+    /// <param name="port">The port used for gateway auto registration client.</param>
     private static bool IsListeningOnAnyAddress(int port)
     {
         try
@@ -477,6 +565,9 @@ public partial class GatewayAutoRegistrationClient
         }
     }
 
+    /// <summary>
+    /// Returns local ipv4 for the current operation.
+    /// </summary>
     private static string? GetLocalIpv4()
     {
         try
@@ -495,6 +586,7 @@ public partial class GatewayAutoRegistrationClient
     /// Send a heartbeat to the gateway to keep the registration alive.
     /// Gateway uses heartbeat to detect stale registrations.
     /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async Task<bool> HeartbeatCoreAsync(CancellationToken ct = default)
     {
         var gatewayUrl = GatewayUrl;
@@ -520,12 +612,20 @@ public partial class GatewayAutoRegistrationClient
                         LeaseToken = _options.LeaseDurationSeconds > 0 ? _leaseToken : ""
                     }, callOptions).ConfigureAwait(false);
 
-                    if (grpcResponse.Success && _options.LeaseDurationSeconds > 0 && grpcResponse.Lease is null) return false;
+                    if (grpcResponse.Success && _options.LeaseDurationSeconds > 0 && grpcResponse.Lease is null)
+                    {
+                        return false;
+                    }
+
                     if (grpcResponse.Success)
                     {
                         Volatile.Write(ref _lease, grpcResponse.Lease?.Clone());
-                        if (grpcResponse.HasActiveVersion) Interlocked.Exchange(ref _registrationVersion, grpcResponse.ActiveVersion);
+                        if (grpcResponse.HasActiveVersion)
+                        {
+                            Interlocked.Exchange(ref _registrationVersion, grpcResponse.ActiveVersion);
+                        }
                     }
+
                     return grpcResponse.Success;
                 }
                 catch (RpcException ex)
@@ -551,7 +651,10 @@ public partial class GatewayAutoRegistrationClient
 
             return response.IsSuccessStatusCode;
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
         catch
         {
             return false;
@@ -562,6 +665,8 @@ public partial class GatewayAutoRegistrationClient
     /// Query services registered on the gateway via gRPC (requires <c>UseGrpcRegistration</c>).
     /// Returns null when gRPC registration mode is disabled or the call fails.
     /// </summary>
+    /// <param name="activeOnly">The active only used for gateway auto registration client.</param>
+    /// <param name="ct">A token that cancels the read.</param>
     public async Task<IReadOnlyList<ServiceInfo>?> GetServicesAsync(bool activeOnly = false, CancellationToken ct = default)
     {
         if (_options.UseGrpcRegistration != true)
@@ -592,22 +697,43 @@ public partial class GatewayAutoRegistrationClient
     /// Update the destinations of this service's cluster on the gateway via gRPC
     /// (requires <c>UseGrpcRegistration</c>). Pass the full destination set — it replaces the existing one.
     /// </summary>
+    /// <param name="addresses">The addresses used for gateway auto registration client.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     public async Task<bool> UpdateDestinationsAsync(IReadOnlyList<string> addresses, CancellationToken ct = default)
         => (await UpdateDestinationsResultAsync(addresses, ct).ConfigureAwait(false)).Success;
 
-    /// <summary>Replace owned destinations with explicit revisions and retry guidance.</summary>
+    /// <summary>
+    /// Replace owned destinations with explicit revisions and retry guidance.
+    /// </summary>
+    /// <param name="addresses">The addresses used for gateway auto registration client.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     public async Task<RegistrationResult> UpdateDestinationsResultAsync(IReadOnlyList<string> addresses, CancellationToken ct = default)
     {
         await _registrationOperations.WaitAsync(ct).ConfigureAwait(false);
-        try { return await UpdateDestinationsCoreAsync(addresses, ct).ConfigureAwait(false); }
-        finally { _registrationOperations.Release(); }
+
+        try
+        {
+            return await UpdateDestinationsCoreAsync(addresses, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _registrationOperations.Release();
+        }
     }
 
+    /// <summary>
+    /// Updates destinations core with the supplied values.
+    /// </summary>
+    /// <param name="addresses">The addresses used for gateway auto registration client.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async Task<RegistrationResult> UpdateDestinationsCoreAsync(IReadOnlyList<string> addresses, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         if (_options.RegistrationEndpoints.Count > 0 && !_endpointMayOwnRegistration)
+        {
             return new(false, RegistrationStatus.NotFound, "No endpoint owns this registration.");
+        }
+
         if (_options.UseGrpcRegistration != true)
         {
             _logger.LogWarning("UpdateDestinationsAsync is only available in gRPC registration mode");
@@ -622,9 +748,15 @@ public partial class GatewayAutoRegistrationClient
 
         try
         {
-            var request = new UpdateDestinationsRequest { ServiceId = RegistrationOptionsResolver.GetRouteName(_options),
-                InstanceId = _options.InstanceId ?? "", LeaseToken = _options.LeaseDurationSeconds > 0 ? _leaseToken : "", ExpectedVersion = Interlocked.Read(ref _registrationVersion) };
-            for (int i = 0; i < addresses.Count; i++)
+            var request = new UpdateDestinationsRequest
+            {
+                ServiceId = RegistrationOptionsResolver.GetRouteName(_options),
+                InstanceId = _options.InstanceId ?? "",
+                LeaseToken = _options.LeaseDurationSeconds > 0 ? _leaseToken : "",
+                ExpectedVersion = Interlocked.Read(ref _registrationVersion)
+            };
+
+            for (var i = 0; i < addresses.Count; i++)
             {
                 if (string.IsNullOrWhiteSpace(addresses[i]))
                 {

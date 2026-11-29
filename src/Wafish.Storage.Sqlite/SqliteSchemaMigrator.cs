@@ -67,11 +67,29 @@ public sealed class SqliteSchemaMigrator : IHostedService
     };
 
     internal static IReadOnlyList<string> MigrationIds => AllMigrations.OrderBy(m => m.Version).Select(m => m.Id).ToArray();
+
+    /// <summary>
+    /// Converts migration ID to the expected form.
+    /// </summary>
+    /// <param name="id">The ID used for SQLite schema migrator.</param>
     internal static string NormalizeMigrationId(string id) => LegacyIdMap.GetValueOrDefault(id, id);
 
+    /// <summary>
+    /// Creates an instance of <see cref="SqliteSchemaMigrator"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="connections">The connections used for SQLite schema migrator.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public SqliteSchemaMigrator(SqliteConnectionFactory connections, ILogger<SqliteSchemaMigrator> logger)
-        : this(connections, logger, AllMigrations) { }
+        : this(connections, logger, AllMigrations)
+    {
+    }
 
+    /// <summary>
+    /// Creates an instance of <see cref="SqliteSchemaMigrator"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="connections">The connections used for SQLite schema migrator.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
+    /// <param name="migrations">The migrations used for SQLite schema migrator.</param>
     internal SqliteSchemaMigrator(SqliteConnectionFactory connections, ILogger<SqliteSchemaMigrator> logger,
         IReadOnlyList<ISchemaMigration> migrations)
     {
@@ -80,9 +98,11 @@ public sealed class SqliteSchemaMigrator : IHostedService
         _migrations = migrations;
     }
 
+    /// <inheritdoc/>
     public async Task StartAsync(CancellationToken cancellationToken)
         => await RunMigrationAsync(cancellationToken);
 
+    /// <inheritdoc/>
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     /// <summary>
@@ -90,6 +110,7 @@ public sealed class SqliteSchemaMigrator : IHostedService
     /// <see cref="SqliteConnectionFactory"/> on first connection use, or directly by
     /// the host when registered as <see cref="IHostedService"/>.
     /// </summary>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
     public async Task RunMigrationAsync(CancellationToken cancellationToken = default)
     {
         // Use CreateRawConnection to avoid deadlock (CreateConnection awaits migration).
@@ -118,20 +139,22 @@ public sealed class SqliteSchemaMigrator : IHostedService
             backfillCts?.CancelAfter(TimeSpan.FromSeconds(30));
             var ct = backfillCts?.Token ?? cancellationToken;
 
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("SQLite migration running: {MigrationId} — {Description}",
                     migration.Id, migration.Description);
             }
 
             await using var transaction = (SqliteTransaction)await conn.BeginTransactionAsync(cancellationToken);
+
             try
             {
                 await migration.UpAsync(conn, transaction, ct);
+                // Record the migration in the same transaction so the marker and schema commit together.
                 await MarkMigrationAppliedAsync(conn, transaction, migration.Id, migration.Description, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 await transaction.CommitAsync(cancellationToken);
-                if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+                if (_logger.IsEnabled(LogLevel.Information))
                 {
                     _logger.LogInformation("SQLite migration completed: {MigrationId}", migration.Id);
                 }
@@ -139,13 +162,27 @@ public sealed class SqliteSchemaMigrator : IHostedService
             catch (OperationCanceledException) when (migration is Migration006_DataBackfill && !cancellationToken.IsCancellationRequested)
             {
                 // Backfill time-out is non-fatal — commit what was done so far
-                try { await transaction.CommitAsync(CancellationToken.None); } catch { }
+                try
+                {
+                    await transaction.CommitAsync(CancellationToken.None);
+                }
+                catch
+                {
+                }
+
                 _logger.LogWarning("SQLite data backfill exceeded 30s time limit; remaining rows will be backfilled on next startup");
             }
             catch (Exception ex)
             {
-                try { await transaction.RollbackAsync(CancellationToken.None); }
-                catch (Exception rbEx) { _logger.LogWarning(rbEx, "Failed to roll back migration transaction"); }
+                try
+                {
+                    await transaction.RollbackAsync(CancellationToken.None);
+                }
+                catch (Exception rbEx)
+                {
+                    _logger.LogWarning(rbEx, "Failed to roll back migration transaction");
+                }
+
                 _logger.LogError(ex, "SQLite migration failed and was rolled back: {MigrationId}", migration.Id);
                 throw;
             }
@@ -154,6 +191,11 @@ public sealed class SqliteSchemaMigrator : IHostedService
 
     // ───────────────────────── Migration tracking ─────────────────────────
 
+    /// <summary>
+    /// Makes sure migration table is available before continuing.
+    /// </summary>
+    /// <param name="conn">The open database connection used for this operation.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     private static async Task EnsureMigrationTableAsync(SqliteConnection conn, CancellationToken ct)
     {
         await using var cmd = conn.CreateCommand();
@@ -169,6 +211,12 @@ public sealed class SqliteSchemaMigrator : IHostedService
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    /// <summary>
+    /// Tests for the migration applied condition.
+    /// </summary>
+    /// <param name="conn">The open database connection used for this operation.</param>
+    /// <param name="migrationId">The migration ID used for SQLite schema migrator.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     private static async Task<bool> IsMigrationAppliedAsync(SqliteConnection conn, string migrationId, CancellationToken ct)
     {
         await using var cmd = conn.CreateCommand();
@@ -178,6 +226,14 @@ public sealed class SqliteSchemaMigrator : IHostedService
         return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct)) > 0;
     }
 
+    /// <summary>
+    /// Handles mark migration applied.
+    /// </summary>
+    /// <param name="conn">The open database connection used for this operation.</param>
+    /// <param name="transaction">The transaction that owns the database changes.</param>
+    /// <param name="migrationId">The migration ID used for SQLite schema migrator.</param>
+    /// <param name="description">The description used for SQLite schema migrator.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     private static async Task MarkMigrationAppliedAsync(
         SqliteConnection conn, SqliteTransaction transaction,
         string migrationId, string description, CancellationToken ct)
@@ -200,6 +256,8 @@ public sealed class SqliteSchemaMigrator : IHostedService
     /// <summary>
     /// Maps legacy migration IDs to new IDs so existing databases skip already-applied migrations.
     /// </summary>
+    /// <param name="conn">The open database connection used for this operation.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     private static async Task MarkLegacyMigrationsAsync(SqliteConnection conn, CancellationToken ct)
     {
         // Check if any legacy IDs exist
@@ -234,6 +292,12 @@ public sealed class SqliteSchemaMigrator : IHostedService
         }
     }
 
+    /// <summary>
+    /// Runs pragma for the current operation.
+    /// </summary>
+    /// <param name="conn">The open database connection used for this operation.</param>
+    /// <param name="sql">The SQL used for SQLite schema migrator.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     private static async Task ExecutePragmaAsync(SqliteConnection conn, string sql, CancellationToken ct)
     {
         await using var cmd = conn.CreateCommand();

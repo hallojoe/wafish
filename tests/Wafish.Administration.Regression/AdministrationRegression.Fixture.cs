@@ -24,13 +24,40 @@ using Microsoft.Extensions.Logging;
 
 internal sealed partial class AdministrationRegressionSuite
 {
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="name">The name used for administration regression suite.</param>
+    /// <param name="action">The action used for administration regression suite.</param>
     private async Task Check(string name, Func<Task> action)
     {
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
-        try { await action(); report.Record(name, started); Console.WriteLine("PASS: " + name); }
-        catch (Exception ex) { report.Record(name, started, ex); failures.Add(name + ": " + ex.Message); }
+
+        try
+        {
+            await action();
+            report.Record(name, started);
+            Console.WriteLine("PASS: " + name);
+        }
+        catch (Exception ex)
+        {
+            report.Record(name, started, ex);
+            failures.Add(name + ": " + ex.Message);
+        }
     }
-    
+
+    /// <summary>
+    /// Starts host and makes it ready for use.
+    /// </summary>
+    /// <param name="mode">The mode used for administration regression suite.</param>
+    /// <param name="enableAi">The enable AI used for administration regression suite.</param>
+    /// <param name="environment">The environment used for administration regression suite.</param>
+    /// <param name="allowAnonymousLoopback">The allow anonymous loopback used for administration regression suite.</param>
+    /// <param name="enableMcp">The enable MCP used for administration regression suite.</param>
+    /// <param name="mcpPort">The MCP port used for administration regression suite.</param>
+    /// <param name="certificate">The optional certificate for this operation.</param>
+    /// <param name="configure">The optional configure for this operation.</param>
+    /// <param name="registration">The registration used for administration regression suite.</param>
     private async Task<WebApplication> StartHost(string mode, bool enableAi = false, string environment = "Development", bool allowAnonymousLoopback = false, bool enableMcp = false, int mcpPort = 8090, System.Security.Cryptography.X509Certificates.X509Certificate2? certificate = null, Action<IServiceCollection>? configure = null, bool registration = true)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = environment, ContentRootPath = path });
@@ -47,11 +74,11 @@ internal sealed partial class AdministrationRegressionSuite
             options.Listen(IPAddress.Loopback, 0, listen => listen.UseHttps(certificate));
         });
         }
-    
+
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Gateway:Storage:Sqlite:ConnectionString"] = new SqliteConnectionStringBuilder
-                { DataSource = Path.Combine(path, "admin.db"), Password = key }.ToString(),
+            { DataSource = Path.Combine(path, "admin.db"), Password = key }.ToString(),
             ["Gateway:Dashboard:RoutePrefix"] = "ops",
             ["Gateway:Dashboard:Locale"] = "fr-FR",
             ["Gateway:Security:ControlPlane:AllowAnonymousLoopback"] = allowAnonymousLoopback.ToString(),
@@ -73,25 +100,42 @@ internal sealed partial class AdministrationRegressionSuite
         {
             builder.Services.AddWafishAI();
         }
-    
+
         if (enableMcp)
         {
             builder.Services.AddWafishMcp();
         }
-    
+
         configure?.Invoke(builder.Services);
         var app = builder.Build();
         app.MapWafishAdministration();
-        try { await app.StartAsync(); return app; }
-        catch { await app.DisposeAsync(); throw; }
+
+        try
+        {
+            await app.StartAsync();
+            return app;
+        }
+        catch
+        {
+            await app.DisposeAsync();
+            throw;
+        }
     }
-    
+
+    /// <summary>
+    /// Handles client administration regression suite.
+    /// </summary>
+    /// <param name="app">The app used for administration regression suite.</param>
     private static HttpClient Client(WebApplication app) => new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
     {
         BaseAddress = new Uri(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single()),
         Timeout = TimeSpan.FromSeconds(15)
     };
-    
+
+    /// <summary>
+    /// Reads JSON for the current operation.
+    /// </summary>
+    /// <param name="response">The HTTP response returned by the remote server.</param>
     private static async Task<JsonDocument> ReadJson(HttpResponseMessage response)
     {
         using (response)
@@ -101,7 +145,14 @@ internal sealed partial class AdministrationRegressionSuite
             return JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         }
     }
-    
+
+    /// <summary>
+    /// Checks the required conditions for hub.
+    /// </summary>
+    /// <param name="baseAddress">The base address used for administration regression suite.</param>
+    /// <param name="name">The name used for administration regression suite.</param>
+    /// <param name="invocation">The invocation used for administration regression suite.</param>
+    /// <param name="expected">The expected used for administration regression suite.</param>
     private async Task VerifyHub(Uri baseAddress, string name, string? invocation, string expected)
     {
         using var socket = new ClientWebSocket();
@@ -113,19 +164,26 @@ internal sealed partial class AdministrationRegressionSuite
         {
             await socket.SendAsync(Encoding.UTF8.GetBytes(invocation), WebSocketMessageType.Text, true, timeout.Token);
         }
-    
+
         var received = new StringBuilder();
         var buffer = new byte[16384];
+
         while (!received.ToString().Contains(expected, StringComparison.Ordinal))
         {
             var result = await socket.ReceiveAsync(buffer.AsMemory(), timeout.Token);
             Require(result.MessageType == WebSocketMessageType.Text, "Hub closed before the expected message.");
             received.Append(Encoding.UTF8.GetString(buffer, 0, result.Count));
         }
+
         Require(!received.ToString().Contains("\"error\"", StringComparison.Ordinal), "Hub returned an error.");
         await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Check completed", timeout.Token);
     }
-    
+
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="condition">The condition that must be true for the check to pass.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
     private static void Require(bool condition, string message)
     {
         if (!condition)

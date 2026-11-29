@@ -16,13 +16,36 @@ public sealed class InMemoryCircuitStateStore : ICircuitStateStore, ICircuitReco
     private readonly TimeProvider _time;
     private readonly Random _random;
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<CircuitState, Timing> _timing = new();
-    public InMemoryCircuitStateStore() : this(TimeProvider.System) { }
-    public InMemoryCircuitStateStore(TimeProvider timeProvider) : this(timeProvider, Random.Shared) { }
+
+    /// <summary>
+    /// Creates an instance of <see cref="InMemoryCircuitStateStore"/> with the supplied inputs.
+    /// </summary>
+    public InMemoryCircuitStateStore() : this(TimeProvider.System)
+    {
+    }
+
+    /// <summary>
+    /// Creates an instance of <see cref="InMemoryCircuitStateStore"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="timeProvider">The clock used to measure time and schedule delays.</param>
+    public InMemoryCircuitStateStore(TimeProvider timeProvider) : this(timeProvider, Random.Shared)
+    {
+    }
+
+    /// <summary>
+    /// Creates an instance of <see cref="InMemoryCircuitStateStore"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="timeProvider">The clock used to measure time and schedule delays.</param>
+    /// <param name="random">The random used for in memory circuit state store.</param>
     public InMemoryCircuitStateStore(TimeProvider timeProvider, Random random)
     {
         _time = timeProvider;
         _random = random;
     }
+
+    /// <summary>
+    /// Coordinates timing operations for the gateway runtime.
+    /// </summary>
     private sealed class Timing
     {
         public DateTime OpenedAt, AccessedAt;
@@ -30,50 +53,78 @@ public sealed class InMemoryCircuitStateStore : ICircuitStateStore, ICircuitReco
         public TimeSpan RecoveryDelay;
         public Queue<long> Samples { get; } = new();
     }
+
+    /// <summary>
+    /// Handles open elapsed.
+    /// </summary>
+    /// <param name="state">The state used for in memory circuit state store.</param>
     private TimeSpan OpenElapsed(CircuitState state)
     {
         var timing = _timing.GetOrCreateValue(state);
         return timing.OpenedAt == state.OpenedAt && timing.OpenedAt != default
             ? _time.GetElapsedTime(timing.Opened) : _time.GetUtcNow().UtcDateTime - state.OpenedAt.ToUniversalTime();
     }
+
+    /// <summary>
+    /// Handles recovery delay.
+    /// </summary>
+    /// <param name="state">The state used for in memory circuit state store.</param>
     private TimeSpan RecoveryDelay(CircuitState state)
     {
         var timing = _timing.GetOrCreateValue(state);
         return timing.OpenedAt == state.OpenedAt && timing.OpenedAt != default
             ? timing.RecoveryDelay : state.RecoveryTimeout;
     }
+
+    /// <summary>
+    /// Handles touch in memory circuit state store.
+    /// </summary>
+    /// <param name="state">The state used for in memory circuit state store.</param>
     private void Touch(CircuitState state)
     {
         var timing = _timing.GetOrCreateValue(state);
         state.LastAccessedAt = timing.AccessedAt = _time.GetUtcNow().UtcDateTime;
         timing.Accessed = _time.GetTimestamp();
     }
+
+    /// <summary>
+    /// Handles open in memory circuit state store.
+    /// </summary>
+    /// <param name="state">The state used for in memory circuit state store.</param>
     private void Open(CircuitState state)
     {
         var timing = _timing.GetOrCreateValue(state);
         state.OpenedAt = timing.OpenedAt = _time.GetUtcNow().UtcDateTime;
         timing.Opened = _time.GetTimestamp();
         double jitter;
-        lock (_random) jitter = state.RecoveryJitterSeconds == 0 ? 0 : _random.NextDouble() * state.RecoveryJitterSeconds;
+        lock (_random)
+            jitter = state.RecoveryJitterSeconds == 0 ? 0 : _random.NextDouble() * state.RecoveryJitterSeconds;
+
         timing.RecoveryDelay = state.RecoveryTimeout + TimeSpan.FromSeconds(jitter);
     }
     private readonly object _stateLock = new();
 
     public int Count => _circuits.Count;
 
+    /// <inheritdoc/>
     public CircuitState GetOrAdd(string key, Func<string, CircuitState> factory)
         => _circuits.GetOrAdd(key, factory);
 
+    /// <inheritdoc/>
     public bool TryGet(string key, out CircuitState? state)
         => _circuits.TryGetValue(key, out state);
 
+    /// <inheritdoc/>
     public bool ContainsKey(string key) => _circuits.ContainsKey(key);
 
+    /// <inheritdoc/>
     public IReadOnlyList<KeyValuePair<string, CircuitState>> GetAll()
         => _circuits.ToList();
 
+    /// <inheritdoc/>
     public bool TryRemove(string key) => _circuits.TryRemove(key, out _);
 
+    /// <inheritdoc/>
     public void RemoveForCluster(string clusterId, string? clusterUid)
     {
         var keysToRemove = _circuits
@@ -90,6 +141,7 @@ public sealed class InMemoryCircuitStateStore : ICircuitStateStore, ICircuitReco
         }
     }
 
+    /// <inheritdoc/>
     public void ResetAll()
     {
         foreach (var kv in _circuits)
@@ -101,6 +153,7 @@ public sealed class InMemoryCircuitStateStore : ICircuitStateStore, ICircuitReco
         }
     }
 
+    /// <inheritdoc/>
     public void RenameClusterKey(string oldClusterId, string newClusterId)
     {
         foreach (var state in _circuits.Values)
@@ -117,6 +170,7 @@ public sealed class InMemoryCircuitStateStore : ICircuitStateStore, ICircuitReco
         }
     }
 
+    /// <inheritdoc/>
     public void EnsureCircuitExists(string clusterId, CircuitBreakerConfig cbConfig, string? clusterUid)
     {
         var circuitKey = BuildCircuitKey(clusterUid, clusterId, null);
@@ -132,6 +186,7 @@ public sealed class InMemoryCircuitStateStore : ICircuitStateStore, ICircuitReco
         }
     }
 
+    /// <inheritdoc/>
     public bool IsCircuitOpen(string clusterId, string? destinationId = null, string? clusterUid = null)
     {
         var key = BuildCircuitKey(clusterUid, clusterId, destinationId);
@@ -146,13 +201,19 @@ public sealed class InMemoryCircuitStateStore : ICircuitStateStore, ICircuitReco
         }
     }
 
+    /// <inheritdoc/>
     public bool IsRecoveryProbeEligible(string clusterId, string destinationId)
     {
-        if (!_circuits.TryGetValue(BuildCircuitKey(null, clusterId, destinationId), out var state)) return false;
+        if (!_circuits.TryGetValue(BuildCircuitKey(null, clusterId, destinationId), out var state))
+        {
+            return false;
+        }
+
         lock (state.SyncRoot)
             return state.Status == CircuitStatus.HalfOpen || state.Status == CircuitStatus.Open && OpenElapsed(state) >= RecoveryDelay(state);
     }
 
+    /// <inheritdoc/>
     public bool TryAcquire(
         string clusterId,
         string destinationId,
@@ -199,6 +260,7 @@ public sealed class InMemoryCircuitStateStore : ICircuitStateStore, ICircuitReco
         }
     }
 
+    /// <inheritdoc/>
     public CircuitAttempt? TryAcquireAttempt(string clusterId, string destinationId, CircuitBreakerConfig config)
     {
         var key = BuildCircuitKey(null, clusterId, destinationId);
@@ -239,11 +301,13 @@ public sealed class InMemoryCircuitStateStore : ICircuitStateStore, ICircuitReco
                             state.HalfOpenRequests = Math.Max(0, state.HalfOpenRequests - 1);
                         }
                     }
-                }) { IsRecoveryProbe = probe };
+                })
+                { IsRecoveryProbe = probe };
             }
         }
     }
 
+    /// <inheritdoc/>
     public void RecordOutcome(
         string clusterId,
         string destinationId,
@@ -275,6 +339,7 @@ public sealed class InMemoryCircuitStateStore : ICircuitStateStore, ICircuitReco
                 {
                     ResetClosed(state);
                 }
+
                 return;
             }
 
@@ -291,6 +356,7 @@ public sealed class InMemoryCircuitStateStore : ICircuitStateStore, ICircuitReco
 
             var samples = _timing.GetOrCreateValue(state).Samples;
             samples.Enqueue(_time.GetTimestamp());
+
             while (state.Samples.TryPeek(out var sample) && samples.TryPeek(out var timestamp) && _time.GetElapsedTime(timestamp) > state.SamplingDuration)
             {
                 state.Samples.Dequeue();
@@ -300,6 +366,7 @@ public sealed class InMemoryCircuitStateStore : ICircuitStateStore, ICircuitReco
                     state.SampleFailures--;
                 }
             }
+
             state.ConsecutiveFailures = state.SampleFailures;
             if (state.Samples.Count >= state.MinimumThroughput &&
                 (double)state.SampleFailures / state.Samples.Count >= state.FailureRatio)
@@ -311,6 +378,10 @@ public sealed class InMemoryCircuitStateStore : ICircuitStateStore, ICircuitReco
         }
     }
 
+    /// <summary>
+    /// Resets closed so the next operation starts with fresh state.
+    /// </summary>
+    /// <param name="state">The state used for in memory circuit state store.</param>
     private void ResetClosed(CircuitState state)
     {
         state.Generation++;
@@ -322,6 +393,7 @@ public sealed class InMemoryCircuitStateStore : ICircuitStateStore, ICircuitReco
         _timing.GetOrCreateValue(state).Samples.Clear();
     }
 
+    /// <inheritdoc/>
     public IReadOnlyList<CircuitStateInfo> GetAllStateInfos()
     {
         return _circuits.Select(kv => new CircuitStateInfo
@@ -343,6 +415,7 @@ public sealed class InMemoryCircuitStateStore : ICircuitStateStore, ICircuitReco
         }).ToList();
     }
 
+    /// <inheritdoc/>
     public void CleanupStale(TimeSpan threshold)
     {
         var now = _time.GetUtcNow().UtcDateTime;
@@ -362,7 +435,11 @@ public sealed class InMemoryCircuitStateStore : ICircuitStateStore, ICircuitReco
         }
     }
 
-    /// <summary>Acquires the internal lock for state mutations. Use sparingly.</summary>
+    /// <summary>
+    /// Acquires the internal lock for state mutations. Use sparingly.
+    /// </summary>
+    /// <param name="action">The action used for in memory circuit state store.</param>
+    /// <param name="state">The state used for in memory circuit state store.</param>
     internal void Lock(Action<CircuitState> action, CircuitState state)
     {
         lock (_stateLock)
@@ -373,6 +450,12 @@ public sealed class InMemoryCircuitStateStore : ICircuitStateStore, ICircuitReco
 
     // ---- Static helpers (pure functions, safe to keep static) ----
 
+    /// <summary>
+    /// Builds circuit key from the supplied inputs.
+    /// </summary>
+    /// <param name="clusterUid">The stable identifier of the cluster, which persists through renames.</param>
+    /// <param name="clusterKey">The cluster key used for in memory circuit state store.</param>
+    /// <param name="destinationKey">The destination key used for in memory circuit state store.</param>
     internal static string BuildCircuitKey(string? clusterUid, string clusterKey, string? destinationKey)
     {
         var resolvedClusterUid = string.IsNullOrWhiteSpace(clusterUid)
@@ -380,9 +463,17 @@ public sealed class InMemoryCircuitStateStore : ICircuitStateStore, ICircuitReco
         return $"{resolvedClusterUid}:{ResolveDestinationUid(destinationKey)}";
     }
 
+    /// <summary>
+    /// Resolves destination UID using the available inputs.
+    /// </summary>
+    /// <param name="destinationKey">The destination key used for in memory circuit state store.</param>
     internal static string ResolveDestinationUid(string? destinationKey)
         => string.IsNullOrWhiteSpace(destinationKey) ? "any" : StableUid.FromKey("destination", destinationKey);
 
+    /// <summary>
+    /// Reads the supplied input as circuit key.
+    /// </summary>
+    /// <param name="key">The key to parse.</param>
     internal static (string ClusterId, string? DestinationId) ParseCircuitKey(string key)
     {
         var lastColon = key.LastIndexOf(':');

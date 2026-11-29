@@ -41,6 +41,11 @@ public class ConfigChangeAuditLog : IConfigChangeAuditLog, IAsyncDisposable
     /// <inheritdoc />
     public event Action<string, string, string?, object?>? OnConfigChanged;
 
+    /// <summary>
+    /// Creates an instance of <see cref="ConfigChangeAuditLog"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="auditRepo">The audit repo used for config change audit log.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public ConfigChangeAuditLog(IAuditLogRepository auditRepo, ILogger<ConfigChangeAuditLog> logger)
     {
         _auditRepo = auditRepo;
@@ -48,7 +53,9 @@ public class ConfigChangeAuditLog : IConfigChangeAuditLog, IAsyncDisposable
         _loadTask = new Lazy<Task>(() => Task.Run(LoadPersistedAsync));
     }
 
-    /// <summary>Load persisted entries from repository on first access.</summary>
+    /// <summary>
+    /// Load persisted entries from repository on first access.
+    /// </summary>
     private async Task LoadPersistedAsync()
     {
         try
@@ -61,11 +68,17 @@ public class ConfigChangeAuditLog : IConfigChangeAuditLog, IAsyncDisposable
                     .OrderBy(entry => entry.Timestamp).ToArray();
                 var skipped = Math.Max(0, merged.Length - MaxCapacity);
                 _entries.Clear();
-                foreach (var entry in merged.Skip(skipped)) _entries.Enqueue(entry);
+
+                foreach (var entry in merged.Skip(skipped))
+                {
+                    _entries.Enqueue(entry);
+                }
+
                 _totalCount = merged.Length - skipped;
                 Interlocked.Add(ref _evictedCount, skipped);
             }
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Debug))
+
+            if (_logger.IsEnabled(LogLevel.Debug))
             {
                 _logger.LogDebug("Loaded {Count} audit entries from repository", persisted.Count);
             }
@@ -76,7 +89,9 @@ public class ConfigChangeAuditLog : IConfigChangeAuditLog, IAsyncDisposable
         }
     }
 
-    /// <summary>Non-blocking ensure loaded for synchronous contexts.</summary>
+    /// <summary>
+    /// Non-blocking ensure loaded for synchronous contexts.
+    /// </summary>
     private void EnsureLoaded()
     {
         lock (_lifetimeGate)
@@ -110,7 +125,7 @@ public class ConfigChangeAuditLog : IConfigChangeAuditLog, IAsyncDisposable
                 }
             }
 
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Debug))
+            if (_logger.IsEnabled(LogLevel.Debug))
             {
                 _logger.LogDebug("Audit queued: {Action} on '{Target}' — {Status}",
                     entry.Action, entry.Target,
@@ -131,8 +146,15 @@ public class ConfigChangeAuditLog : IConfigChangeAuditLog, IAsyncDisposable
                     entity.ErrorMessage = SafeErrorMessages.Redact(entity.ErrorMessage);
                     await _auditRepo.SaveAuditLogAsync(entity);
                 }
-                catch (Exception ex) { _logger.LogWarning(ex, "Failed to persist audit entry"); }
-                finally { lock (_lifetimeGate) _pendingWrites.Remove(write!); }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Failed to persist audit entry");
+                }
+                finally
+                {
+                    lock (_lifetimeGate)
+                        _pendingWrites.Remove(write!);
+                }
             });
             _pendingWrites.Add(write);
 
@@ -186,7 +208,9 @@ public class ConfigChangeAuditLog : IConfigChangeAuditLog, IAsyncDisposable
         EnsureLoaded();
 
         ConfigChangeAudit[] entries;
-        lock (_lifetimeGate) entries = _entries.ToArray();
+        lock (_lifetimeGate)
+            entries = _entries.ToArray();
+
         if (entries.Length <= 1)
         {
             return entries.Take(count).ToList();
@@ -205,7 +229,9 @@ public class ConfigChangeAuditLog : IConfigChangeAuditLog, IAsyncDisposable
         pageSize = Math.Clamp(pageSize, 1, MaxCapacity);
 
         ConfigChangeAudit[] snapshot;
-        lock (_lifetimeGate) snapshot = _entries.ToArray();
+        lock (_lifetimeGate)
+            snapshot = _entries.ToArray();
+
         IEnumerable<ConfigChangeAudit> query = snapshot.OrderByDescending(e => e.Timestamp);
 
         if (!string.IsNullOrWhiteSpace(action))
@@ -224,12 +250,23 @@ public class ConfigChangeAuditLog : IConfigChangeAuditLog, IAsyncDisposable
     }
 
     /// <inheritdoc />
-    public int Count { get { lock (_lifetimeGate) return _entries.Count; } }
+    public int Count
+    {
+        get
+        {
+            lock (_lifetimeGate)
+                return _entries.Count;
+        }
+    }
 
     /// <inheritdoc />
     public long EvictedCount => Volatile.Read(ref _evictedCount);
 
-    /// <summary>Query audit logs by target from repository.</summary>
+    /// <summary>
+    /// Query audit logs by target from repository.
+    /// </summary>
+    /// <param name="target">The target used for config change audit log.</param>
+    /// <param name="count">The count used for config change audit log.</param>
     public async Task<IReadOnlyList<ConfigChangeAudit>> GetByTargetAsync(string target, int count = 50)
     {
         var entities = await _auditRepo.GetAuditLogsByTargetAsync(target, count);
@@ -243,7 +280,9 @@ public class ConfigChangeAuditLog : IConfigChangeAuditLog, IAsyncDisposable
     /// <inheritdoc />
     public void InvokeOnConfigChanged(string eventType, string target, string? @operator, object? details)
         => OnConfigChanged?.Invoke(eventType, target, @operator, details);
-    /// <summary>Stop admission and join the initial read and all accepted background writes.</summary>
+    /// <summary>
+    /// Stop admission and join the initial read and all accepted background writes.
+    /// </summary>
     public ValueTask DisposeAsync()
     {
         lock (_lifetimeGate)
@@ -251,11 +290,15 @@ public class ConfigChangeAuditLog : IConfigChangeAuditLog, IAsyncDisposable
             if (_shutdownTask == null)
             {
                 var work = _pendingWrites.ToList();
-                if (_loadTask.IsValueCreated) work.Add(_loadTask.Value);
+                if (_loadTask.IsValueCreated)
+                {
+                    work.Add(_loadTask.Value);
+                }
+
                 _shutdownTask = Task.WhenAll(work);
             }
+
             return new ValueTask(_shutdownTask);
         }
     }
-
 }

@@ -1,7 +1,9 @@
 using Microsoft.Data.Sqlite;
 namespace Wafish.Storage.Sqlite.Migrations;
 
-/// <summary>Preserves timestamp precision while normalizing legacy text to UTC.</summary>
+/// <summary>
+/// Preserves timestamp precision while normalizing legacy text to UTC.
+/// </summary>
 internal sealed class Migration021_UtcTimestamps : ISchemaMigration
 {
     public int Version => 21;
@@ -9,6 +11,8 @@ internal sealed class Migration021_UtcTimestamps : ISchemaMigration
     public string Description => "Normalize stored timestamp columns to UTC";
     private static readonly HashSet<string> TimeColumns = new(StringComparer.OrdinalIgnoreCase)
         { "timestamp", "createdat", "updatedat", "lastheartbeat", "installedat", "created_at", "updated_at", "applied_at" };
+
+    /// <inheritdoc/>
     public async Task UpAsync(SqliteConnection conn, SqliteTransaction transaction, CancellationToken ct)
     {
         var tables = new List<string>();
@@ -17,6 +21,7 @@ internal sealed class Migration021_UtcTimestamps : ISchemaMigration
             query.Transaction = transaction;
             query.CommandText = "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'";
             await using var reader = await query.ExecuteReaderAsync(ct);
+
             while (await reader.ReadAsync(ct))
             {
                 tables.Add(reader.GetString(0));
@@ -24,11 +29,14 @@ internal sealed class Migration021_UtcTimestamps : ISchemaMigration
         }
         foreach (var table in tables)
         {
-            var keys = new List<string>(); var times = new List<string>();
+            var keys = new List<string>();
+            var times = new List<string>();
             await using (var query = conn.CreateCommand())
             {
-                query.Transaction = transaction; query.CommandText = $"PRAGMA table_info({Quote(table)})";
+                query.Transaction = transaction;
+                query.CommandText = $"PRAGMA table_info({Quote(table)})";
                 await using var reader = await query.ExecuteReaderAsync(ct);
+
                 while (await reader.ReadAsync(ct))
                 {
                     var name = reader.GetString(1);
@@ -52,6 +60,7 @@ internal sealed class Migration021_UtcTimestamps : ISchemaMigration
             {
                 // Paging bounds memory, including WITHOUT ROWID tables.
                 var offset = 0;
+
                 while (true)
                 {
                     var rows = new List<object[]>();
@@ -61,7 +70,13 @@ internal sealed class Migration021_UtcTimestamps : ISchemaMigration
                         query.CommandText = $"SELECT {string.Join(",", keys.Select(Quote))},{Quote(column)} FROM {Quote(table)} ORDER BY {string.Join(",", keys.Select(Quote))} LIMIT 256 OFFSET @offset";
                         query.Parameters.AddWithValue("@offset", offset);
                         await using var reader = await query.ExecuteReaderAsync(ct);
-                        while (await reader.ReadAsync(ct)) { var row = new object[reader.FieldCount]; reader.GetValues(row); rows.Add(row); }
+
+                        while (await reader.ReadAsync(ct))
+                        {
+                            var row = new object[reader.FieldCount];
+                            reader.GetValues(row);
+                            rows.Add(row);
+                        }
                     }
                     foreach (var row in rows)
                     {
@@ -76,9 +91,11 @@ internal sealed class Migration021_UtcTimestamps : ISchemaMigration
                             continue;
                         }
 
-                        await using var update = conn.CreateCommand(); update.Transaction = transaction;
+                        await using var update = conn.CreateCommand();
+                        update.Transaction = transaction;
                         update.CommandText = $"UPDATE {Quote(table)} SET {Quote(column)} = @value WHERE " + string.Join(" AND ", keys.Select((k, i) => $"{Quote(k)} IS @k{i}"));
                         update.Parameters.AddWithValue("@value", normalized);
+
                         for (var i = 0; i < keys.Count; i++)
                         {
                             update.Parameters.AddWithValue($"@k{i}", row[i]);
@@ -86,6 +103,7 @@ internal sealed class Migration021_UtcTimestamps : ISchemaMigration
 
                         await update.ExecuteNonQueryAsync(ct);
                     }
+
                     if (rows.Count < 256)
                     {
                         break;
@@ -96,5 +114,10 @@ internal sealed class Migration021_UtcTimestamps : ISchemaMigration
             }
         }
     }
+
+    /// <summary>
+    /// Handles quote migration021 UTC timestamps.
+    /// </summary>
+    /// <param name="identifier">The identifier used for migration021 UTC timestamps.</param>
     private static string Quote(string identifier) => "\"" + identifier.Replace("\"", "\"\"") + "\"";
 }

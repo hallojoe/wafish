@@ -5,12 +5,20 @@ namespace Wafish.Models;
 /// </summary>
 public enum RateLimitAlgorithm
 {
-    /// <summary>Fixed window counter algorithm.</summary>
+    /// <summary>
+    /// Fixed window counter algorithm.
+    /// </summary>
     FixedWindow,
-    /// <summary>Sliding window log algorithm.</summary>
+    /// <summary>
+    /// Sliding window log algorithm.
+    /// </summary>
     SlidingWindow,
-    /// <summary>Token bucket algorithm.</summary>
+    /// <summary>
+    /// Token bucket algorithm.
+    /// </summary>
     TokenBucket,
-    /// <summary>Concurrency limit (max parallel requests).</summary>
+    /// <summary>
+    /// Concurrency limit (max parallel requests).
+    /// </summary>
     Concurrency
 }

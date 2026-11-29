@@ -20,6 +20,15 @@ internal class DynamicConfigPublisher : IDynamicConfigPublisher
     private readonly IProxyConfigErrorStore _errorStore;
     private readonly ILogger<DynamicConfigPublisher> _logger;
 
+    /// <summary>
+    /// Creates an instance of <see cref="DynamicConfigPublisher"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="configProvider">The config provider used for dynamic config publisher.</param>
+    /// <param name="snapshotCompiler">The snapshot compiler used for dynamic config publisher.</param>
+    /// <param name="snapshotPublisher">The snapshot publisher used for dynamic config publisher.</param>
+    /// <param name="configValidator">The config validator used for dynamic config publisher.</param>
+    /// <param name="errorStore">The error store used for dynamic config publisher.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public DynamicConfigPublisher(
         WafishProxyConfigProvider configProvider,
         IGatewaySnapshotCompiler snapshotCompiler,
@@ -40,21 +49,46 @@ internal class DynamicConfigPublisher : IDynamicConfigPublisher
     public async Task PublishAsync(GatewayDynamicConfig config, long version, CancellationToken cancellationToken = default)
         => (await PrepareAsync(config, version, cancellationToken).ConfigureAwait(false))();
 
+    /// <inheritdoc/>
     public Task<Action> PrepareAsync(GatewayDynamicConfig config, long version, CancellationToken cancellationToken = default)
         => PrepareCoreAsync(config, version, true, cancellationToken);
 
+    /// <summary>
+    /// Prepares preview for the next stage.
+    /// </summary>
+    /// <param name="config">The route and cluster state used for this configuration operation.</param>
+    /// <param name="version">The revision to read, validate, or assign.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="preview">The optional preview for this operation.</param>
     internal Task<Action> PreparePreviewAsync(GatewayDynamicConfig config, long version, CancellationToken cancellationToken, Action<GatewaySnapshot>? preview = null)
         => PrepareCoreAsync(config, version, false, cancellationToken, preview);
 
-    internal Task<Action> PrepareChangeSetAsync(GatewayDynamicConfig config, IReadOnlyList<Wafish.Storage.Entities.PluginBindingEntity> bindings,
+    /// <summary>
+    /// Prepares change set for the next stage.
+    /// </summary>
+    /// <param name="config">The route and cluster state used for this configuration operation.</param>
+    /// <param name="bindings">The bindings used for dynamic config publisher.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="preview">The optional preview for this operation.</param>
+    internal Task<Action> PrepareChangeSetAsync(GatewayDynamicConfig config, IReadOnlyList<Storage.Entities.PluginBindingEntity> bindings,
         CancellationToken cancellationToken, Action<GatewaySnapshot>? preview = null)
         => PrepareCoreAsync(config, config.Version, false, cancellationToken, preview, bindings);
 
+    /// <summary>
+    /// Prepares core for the next stage.
+    /// </summary>
+    /// <param name="config">The route and cluster state used for this configuration operation.</param>
+    /// <param name="version">The revision to read, validate, or assign.</param>
+    /// <param name="recordErrors">The record errors used for dynamic config publisher.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <param name="preview">The optional preview for this operation.</param>
+    /// <param name="candidateBindings">The optional candidate bindings for this operation.</param>
     private async Task<Action> PrepareCoreAsync(GatewayDynamicConfig config, long version, bool recordErrors, CancellationToken cancellationToken, Action<GatewaySnapshot>? preview = null,
-        IReadOnlyList<Wafish.Storage.Entities.PluginBindingEntity>? candidateBindings = null)
+        IReadOnlyList<Storage.Entities.PluginBindingEntity>? candidateBindings = null)
     {
         await PreValidateAsync(config.Routes, config.Clusters, recordErrors, cancellationToken).ConfigureAwait(false);
         var publishRoutes = new List<DynamicRouteConfig>(config.Routes.Count);
+
         foreach (var dynRoute in config.Routes)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -79,12 +113,16 @@ internal class DynamicConfigPublisher : IDynamicConfigPublisher
         }
 
         var publishClusters = new List<DynamicClusterConfig>(config.Clusters.Count);
+
         foreach (var dynCluster in config.Clusters)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var candidateCluster = dynCluster.Config;
             if (candidateCluster.Destinations is { } destinations)
+            {
                 candidateCluster = candidateCluster with { Destinations = destinations.Where(d => !DynamicYarpConfigService.IsDraining(d.Value)).ToDictionary(d => d.Key, d => d.Value) };
+            }
+
             var nativeConfig = SanitizeCluster(candidateCluster);
 
             // Merge the domain-model health check into the native config when the native side
@@ -123,6 +161,7 @@ internal class DynamicConfigPublisher : IDynamicConfigPublisher
         gatewaySnapshot = GatewayPublicationCoordinator.For(_snapshotPublisher).PreserveDiscovery(gatewaySnapshot);
         var compiledRoutes = gatewaySnapshot.Routes
             .ToDictionary(x => x.RouteId ?? string.Empty, StringComparer.OrdinalIgnoreCase);
+
         foreach (var route in publishRoutes)
         {
             if (compiledRoutes.TryGetValue(route.Config.RouteId ?? string.Empty, out var compiled))
@@ -133,6 +172,7 @@ internal class DynamicConfigPublisher : IDynamicConfigPublisher
 
         var compiledClusters = gatewaySnapshot.Clusters
             .ToDictionary(x => x.ClusterId ?? string.Empty, StringComparer.OrdinalIgnoreCase);
+
         foreach (var cluster in publishClusters)
         {
             if (compiledClusters.TryGetValue(cluster.Config.ClusterId ?? string.Empty, out var compiled))
@@ -160,6 +200,10 @@ internal class DynamicConfigPublisher : IDynamicConfigPublisher
     /// <c>Source="prevalidate"</c>. This replaces (not appends to) the previous prevalidate
     /// set so the store reflects the latest cycle only.
     /// </summary>
+    /// <param name="routes">The routes used for dynamic config publisher.</param>
+    /// <param name="clusters">The clusters used for dynamic config publisher.</param>
+    /// <param name="recordErrors">The record errors used for dynamic config publisher.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
     private async Task PreValidateAsync(
         IReadOnlyList<DynamicRouteConfig> routes,
         IReadOnlyList<DynamicClusterConfig> clusters, bool recordErrors, CancellationToken cancellationToken)
@@ -172,13 +216,14 @@ internal class DynamicConfigPublisher : IDynamicConfigPublisher
         {
             cancellationToken.ThrowIfCancellationRequested();
             IList<Exception> routeErrors;
+
             try
             {
                 routeErrors = await _configValidator.ValidateRouteAsync(route.Config).AsTask().WaitAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
-                if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Debug))
+                if (_logger.IsEnabled(LogLevel.Debug))
                 {
                     _logger.LogDebug(ex, "Prevalidate ValidateRouteAsync threw for {RouteId}.",
                         route.Config.RouteId);
@@ -203,13 +248,14 @@ internal class DynamicConfigPublisher : IDynamicConfigPublisher
         {
             cancellationToken.ThrowIfCancellationRequested();
             IList<Exception> clusterErrors;
+
             try
             {
                 clusterErrors = await _configValidator.ValidateClusterAsync(cluster.Config).AsTask().WaitAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
-                if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Debug))
+                if (_logger.IsEnabled(LogLevel.Debug))
                 {
                     _logger.LogDebug(ex, "Prevalidate ValidateClusterAsync threw for {ClusterId}.",
                         cluster.Config.ClusterId);
@@ -230,8 +276,13 @@ internal class DynamicConfigPublisher : IDynamicConfigPublisher
             }
         }
 
-        if (recordErrors) _errorStore.ReplaceErrors("prevalidate", errors);
+        if (recordErrors)
+        {
+            _errorStore.ReplaceErrors("prevalidate", errors);
+        }
+
         var clusterIds = clusters.Select(c => c.Config.ClusterId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         foreach (var route in routes)
         {
             cancellationToken.ThrowIfCancellationRequested();

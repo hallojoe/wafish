@@ -7,8 +7,15 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Wafish.Dashboard.Infrastructure.Plugin;
 using Wafish.Plugins;
 
+/// <summary>
+/// Verifies plugin manifest policy behavior in the regression runner.
+/// </summary>
 internal static class PluginManifestPolicyChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for plugin manifest policy.
+    /// </summary>
+    /// <param name="run">The run used for plugin manifest policy.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
         await run("Plugin policy: constraints preserve built-in ordering and reject missing targets and cycles", () =>
@@ -50,13 +57,48 @@ internal static class PluginManifestPolicyChecks
             Require(!(await manager.TransitionAsync(["first", "second"])).Succeeded && ReferenceEquals(active, manager.Current), "Missing target replaced active domain.");
         });
     }
+
+    /// <summary>
+    /// Handles manifest plugin manifest policy.
+    /// </summary>
+    /// <param name="id">The ID used for plugin manifest policy.</param>
+    /// <param name="order">The order used for plugin manifest policy.</param>
     private static PluginManifest Manifest(string id, int order = 0) => new(id, id, "1.0", [PluginScope.Route], [], order, new(), []);
+
+    /// <summary>
+    /// Checks that reject.
+    /// </summary>
+    /// <param name="manifests">The manifests used for plugin manifest policy.</param>
     private static void Reject(PluginManifest[] manifests)
     {
-        try { PluginManifestPolicy.Resolve(manifests); throw new Exception("Invalid manifest policy accepted."); }
-        catch (InvalidOperationException) { }
+        try
+        {
+            PluginManifestPolicy.Resolve(manifests);
+            throw new Exception("Invalid manifest policy accepted.");
+        }
+        catch (InvalidOperationException)
+        {
+        }
     }
-    private static void Require(bool value, string message) { if (!value) throw new Exception(message); }
+
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="value">The value used for plugin manifest policy.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
+    private static void Require(bool value, string message)
+    {
+        if (!value)
+        {
+            throw new Exception(message);
+        }
+    }
+
+    /// <summary>
+    /// Registers the services and pipeline hooks for the gateway services plugin.
+    /// </summary>
+    /// <param name="manifest">The manifest included in this plugin.</param>
+    /// <param name="calls">The calls included in this plugin.</param>
     private sealed class Plugin(PluginManifest manifest, List<string> calls) : IGatewayPlugin
     {
         public PluginManifest Metadata = manifest;
@@ -65,9 +107,32 @@ internal static class PluginManifestPolicyChecks
         public string DisplayName => Metadata.Name;
         public string Version => Metadata.Version;
         public PluginManifest Manifest => Metadata;
+
+        /// <summary>
+        /// Registers the services needed by plugin.
+        /// </summary>
+        /// <param name="services">The host service collection that receives the registrations.</param>
+        /// <param name="options">The optional options for this operation.</param>
         public void ConfigureServices(IServiceCollection services, object? options = null) => Configurations++;
-        public void ConfigureMiddleware(IApplicationBuilder app) { }
-        public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder app) => app.Use(async (context, next) => { calls.Add(PluginId); await next(context); });
-        public void ConfigureDashboard(IPluginDashboardBuilder builder) { }
+
+        /// <inheritdoc/>
+        public void ConfigureMiddleware(IApplicationBuilder app)
+        {
+        }
+
+        /// <summary>
+        /// Adds the plugin middleware to the reverse proxy branch.
+        /// </summary>
+        /// <param name="app">The builder for the YARP reverse proxy pipeline.</param>
+        public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder app) => app.Use(async (context, next) =>
+{
+    calls.Add(PluginId);
+    await next(context);
+});
+
+        /// <inheritdoc/>
+        public void ConfigureDashboard(IPluginDashboardBuilder builder)
+        {
+        }
     }
 }

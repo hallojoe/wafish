@@ -8,21 +8,38 @@ namespace Wafish.Dashboard.Modules.GatewayConfig.Services;
 /// </summary>
 public interface IConfigDiffService
 {
-    /// <summary>Resolve the change type from a snapshot description.</summary>
+    /// <summary>
+    /// Resolve the change type from a snapshot description.
+    /// </summary>
+    /// <param name="description">The description used for config diff.</param>
     string ResolveHistoryChangeType(string? description);
 
-    /// <summary>Parse route entries from a snapshot JSON config.</summary>
+    /// <summary>
+    /// Parse route entries from a snapshot JSON config.
+    /// </summary>
+    /// <param name="config">The config to parse.</param>
     List<ConfigDiffService.SnapshotRoute> ParseSnapshotRoutes(JsonElement config);
 
-    /// <summary>Parse cluster entries from a snapshot JSON config.</summary>
+    /// <summary>
+    /// Parse cluster entries from a snapshot JSON config.
+    /// </summary>
+    /// <param name="config">The config to parse.</param>
     List<ConfigDiffService.SnapshotCluster> ParseSnapshotClusters(JsonElement config);
 
-    /// <summary>Build a structured diff of routes between a snapshot and live state.</summary>
+    /// <summary>
+    /// Build a structured diff of routes between a snapshot and live state.
+    /// </summary>
+    /// <param name="snapshotRoutes">The snapshot routes used for config diff.</param>
+    /// <param name="currentRoutes">The current routes used for config diff.</param>
     List<object> BuildRouteDiffs(
         List<ConfigDiffService.SnapshotRoute> snapshotRoutes,
         IReadOnlyList<RouteConfig> currentRoutes);
 
-    /// <summary>Build a structured diff of clusters between a snapshot and live state.</summary>
+    /// <summary>
+    /// Build a structured diff of clusters between a snapshot and live state.
+    /// </summary>
+    /// <param name="snapshotClusters">The snapshot clusters used for config diff.</param>
+    /// <param name="currentClusters">The current clusters used for config diff.</param>
     List<object> BuildClusterDiffs(
         List<ConfigDiffService.SnapshotCluster> snapshotClusters,
         IReadOnlyList<ClusterConfig> currentClusters);
@@ -34,7 +51,9 @@ public interface IConfigDiffService
 /// </summary>
 public class ConfigDiffService : IConfigDiffService
 {
-    /// <summary>Snapshot route entry extracted from snapshot config.</summary>
+    /// <summary>
+    /// Snapshot route entry extracted from snapshot config.
+    /// </summary>
     public class SnapshotRoute
     {
         public string RouteId { get; set; } = string.Empty;
@@ -43,7 +62,9 @@ public class ConfigDiffService : IConfigDiffService
         public int Order { get; set; }
     }
 
-    /// <summary>Snapshot cluster entry extracted from snapshot config.</summary>
+    /// <summary>
+    /// Snapshot cluster entry extracted from snapshot config.
+    /// </summary>
     public class SnapshotCluster
     {
         public string ClusterId { get; set; } = string.Empty;
@@ -211,6 +232,7 @@ public class ConfigDiffService : IConfigDiffService
         }
 
         var snapshotSet = snapshotRoutes.Select(s => s.RouteId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         foreach (var live in currentRoutes)
         {
             if (!snapshotSet.Contains(live.RouteId ?? string.Empty))
@@ -259,6 +281,7 @@ public class ConfigDiffService : IConfigDiffService
         }
 
         var snapshotSet = snapshotClusters.Select(s => s.ClusterId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         foreach (var live in currentClusters)
         {
             if (!snapshotSet.Contains(live.ClusterId ?? string.Empty))
@@ -275,7 +298,10 @@ public class ConfigDiffService : IConfigDiffService
 
     #region Private helpers
 
-    /// <summary>Resolves the ReverseProxy section from a config JSON element.</summary>
+    /// <summary>
+    /// Resolves the ReverseProxy section from a config JSON element.
+    /// </summary>
+    /// <param name="config">The config used for config diff.</param>
     private static JsonElement GetReverseProxySection(JsonElement config)
     {
         if (config.ValueKind == JsonValueKind.Object &&
@@ -286,7 +312,11 @@ public class ConfigDiffService : IConfigDiffService
         return default;
     }
 
-    /// <summary>Parses a single snapshot route entry from a JSON element.</summary>
+    /// <summary>
+    /// Parses a single snapshot route entry from a JSON element.
+    /// </summary>
+    /// <param name="route">The route to parse.</param>
+    /// <param name="fallbackRouteId">The fallback route ID to parse.</param>
     private static SnapshotRoute ParseSnapshotRoute(JsonElement route, string? fallbackRouteId)
     {
         var routeId = route.TryGetProperty("routeId", out var rid) ? rid.GetString() ?? string.Empty :
@@ -316,7 +346,14 @@ public class ConfigDiffService : IConfigDiffService
         };
     }
 
-    /// <summary>Builds a diff item object for the diff result list.</summary>
+    /// <summary>
+    /// Builds a diff item object for the diff result list.
+    /// </summary>
+    /// <param name="entityType">The entity type used for config diff.</param>
+    /// <param name="path">The path used for config diff.</param>
+    /// <param name="diffType">The diff type used for config diff.</param>
+    /// <param name="oldValue">The optional old value for this operation.</param>
+    /// <param name="newValue">The optional new value for this operation.</param>
     private static object GetDiffItem(string entityType, string path, string diffType, string? oldValue = null, string? newValue = null)
     {
         return new

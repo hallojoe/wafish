@@ -4,15 +4,25 @@ using System.Globalization;
 
 namespace Wafish.Storage.Sqlite;
 
-/// <summary>SQLite implementation of <see cref="IClusterRepository"/>.</summary>
+/// <summary>
+/// SQLite implementation of <see cref="IClusterRepository"/>.
+/// </summary>
 public sealed class SqliteClusterRepository : IClusterRepository
 {
     private readonly SqliteConnectionFactory _connections;
     private bool _initialized;
     private readonly SemaphoreSlim _initLock = new(1, 1);
 
+    /// <summary>
+    /// Creates an instance of <see cref="SqliteClusterRepository"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="connections">The connections used for SQLite cluster.</param>
     public SqliteClusterRepository(SqliteConnectionFactory connections) => _connections = connections;
 
+    /// <summary>
+    /// Initializes the component on first use.
+    /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async ValueTask EnsureInitializedAsync(CancellationToken ct)
     {
         if (_initialized)
@@ -21,6 +31,7 @@ public sealed class SqliteClusterRepository : IClusterRepository
         }
 
         await _initLock.WaitAsync(ct);
+
         try
         {
             if (_initialized)
@@ -30,9 +41,16 @@ public sealed class SqliteClusterRepository : IClusterRepository
 
             await InitializeAsync(ct);
         }
-        finally { _initLock.Release(); }
+        finally
+        {
+            _initLock.Release();
+        }
     }
 
+    /// <summary>
+    /// Initializes SQLite cluster before its first use.
+    /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async Task InitializeAsync(CancellationToken ct)
     {
         await SqliteRepositoryInitializer.EnsureTableExistsAsync(_connections, "yarp_clusters", ct);
@@ -40,6 +58,7 @@ public sealed class SqliteClusterRepository : IClusterRepository
         _initialized = true;
     }
 
+    /// <inheritdoc/>
     public async Task<ClusterEntity?> GetClusterAsync(string clusterId, CancellationToken ct = default)
     {
         await EnsureInitializedAsync(ct);
@@ -52,6 +71,7 @@ public sealed class SqliteClusterRepository : IClusterRepository
         return await reader.ReadAsync(ct) ? MapCluster(reader) : null;
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<ClusterEntity>> GetAllClustersAsync(CancellationToken ct = default)
     {
         await EnsureInitializedAsync(ct);
@@ -61,6 +81,7 @@ public sealed class SqliteClusterRepository : IClusterRepository
         cmd.CommandText = "SELECT * FROM yarp_clusters ORDER BY cluster_id";
         var list = new List<ClusterEntity>();
         await using var reader = await cmd.ExecuteReaderAsync(ct);
+
         while (await reader.ReadAsync(ct))
         {
             list.Add(MapCluster(reader));
@@ -69,6 +90,7 @@ public sealed class SqliteClusterRepository : IClusterRepository
         return list.AsReadOnly();
     }
 
+    /// <inheritdoc/>
     public async Task SaveClusterAsync(ClusterEntity cluster, CancellationToken ct = default)
     {
         await EnsureInitializedAsync(ct);
@@ -78,12 +100,14 @@ public sealed class SqliteClusterRepository : IClusterRepository
         await SaveOneAsync(conn, null, cluster, ct);
     }
 
+    /// <inheritdoc/>
     public async Task SaveClustersAsync(IEnumerable<ClusterEntity> clusters, CancellationToken ct = default)
     {
         await EnsureInitializedAsync(ct);
         await using var conn = await _connections.CreateConnectionAsync(ct);
         await conn.OpenAsync(ct);
         await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct);
+
         try
         {
             foreach (var c in clusters)
@@ -91,11 +115,17 @@ public sealed class SqliteClusterRepository : IClusterRepository
                 c.UpdatedAt = DateTime.UtcNow;
                 await SaveOneAsync(conn, tx, c, ct);
             }
+
             await tx.CommitAsync(ct);
         }
-        catch { await tx.RollbackAsync(ct); throw; }
+        catch
+        {
+            await tx.RollbackAsync(ct);
+            throw;
+        }
     }
 
+    /// <inheritdoc/>
     public async Task DeleteClusterAsync(string clusterId, CancellationToken ct = default)
     {
         await EnsureInitializedAsync(ct);
@@ -107,6 +137,7 @@ public sealed class SqliteClusterRepository : IClusterRepository
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<DestinationEntity>> GetDestinationsAsync(string clusterId, CancellationToken ct = default)
     {
         await EnsureInitializedAsync(ct);
@@ -117,6 +148,7 @@ public sealed class SqliteClusterRepository : IClusterRepository
         cmd.Parameters.AddWithValue("@cid", clusterId);
         var list = new List<DestinationEntity>();
         await using var reader = await cmd.ExecuteReaderAsync(ct);
+
         while (await reader.ReadAsync(ct))
         {
             list.Add(MapDestination(reader));
@@ -125,12 +157,14 @@ public sealed class SqliteClusterRepository : IClusterRepository
         return list.AsReadOnly();
     }
 
+    /// <inheritdoc/>
     public async Task SaveDestinationsAsync(string clusterId, IEnumerable<DestinationEntity> destinations, CancellationToken ct = default)
     {
         await EnsureInitializedAsync(ct);
         await using var conn = await _connections.CreateConnectionAsync(ct);
         await conn.OpenAsync(ct);
         await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct);
+
         try
         {
             await using (var delCmd = conn.CreateCommand())
@@ -159,11 +193,17 @@ public sealed class SqliteClusterRepository : IClusterRepository
                 cmd.Parameters.AddWithValue("@meta", d.Metadata ?? (object)DBNull.Value);
                 await cmd.ExecuteNonQueryAsync(ct);
             }
+
             await tx.CommitAsync(ct);
         }
-        catch { await tx.RollbackAsync(ct); throw; }
+        catch
+        {
+            await tx.RollbackAsync(ct);
+            throw;
+        }
     }
 
+    /// <inheritdoc/>
     public async Task DeleteDestinationsAsync(string clusterId, CancellationToken ct = default)
     {
         await EnsureInitializedAsync(ct);
@@ -175,6 +215,13 @@ public sealed class SqliteClusterRepository : IClusterRepository
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    /// <summary>
+    /// Saves one for later use.
+    /// </summary>
+    /// <param name="conn">The open database connection used for this operation.</param>
+    /// <param name="tx">The transaction that owns the database changes.</param>
+    /// <param name="c">The c to persist.</param>
+    /// <param name="ct">A token that cancels the write.</param>
     internal static async Task SaveOneAsync(SqliteConnection conn, SqliteTransaction? tx, ClusterEntity c, CancellationToken ct)
     {
         var uid = string.IsNullOrWhiteSpace(c.ClusterUid) ? Guid.NewGuid().ToString("N") : c.ClusterUid;
@@ -201,6 +248,10 @@ public sealed class SqliteClusterRepository : IClusterRepository
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    /// <summary>
+    /// Maps cluster to the form expected by the caller.
+    /// </summary>
+    /// <param name="r">The database reader positioned at the row to map.</param>
     internal static ClusterEntity MapCluster(SqliteDataReader r) => new()
     {
         ClusterUid = ReadString(r, "cluster_uid") ?? Guid.NewGuid().ToString("N"),
@@ -215,18 +266,32 @@ public sealed class SqliteClusterRepository : IClusterRepository
         ConfigJson = ReadString(r, "config_json")
     };
 
+    /// <summary>
+    /// Reads string for the current operation.
+    /// </summary>
+    /// <param name="r">The database reader positioned at the row to map.</param>
+    /// <param name="name">The name used for SQLite cluster.</param>
     private static string? ReadString(SqliteDataReader r, string name)
     {
         var ordinal = r.GetOrdinal(name);
         return r.IsDBNull(ordinal) ? null : r.GetString(ordinal);
     }
 
+    /// <summary>
+    /// Reads date time for the current operation.
+    /// </summary>
+    /// <param name="r">The database reader positioned at the row to map.</param>
+    /// <param name="name">The name used for SQLite cluster.</param>
     private static DateTime? ReadDateTime(SqliteDataReader r, string name)
     {
         var value = ReadString(r, name);
-        return string.IsNullOrEmpty(value) ? null : DateTime.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal);
+        return string.IsNullOrEmpty(value) ? null : DateTime.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
     }
 
+    /// <summary>
+    /// Maps destination to the form expected by the caller.
+    /// </summary>
+    /// <param name="r">The database reader positioned at the row to map.</param>
     internal static DestinationEntity MapDestination(SqliteDataReader r) => new()
     {
         DestinationId = r.GetString(0),

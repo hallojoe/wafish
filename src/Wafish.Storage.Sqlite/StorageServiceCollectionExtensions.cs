@@ -11,6 +11,7 @@ public static class StorageServiceCollectionExtensions
     /// <summary>
     /// Register SQLite storage repositories based on <c>Gateway:Storage</c> configuration section.
     /// </summary>
+    /// <param name="services">The host service collection that receives the registrations.</param>
     public static IServiceCollection AddWafishStorage(this IServiceCollection services)
     {
         Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddSingleton(services, TimeProvider.System);

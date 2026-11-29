@@ -9,9 +9,14 @@ namespace Wafish.Storage;
 /// </summary>
 public interface IDbConnectionFactory
 {
-    /// <summary>Creates a new database connection.</summary>
+    /// <summary>
+    /// Creates a new database connection.
+    /// </summary>
     DbConnection CreateConnection();
 
-    /// <summary>Creates a new database connection (async).</summary>
+    /// <summary>
+    /// Creates a new database connection (async).
+    /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     ValueTask<DbConnection> CreateConnectionAsync(CancellationToken ct = default);
 }

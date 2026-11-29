@@ -13,12 +13,20 @@ public class PresetsController : ControllerBase
 {
     private readonly IPluginConfigurationRepository _repository;
 
+    /// <summary>
+    /// Creates an instance of <see cref="PresetsController"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="repository">The repository used for presets.</param>
     public PresetsController(IPluginConfigurationRepository repository)
     {
         _repository = repository;
     }
 
-    /// <summary>Get all presets, optionally filtered by pluginId.</summary>
+    /// <summary>
+    /// Get all presets, optionally filtered by pluginId.
+    /// </summary>
+    /// <param name="pluginId">The unique ID of the gateway plugin.</param>
+    /// <param name="ct">A token that cancels the read.</param>
     [HttpGet]
     public async Task<IActionResult> GetPresets([FromQuery] string? pluginId, CancellationToken ct)
     {
@@ -43,7 +51,11 @@ public class PresetsController : ControllerBase
         });
     }
 
-    /// <summary>Get a single preset by id.</summary>
+    /// <summary>
+    /// Get a single preset by id.
+    /// </summary>
+    /// <param name="id">The ID used for presets.</param>
+    /// <param name="ct">A token that cancels the read.</param>
     [HttpGet("{id}")]
     public async Task<IActionResult> GetPreset(string id, CancellationToken ct)
     {
@@ -70,7 +82,11 @@ public class PresetsController : ControllerBase
         });
     }
 
-    /// <summary>Save a new preset or update an existing one.</summary>
+    /// <summary>
+    /// Save a new preset or update an existing one.
+    /// </summary>
+    /// <param name="request">The request to persist.</param>
+    /// <param name="ct">A token that cancels the write.</param>
     [HttpPost]
     public async Task<IActionResult> SavePreset([FromBody] SavePresetRequest request, CancellationToken ct)
     {
@@ -100,7 +116,11 @@ public class PresetsController : ControllerBase
         return Ok(new { code = 200, data = new { id = preset.Id }, message = "Preset saved" });
     }
 
-    /// <summary>Delete a preset by id.</summary>
+    /// <summary>
+    /// Delete a preset by id.
+    /// </summary>
+    /// <param name="id">The ID used for presets.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     [HttpDelete("{id}")]
     public async Task<IActionResult> DeletePreset(string id, CancellationToken ct)
     {
@@ -113,7 +133,12 @@ public class PresetsController : ControllerBase
         return Ok(new { code = 200, message = "Preset deleted" });
     }
 
-    /// <summary>Apply a preset to an existing binding.</summary>
+    /// <summary>
+    /// Apply a preset to an existing binding.
+    /// </summary>
+    /// <param name="id">The ID used for presets.</param>
+    /// <param name="request">The request used for presets.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     [HttpPost("{id}/apply")]
     public async Task<IActionResult> ApplyPreset(string id, [FromBody] ApplyPresetRequest request, CancellationToken ct)
     {
@@ -149,6 +174,9 @@ public class PresetsController : ControllerBase
     }
 }
 
+/// <summary>
+/// Carries the input for the save preset request.
+/// </summary>
 public class SavePresetRequest
 {
     public string? Id { get; set; }
@@ -160,6 +188,9 @@ public class SavePresetRequest
     public int SchemaVersion { get; set; }
 }
 
+/// <summary>
+/// Carries the input for the apply preset request.
+/// </summary>
 public class ApplyPresetRequest
 {
     public string? BindingId { get; set; }
