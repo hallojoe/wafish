@@ -58,7 +58,7 @@ public static class ControllerEndpoints
         endpoints.MapPost(prefix + "/enroll", (HttpContext context, ControllerService controller) => AdminAsync(context, DashboardPermission.CredentialManagement,
             async () => await controller.EnrollAsync(await BodyAsync<ControllerEnrollment>(context), DashboardPermissionService.Actor(context), context.RequestAborted)));
         endpoints.MapPost(prefix + "/publish", (HttpContext context, ControllerService controller) => AdminAsync(context, DashboardPermission.ConfigurationWrite,
-            async () => await controller.PublishAsync(await BodyAsync<ControllerPublish>(context), DashboardPermissionService.Actor(context), context.RequestAborted)));
+            async () => await controller.PublishConfigurationAsync(await BodyAsync<ControllerPublish>(context), DashboardPermissionService.Actor(context), context.RequestAborted)));
         endpoints.MapPost(prefix + "/rollout", (HttpContext context, ControllerService controller) => AdminAsync(context, DashboardPermission.ConfigurationWrite,
             async () => await controller.RolloutAsync(await BodyAsync<ControllerRollout>(context), DashboardPermissionService.Actor(context), context.RequestAborted)));
         endpoints.MapPost("/_wafish/management/v1/gateways/{id}/accounts/resolve", async (HttpContext context, string id, ControllerService controller) =>

@@ -8,9 +8,20 @@ async function start() {
   try {
     await loadConsoleBootstrap();
     const { default: App } = await import("./App");
-    root.render(<StrictMode><App /></StrictMode>);
+    root.render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
   } catch (error) {
-    root.render(<main role="alert"><h1>Console connection failed</h1><p>{error instanceof Error ? error.message : "Check the target address."}</p></main>);
+    root.render(
+      <main role="alert">
+        <h1>Console connection failed</h1>
+        <p>
+          {error instanceof Error ? error.message : "Check the target address."}
+        </p>
+      </main>,
+    );
   }
 }
 void start();

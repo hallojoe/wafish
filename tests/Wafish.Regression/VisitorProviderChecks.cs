@@ -62,7 +62,10 @@ internal static class VisitorProviderChecks
                 map: app => app.MapWafishReactUi());
             using var http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, certificate, _, _) => certificates.Trusted(certificate!) });
             var shell = await http.GetStringAsync(new Uri(controller.Address, "/console"));
-            Check(shell.Contains("\"visitorProviders\":true") && shell.Contains("\"controller\":true") && controller.App.Services.GetService<Wafish.Services.WafishProxyConfigProvider>() == null,
+            http.DefaultRequestHeaders.Add("X-Api-Key", ControllerChecks.Fixture.Key);
+            var features = await http.GetStringAsync(new Uri(controller.Address, "/ops/api/console/v1/capabilities"));
+            Check(!shell.Contains("\"visitorProviders\"") && features.Contains("\"visitorProviders\":true") && features.Contains("\"controller\":true") &&
+                controller.App.Services.GetService<Wafish.Services.WafishProxyConfigProvider>() == null,
                 "Controller console lost feature flags or registered proxy services.");
             var service = controller.App.Services.GetRequiredService<VisitorProviderAdministration>();
             var repo = controller.App.Services.GetRequiredService<IVisitorProviderRepository>();

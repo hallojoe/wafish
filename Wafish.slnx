@@ -42,6 +42,7 @@
     <Project Path="src/Wafish/Wafish.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Wafish.Fleet.Host/Wafish.Fleet.Host.csproj" />
     <Project Path="tests/Wafish.Administration.Regression/Wafish.Administration.Regression.csproj" />
     <Project Path="tests/Wafish.ReactUi.Host/Wafish.ReactUi.Host.csproj" />
     <Project Path="tests/Wafish.Regression/Wafish.Regression.csproj" />

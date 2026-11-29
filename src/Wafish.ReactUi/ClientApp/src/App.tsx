@@ -11,7 +11,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider, useTheme } from "next-themes";
 import { Menu, Moon, Sun, LogOut, ChevronRight } from "lucide-react";
 import { WafishMark } from "@/components/wafish-mark";
-import { config, ApiError } from "@/api/client";
+import { config, ApiError, targetLabel } from "@/api/client";
 import { LocaleProvider, useLocale } from "@/locales/i18n";
 import { AuthProvider, useAuth } from "@/components/auth";
 import { Button } from "@/components/ui/button";
@@ -165,9 +165,9 @@ function Shell() {
             <span className="brand-mark">
               <WafishMark className="size-5" />
             </span>
-            <span>{config.identity ?? "Wafish"}</span>
+            <span>{targetLabel()}</span>
           </Link>
-          <span className="environment-label">{t("Administration")}</span>
+          <span className="environment-label">{config.role ?? t("Administration")}</span>
           <div className="header-actions">
             {config.standalone && <a href="/">Switch target</a>}
             <Button
@@ -296,7 +296,7 @@ function Shell() {
             </Routes>
           </Suspense>
           <footer className="workspace-footer">
-            <span>{config.identity ?? "Wafish"}</span>
+            <span>{targetLabel()}</span>
             <span>{t("Manage traffic. Understand every change.")}</span>
           </footer>
         </main>

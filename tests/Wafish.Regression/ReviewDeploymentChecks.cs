@@ -68,6 +68,7 @@ internal static class ReviewDeploymentChecks
             {
                 ["Gateway:Storage:Sqlite:ConnectionString"] = "Data Source=" + Path.Combine(directory, "gateway.db"),
                 ["Gateway:Dashboard:Auth:AuthMode"] = "None",
+                ["Gateway:Dashboard:Auth:JwtSecret"] = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"),
                 ["Gateway:Security:ControlPlane:AllowAnonymousLoopback"] = "true",
                 ["Gateway:Dashboard:RoutePrefix"] = "manage/api",
                 ["Gateway:ReactUi:RoutePrefix"] = "manage/ui"

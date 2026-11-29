@@ -63,6 +63,29 @@ app.Use(async (context, next) =>
         return;
     }
 
+    foreach (var header in context.Request.Headers.Keys.Where(name =>
+        name.Equals("Forwarded", StringComparison.OrdinalIgnoreCase) ||
+        name.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase) ||
+        name.StartsWith("X-Original-", StringComparison.OrdinalIgnoreCase)).ToArray())
+    {
+        context.Request.Headers.Remove(header);
+    }
+
+    context.Response.OnStarting(() =>
+    {
+        if (context.Response.Headers.ContainsKey("Set-Cookie"))
+        {
+            var headers = context.Response.GetTypedHeaders();
+            var cookies = headers.SetCookie;
+            foreach (var cookie in cookies)
+            {
+                // A target session belongs only to its configured console hostname.
+                cookie.Domain = default;
+            }
+            headers.SetCookie = cookies;
+        }
+        return Task.CompletedTask;
+    });
     context.Response.Headers["Referrer-Policy"] = "no-referrer";
     context.Response.Headers["X-Frame-Options"] = "DENY";
     await next();

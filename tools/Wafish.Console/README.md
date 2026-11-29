@@ -2,7 +2,7 @@
 
 Run this ASP.NET Core host to administer multiple trusted gateways and controllers. Publish it with `dotnet publish tools/Wafish.Console -c Release`. The host serves the same compiled UI as the embedded console.
 
-Configure one dedicated HTTPS browser hostname per target. Route those DNS names to this host and configure its Kestrel certificate. Give the host network access to each administration endpoint. The target validates operator credentials. Its TLS certificate must validate on the console host.
+Configure one dedicated HTTPS browser hostname per target. Route those DNS names to this host and configure its Kestrel certificate. Give the host network access to each administration endpoint. The target validates operator credentials. The proxy preserves the public host for origin checks and upstream TLS. The upstream certificate must cover the public console hostname. Include the internal hostname when gateways also connect there. Trust the issuing CA on the console host.
 
 ```json
 {

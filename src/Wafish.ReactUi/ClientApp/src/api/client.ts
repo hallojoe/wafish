@@ -160,7 +160,11 @@ export const idPath = (id: string) => encodeURIComponent(id);
 export async function loadConsoleBootstrap() {
   const login = await api<Pick<AppConfig, "protocol" | "authMode" | "apiKeyHeader" | "webAuthn" | "locale">>(
     "api/console/v1/bootstrap",
-  );
+  ).catch(error => {
+    if (error instanceof ApiError && error.status === 404)
+      throw new Error("This target does not support console protocol 1. Check its version and administration prefix.");
+    throw error;
+  });
   if (login.protocol !== 1 || typeof login.authMode !== "string")
     throw new Error("This target does not support console protocol 1.");
   config.protocol = login.protocol;
@@ -170,8 +174,8 @@ export async function loadConsoleBootstrap() {
   config.locale = login.locale;
 }
 
-export async function loadConsoleCapabilities() {
-  const result = await api<AppConfig>("api/console/v1/capabilities");
+export async function loadConsoleCapabilities(signal?: AbortSignal) {
+  const result = await api<AppConfig>("api/console/v1/capabilities", { signal });
   if (result.protocol !== 1 || typeof result.identity !== "string")
     throw new Error("This target does not support console protocol 1.");
   config.identity = result.identity;
@@ -181,4 +185,11 @@ export async function loadConsoleCapabilities() {
   config.visitorProviders = result.visitorProviders;
   config.ai = result.ai;
   config.mcp = result.mcp;
+}
+
+
+export function targetLabel() {
+  return config.standalone
+    ? [config.identity, window.location.host].filter(Boolean).join(" · ")
+    : config.identity ?? "Wafish";
 }

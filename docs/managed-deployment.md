@@ -173,3 +173,16 @@ The fleet console shows the latest enrollment status and revisions from the cont
 The gateway advertises inspection version 1 during its existing authenticated poll. A compatible controller supplies an inspection ID in its response. A separate collector posts the result using the gateway certificate. Older peers continue configuration polling. An operator can inspect gateway readiness, active route and cluster identifiers, plugin health, five-minute traffic statistics, and the latest 25 request timestamps, response codes, and durations. The gateway limits route, cluster, and plugin lists to 100 entries each. Credentials, request bodies, headers, and raw URLs stay on the gateway.
 
 Open **Fleet → Deployments** to enroll gateways, rotate fingerprints, revoke access, publish a group revision, or assign the latest revision. Select one gateway for a canary. Review the controller name, target list, and expected revision before confirming. To roll back, load a retained revision and publish its configuration as a new revision. Use the credential management workspace for media source changes. A revision conflict keeps the draft available for comparison. Reload controller state before preparing a replacement change.
+
+## Production rollout and recovery
+
+1. Upgrade the controller and standalone gateways to versions that expose the console discovery API. Keep the embedded console available during rollout.
+2. Deploy the standalone console with its trusted target inventory. Configure a dedicated hostname and a TLS certificate for each browser origin.
+3. Register the controller and standalone gateway targets. Configure passkey relying-party IDs and allowed origins before enrolling authenticators.
+4. Upgrade managed gateways one at a time. Compare desired, downloaded, and active revisions after each upgrade. Older gateways can receive deployments while inspection shows unsupported.
+5. Verify one managed gateway through its controller. Restrict the managed gateway network to outbound controller access and its required proxy destinations.
+6. If a gateway rejects a change, compare the active revisions, correct the configuration, and publish a new revision. During a controller outage, gateways use their last saved active configuration.
+
+Run `python3 scripts/test-console-fleet.py` with .NET 10, Node.js 24, Podman, OpenSSL, and curl. It creates isolated operator and gateway networks and removes its containers and certificates afterward. The fixture uses a temporary CA without a revocation service. Production hosts should use their infrastructure CA and revocation policy.
+
+An inspection result belongs to the authenticated operator that requested it. Operators sharing the controller API key share one identity. Configure individual named operator accounts when separate ownership and attribution are required.

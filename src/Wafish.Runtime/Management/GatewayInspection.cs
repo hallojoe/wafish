@@ -81,8 +81,20 @@ internal sealed class GatewayInspectionWorker(ManagedGatewayOptions options, Man
     private async Task<GatewayInspection> CollectAsync(CancellationToken token)
     {
         var collected = DateTimeOffset.UtcNow;
-        var snapshot = services.GetRequiredService<IGatewaySnapshotPublisher>().Current;
-        var report = state.Report;
+        var publisher = services.GetRequiredService<IGatewaySnapshotPublisher>();
+        var gate = GatewayPublicationCoordinator.For(publisher).Gate;
+        await gate.WaitAsync(token);
+        GatewaySnapshot snapshot;
+        GatewayReport report;
+        try
+        {
+            snapshot = publisher.Current;
+            report = state.Report;
+        }
+        finally
+        {
+            gate.Release();
+        }
         var plugins = services.GetRequiredService<IGatewayPluginManager>().GetPluginStates();
         var repository = services.GetService<IProxyLogRepository>();
         var stats = repository == null ? null : await repository.GetStatsAsync(5, token);

@@ -83,10 +83,19 @@ public sealed class ControllerService(IControllerRepository repository, TimeProv
     public Task<ControllerState> PublishAsync(ControllerPublish request, string actor, CancellationToken cancellationToken = default) =>
         PublishCoreAsync(request, actor, false, cancellationToken);
 
+    /// <summary>
+    /// Publishes ordinary configuration while preserving credential-managed settings.
+    /// </summary>
+    /// <param name="request">The operator's group revision and rollout targets.</param>
+    /// <param name="actor">The authenticated operator.</param>
+    /// <param name="cancellationToken">The operation cancellation token.</param>
+    internal Task<ControllerState> PublishConfigurationAsync(ControllerPublish request, string actor, CancellationToken cancellationToken) =>
+        PublishCoreAsync(request, actor, false, cancellationToken, preserveProviders: true);
+
     internal Task<ControllerState> PublishMediaAsync(ControllerPublish request, string actor, CancellationToken cancellationToken) =>
         PublishCoreAsync(request, actor, true, cancellationToken);
 
-    private async Task<ControllerState> PublishCoreAsync(ControllerPublish request, string actor, bool changeMedia, CancellationToken cancellationToken)
+    private async Task<ControllerState> PublishCoreAsync(ControllerPublish request, string actor, bool changeMedia, CancellationToken cancellationToken, bool preserveProviders = false)
     {
         ManagedConfigurationRules.Validate(request.Configuration);
         if (!ManagedConfigurationRules.Id(request.Group))
@@ -99,6 +108,18 @@ public sealed class ControllerService(IControllerRepository repository, TimeProv
         if (group.Revision == 0 && state.Groups.Length >= 100)
         {
             throw new ArgumentException("Group capacity reached.");
+        }
+
+        if (preserveProviders)
+        {
+            var existingProviders = group.Revisions.LastOrDefault()?.Configuration.VisitorProviders;
+            if (request.Configuration.VisitorProviders is { } proposedProviders && !JsonElement.DeepEquals(
+                JsonSerializer.SerializeToElement(existingProviders, ManagedConfigurationRules.Json),
+                JsonSerializer.SerializeToElement(proposedProviders, ManagedConfigurationRules.Json)))
+            {
+                throw new ArgumentException("Use visitor provider management to change visitor profiles.");
+            }
+            request = request with { Configuration = request.Configuration with { VisitorProviders = existingProviders } };
         }
 
         if (!changeMedia)

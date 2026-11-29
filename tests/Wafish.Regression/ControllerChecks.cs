@@ -194,6 +194,11 @@ internal static class ControllerChecks
                 Check(audit.IsSuccessStatusCode, "Audit rejected.");
             using (var publish = await client.PostAsJsonAsync("/ops/api/fleet/publish", new ControllerPublish(1, "production", Config(), ["one"])))
                 Check(publish.IsSuccessStatusCode, "Publication rejected.");
+            var privileged = Config() with { VisitorProviders = Wafish.Plugin.ExternalLogin.VisitorProviderProfiles.Empty };
+            using (var rejected = await client.PostAsJsonAsync("/ops/api/fleet/publish", new ControllerPublish(2, "production", privileged, [])))
+            {
+                Check(rejected.StatusCode == HttpStatusCode.BadRequest, "Generic publication changed credential-managed profiles.");
+            }
             using (var rollout = await client.PostAsJsonAsync("/ops/api/fleet/rollout", new ControllerRollout(2, "production", 1, ["one"])))
                 Check(rollout.IsSuccessStatusCode, "Rollout rejected.");
             using (var staleWrite = await client.PostAsJsonAsync("/ops/api/fleet/rollout", new ControllerRollout(2, "production", 1, ["one"])))
@@ -220,6 +225,80 @@ internal static class ControllerChecks
             options.Auth.Permissions = [Wafish.Dashboard.Infrastructure.Auth.DashboardPermission.Read];
             using (var denied = await client.PostAsJsonAsync("/ops/api/fleet/enroll", new { }))
                 Check(denied.StatusCode == HttpStatusCode.Forbidden, "Permission denied enrollment accepted.");
+        });
+        await run("Controller: inspection ownership, capability negotiation, expiry, and permissions", async () =>
+        {
+            using var certificates = Certificates.Create();
+            var clock = new ReviewReleaseChecks.ManualTime();
+            clock.Advance(DateTimeOffset.UtcNow - clock.GetUtcNow());
+            await using var host = await Fixture.Controller(certificates, services => services.AddSingleton<TimeProvider>(clock));
+            var controller = host.App.Services.GetRequiredService<ControllerService>();
+            var fingerprint = certificates.Client.GetCertHashString(HashAlgorithmName.SHA256);
+            await controller.EnrollAsync(new(0, "one", "prod", [fingerprint], false), "operator");
+            using var client = certificates.Http(host.Address);
+            client.DefaultRequestHeaders.Add("X-Api-Key", Fixture.Key);
+            const string path = "/ops/api/fleet/one/inspections";
+            async Task<JsonElement> StartAsync()
+            {
+                using var response = await client.PostAsJsonAsync(path, new { });
+                response.EnsureSuccessStatusCode();
+                return await response.Content.ReadFromJsonAsync<JsonElement>();
+            }
+            Check((await StartAsync()).GetProperty("status").GetString() == "offline", "Unseen gateway accepted inspection.");
+            await controller.PollAsync("one", certificates.Client, new(1, 0, 0, 0, "waiting"), default);
+            Check((await StartAsync()).GetProperty("status").GetString() == "unsupported", "Legacy gateway accepted inspection.");
+
+            using var poll = new HttpRequestMessage(HttpMethod.Post, "/_wafish/management/v1/gateways/one/poll")
+            {
+                Content = JsonContent.Create(new GatewayReport(1, 0, 0, 0, "waiting", 1))
+            };
+            poll.Headers.Add("Wafish-Inspection-Version", "1");
+            using var polled = await client.SendAsync(poll);
+            polled.EnsureSuccessStatusCode();
+            var ticket = (await StartAsync()).GetProperty("id").GetGuid();
+            Check(ticket == (await StartAsync()).GetProperty("id").GetGuid(), "Duplicate pending request.");
+            var upload = $"/_wafish/management/v1/gateways/one/inspections/{ticket}";
+            using (var invalid = await client.PostAsJsonAsync(upload, new { unknown = 1 }))
+            {
+                Check(invalid.StatusCode == HttpStatusCode.BadRequest, "Inspection accepted an unknown result schema.");
+            }
+            client.DefaultRequestHeaders.Add("Origin", "https://example.test");
+            using (var rejected = await client.PostAsJsonAsync(upload, new { }))
+            {
+                Check(rejected.StatusCode == HttpStatusCode.Forbidden, "Browser result upload accepted.");
+            }
+            client.DefaultRequestHeaders.Remove("Origin");
+            using (var unknown = await client.PostAsJsonAsync(upload.Replace("/one/", "/other/"), new { }))
+            {
+                Check(unknown.StatusCode == HttpStatusCode.Forbidden, "Result accepted for a different gateway.");
+            }
+            using (var withoutCertificate = new HttpClient(new HttpClientHandler
+            {
+                ServerCertificateCustomValidationCallback = (_, certificate, _, _) => certificates.Trusted(certificate!)
+            }) { BaseAddress = host.Address })
+            using (var rejected = await withoutCertificate.PostAsJsonAsync(upload, new { }))
+            {
+                Check(rejected.StatusCode == HttpStatusCode.Unauthorized, "Result accepted without a client certificate.");
+            }
+            var options = host.App.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<DashboardOptions>>().Value;
+            options.Auth.Permissions = [];
+            using (var denied = await client.GetAsync($"{path}/{ticket}"))
+            {
+                Check(denied.StatusCode == HttpStatusCode.Forbidden, "Inspection read permission ignored.");
+            }
+            options.Auth.Permissions = null;
+            options.Auth.AuthorizeRequest = context =>
+            {
+                context.User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
+                    [new System.Security.Claims.Claim("sub", "other-operator")], "test"));
+                return Task.FromResult(true);
+            };
+            var other = await client.GetFromJsonAsync<JsonElement>($"{path}/{ticket}");
+            Check(other.GetProperty("status").GetString() == "expired", "Another operator could read the request.");
+            options.Auth.AuthorizeRequest = null;
+            clock.Advance(TimeSpan.FromMinutes(11));
+            var expired = await client.GetFromJsonAsync<JsonElement>($"{path}/{ticket}");
+            Check(expired.GetProperty("status").GetString() == "expired", "Expired inspection remained visible.");
         });
         await run("Managed gateway: polling, rejected updates, offline restart, durable recovery, and readiness", async () =>
         {
@@ -404,7 +483,7 @@ internal static class ControllerChecks
         /// <param name="directory">The directory used for fixture.</param>
         private static WebApplicationBuilder Builder(string directory)
         {
-            var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
+            var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development", ContentRootPath = directory });
             builder.Logging.ClearProviders();
             builder.Logging.AddConsole().SetMinimumLevel(LogLevel.Warning);
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>

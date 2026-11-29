@@ -33,8 +33,8 @@ const schema = z.object({
 });
 type Login = z.infer<typeof schema>;
 async function checkAccess(signal?: AbortSignal) {
-  await api("api/auth/status", { signal });
-  if (config.protocol) await loadConsoleCapabilities();
+  if (config.protocol) await loadConsoleCapabilities(signal);
+  else await api("api/auth/status", { signal });
 }
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<"loading" | "in" | "out">(() =>
@@ -165,6 +165,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             <WafishMark />
           </div>
           <p className="eyebrow mt-6">Wafish / YARP</p>
+          {config.standalone && <p><a href="/">Switch target</a> · {window.location.host}</p>}
           <h1 className="mt-2 text-3xl font-semibold">{t("Sign in")}</h1>
           <p className="mt-3 text-muted-foreground">
             {t("Use your gateway credentials to continue.")}
