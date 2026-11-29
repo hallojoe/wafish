@@ -78,10 +78,21 @@ const Assistant = lazy(() =>
 );
 const MediaSources = lazy(() => import("@/pages/media-sources").then(m => ({ default: m.MediaSourcesPage })));
 const VisitorProviders = lazy(() => import("@/pages/visitor-providers").then(m => ({ default: m.VisitorProvidersPage })));
-const getNavigation = () => config.controller ? [{ label: "Fleet", path: "/fleet", items: [["Gateways", "gateways"], ["Deployments", "deployments"]] }, { label: "Settings", path: "/settings", items: [
-  ...(config.visitorProviders ? [["Visitor providers", "visitor-providers"]] : []),
-  ...(config.mediaSources ? [["Media sources", "media-sources"]] : []),
-] }] : [
+const getNavigation = () => config.controller ? [
+  {
+    label: "Fleet",
+    path: "/fleet",
+    items: [["Gateways", "gateways"], ["Deployments", "deployments"]],
+  },
+  {
+    label: "Settings",
+    path: "/settings",
+    items: [
+      ...(config.visitorProviders ? [["Visitor providers", "visitor-providers"]] : []),
+      ...(config.mediaSources ? [["Media sources", "media-sources"]] : []),
+    ],
+  },
+].filter(group => group.items.length > 0) : [
   { label: "Overview", path: "/", items: [] },
   {
     label: "Configuration",
