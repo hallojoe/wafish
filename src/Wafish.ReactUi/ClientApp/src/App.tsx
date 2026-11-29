@@ -74,8 +74,12 @@ const Integrations = lazy(() =>
 const Assistant = lazy(() =>
   import("@/pages/assistant").then((m) => ({ default: m.AssistantPage })),
 );
+const MediaSources = lazy(() => import("@/pages/media-sources").then(m => ({ default: m.MediaSourcesPage })));
 const VisitorProviders = lazy(() => import("@/pages/visitor-providers").then(m => ({ default: m.VisitorProvidersPage })));
-const navigation = config.controller ? [{ label: "Visitor providers", path: "/", items: [] }] : [
+const navigation = config.controller ? [{ label: "Settings", path: "/settings", items: [
+  ...(config.visitorProviders ? [["Visitor providers", "visitor-providers"]] : []),
+  ...(config.mediaSources ? [["Media sources", "media-sources"]] : []),
+] }] : [
   { label: "Overview", path: "/", items: [] },
   {
     label: "Configuration",
@@ -114,6 +118,7 @@ const navigation = config.controller ? [{ label: "Visitor providers", path: "/",
       ["System", "system"],
       ["Notifications", "notifications"],
       ["Account", "account"],
+      ...(config.mediaSources ? [["Media sources", "media-sources"]] : []),
       ...(config.visitorProviders ? [["Visitor providers", "visitor-providers"]] : []),
       ...(config.ai ? [["AI configuration", "integrations"]] : []),
     ],
@@ -239,7 +244,8 @@ function Shell() {
         <main id="main" tabIndex={-1} ref={main} className="main-content">
           <Suspense fallback={<div role="status">{t("Loading")}</div>}>
             <Routes>
-              <Route path="/" element={config.controller ? <VisitorProviders /> : <Overview />} />
+              <Route path="/" element={config.controller ? (config.mediaSources && !config.visitorProviders ? <MediaSources /> : <VisitorProviders />) : <Overview />} />
+              {config.mediaSources && <Route path="/settings/media-sources" element={<MediaSources />} />}
               {config.visitorProviders && <Route path="/settings/visitor-providers" element={<VisitorProviders />} />}
               <Route
                 path="/configuration/routes"

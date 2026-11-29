@@ -43,6 +43,7 @@ if (args is ["--migration-crash", var database, var ready])
 }
 
 var registry = new RegressionCaseRegistry(report);
+await registry.DefineGroupAsync("media", MediaChecks.RunAsync);
 await registry.DefineGroupAsync("external-login", ExternalLoginChecks.RunAsync);
 await registry.DefineGroupAsync("visitor-logout", VisitorLogoutChecks.RunAsync);
 await registry.DefineGroupAsync("controller", ControllerChecks.RunAsync);

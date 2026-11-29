@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Description>Wafish.Plugin.Media read-only media delivery for Wafish.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../Wafish/Wafish.csproj" />
+    <InternalsVisibleTo Include="Wafish.Runtime" />
+    <InternalsVisibleTo Include="Wafish.Administration" />
+    <InternalsVisibleTo Include="Wafish.Plugin.Media.S3" />
+    <InternalsVisibleTo Include="Wafish.Plugin.Media.AzureBlob" />
+    <InternalsVisibleTo Include="Wafish.Regression" />
+  </ItemGroup>
+</Project>

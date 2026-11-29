@@ -39,6 +39,7 @@ public static class StorageServiceCollectionExtensions
         services.AddSingleton<IPluginRuntimeStateRepository, SqlitePluginRuntimeStateRepository>();
         services.AddSingleton<ILogSettingsRepository, SqliteLogSettingsRepository>();
         services.AddSingleton<IOperatorViewRepository, SqliteOperatorViewRepository>();
+        services.AddSingleton<IMediaSourceRepository, SqliteMediaSourceRepository>();
         services.AddSingleton<IControllerRepository, SqliteControllerRepository>();
         Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddSingleton<IVisitorProviderRepository, SqliteVisitorProviderRepository>(services);
         Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddSingleton<IVisitorAccountRepository, SqliteVisitorAccountRepository>(services);

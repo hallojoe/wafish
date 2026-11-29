@@ -518,7 +518,7 @@ internal sealed class InternalRouteExecutor(IServiceProvider services, IGatewayS
             using var preparationCancellation = CancellationTokenSource.CreateLinkedTokenSource(_cancel.Token, cancellationToken);
             preparationCancellation.Token.ThrowIfCancellationRequested();
             var call = request.Call;
-            if (!_generation.Routes.TryGetValue(call.RouteUid, out var route) || route.Route.Config.Metadata?.ContainsKey("wafish:request-aggregation") == true ||
+            if (!_generation.Routes.TryGetValue(call.RouteUid, out var route) || route.Route.Config.Metadata?.ContainsKey("wafish:media") == true || route.Route.Config.Metadata?.ContainsKey("wafish:request-aggregation") == true ||
                 _generation.Snapshot.RouteExecutionPlans[route.Route.Config.RouteId].TryGet("redirect", out _))
             {
                 throw new InternalRouteException(400, "invalid_child_route");

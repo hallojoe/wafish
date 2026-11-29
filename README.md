@@ -88,6 +88,8 @@ See [package boundaries and hosting APIs](docs/architecture.md).
 
 ---
 
+Serve private S3 objects and Azure blobs through [named media sources](docs/media.md).
+
 ## Highlights
 
 - **Plugin architecture** — 16 first-party plugins provide request policies, redirects, metrics, logs, and service discovery.

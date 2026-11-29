@@ -80,7 +80,13 @@ public sealed class ControllerService(IControllerRepository repository, TimeProv
     /// <param name="request">The request used for controller.</param>
     /// <param name="actor">The actor used for controller.</param>
     /// <param name="cancellationToken">A token that cancels the operation.</param>
-    public async Task<ControllerState> PublishAsync(ControllerPublish request, string actor, CancellationToken cancellationToken = default)
+    public Task<ControllerState> PublishAsync(ControllerPublish request, string actor, CancellationToken cancellationToken = default) =>
+        PublishCoreAsync(request, actor, false, cancellationToken);
+
+    internal Task<ControllerState> PublishMediaAsync(ControllerPublish request, string actor, CancellationToken cancellationToken) =>
+        PublishCoreAsync(request, actor, true, cancellationToken);
+
+    private async Task<ControllerState> PublishCoreAsync(ControllerPublish request, string actor, bool changeMedia, CancellationToken cancellationToken)
     {
         ManagedConfigurationRules.Validate(request.Configuration);
         if (!ManagedConfigurationRules.Id(request.Group))
@@ -93,6 +99,17 @@ public sealed class ControllerService(IControllerRepository repository, TimeProv
         if (group.Revision == 0 && state.Groups.Length >= 100)
         {
             throw new ArgumentException("Group capacity reached.");
+        }
+
+        if (!changeMedia)
+        {
+            var existing = group.Revisions.LastOrDefault()?.Configuration.MediaSources;
+            if (request.Configuration.MediaSources is { } proposed && !proposed.SequenceEqual(existing ?? []))
+            {
+                throw new ArgumentException("Use credential management to change media sources.");
+            }
+            request = request with { Configuration = request.Configuration with { MediaSources = existing } };
+            ManagedConfigurationRules.Validate(request.Configuration);
         }
 
         var revision = new ManagedRevision(group.Id, checked(group.Revision + 1), request.Configuration);

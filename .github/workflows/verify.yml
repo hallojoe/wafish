@@ -39,6 +39,14 @@ jobs:
       - run: dotnet run --project tests/Wafish.Regression -c Release --no-build -- --storage
         env:
           WAFISH_TEST_REPORT: artifacts/test-results/storage.json
+      - name: Verify media providers against local emulators
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/media-python"
+          "$RUNNER_TEMP/media-python/bin/pip" install 'moto[server]==5.1.17'
+          npm install --prefix "$RUNNER_TEMP/media-node" azurite@3.38.0
+          PATH="$RUNNER_TEMP/media-python/bin:$RUNNER_TEMP/media-node/node_modules/.bin:$PATH" python scripts/test-media-emulators.py
       - name: Verify exact package version
         shell: bash
         run: python scripts/verify-packages.py --version "$PACKAGE_VERSION"

@@ -49,6 +49,9 @@ Arrows show main dependencies or labeled runtime relationships, not every projec
 | `Wafish.Plugin.Aggregation` | Bounded parallel JSON aggregation through internal child routes. | [README](../src/Wafish.Plugin.Aggregation/README.md) · [AGENTS](../src/Wafish.Plugin.Aggregation/AGENTS.md) |
 | `Wafish.Plugin.ClaimsTransform` | Authenticated claims to downstream headers, queries, and paths. | [README](../src/Wafish.Plugin.ClaimsTransform/README.md) · [AGENTS](../src/Wafish.Plugin.ClaimsTransform/AGENTS.md) |
 | `Wafish.Plugin.ExternalLogin` | Visitor OIDC login, Redis sessions, and API token forwarding. | [README](../src/Wafish.Plugin.ExternalLogin/README.md) |
+| `Wafish.Plugin.Media` | The route-scoped `media` plugin serves files from named storage sources. | [README](../src/Wafish.Plugin.Media/README.md) |
+| `Wafish.Plugin.Media.S3` | The S3 provider reads private objects for the `media` plugin. | [README](../src/Wafish.Plugin.Media.S3/README.md) |
+| `Wafish.Plugin.Media.AzureBlob` | The Azure Blob provider reads private blobs for the `media` plugin. | [README](../src/Wafish.Plugin.Media.AzureBlob/README.md) |
 | `Wafish.Plugin.Redirect` | Route redirects and HTTPS enforcement, including routes without clusters. | [README](../src/Wafish.Plugin.Redirect/README.md) · [AGENTS](../src/Wafish.Plugin.Redirect/AGENTS.md) |
 | `Wafish.Plugin.Compression` | This plugin compresses eligible route responses with Gzip or Brotli. Its binding ID is `compression`. | [README](../src/Wafish.Plugin.Compression/README.md) · [AGENTS](../src/Wafish.Plugin.Compression/AGENTS.md) |
 | `Wafish.Plugin.Metrics` | This project supplies the `traffic-metrics` and `cluster-metrics` plugins with shared request measurements. | [README](../src/Wafish.Plugin.Metrics/README.md) · [AGENTS](../src/Wafish.Plugin.Metrics/AGENTS.md) |

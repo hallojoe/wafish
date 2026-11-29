@@ -30,6 +30,7 @@ import {
   parseObject,
 } from "@/components/workspace";
 import { SchemaFields, schemaDefaults } from "@/components/schema-fields";
+import { MediaBindingEditor } from "@/components/media-binding-editor";
 import { ExternalLoginEditor } from "@/components/external-login-editor";
 import { RedirectPreview } from "@/components/redirect-preview";
 import { ObjectEditor } from "@/components/json-form";
@@ -458,7 +459,9 @@ export function BindingsPage() {
               </div>
               <details>
                 <summary>{t("Common fields")}</summary>
-                {editor.pluginId === "external-login" ? (
+                {editor.pluginId === "media" ? (
+                  <MediaBindingEditor value={text(editor.configJson)} onChange={(value) => update("configJson", value)} />
+                ) : editor.pluginId === "external-login" ? (
                   <ExternalLoginEditor
                     schema={schema}
                     value={text(editor.configJson)}

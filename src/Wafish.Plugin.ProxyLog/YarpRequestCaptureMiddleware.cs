@@ -141,6 +141,11 @@ public sealed class YarpRequestCaptureMiddleware
                 : new HeaderList();
 
 
+            // Signed storage URLs grant direct access until expiry. Drop them even during a route change.
+            responseHeaders?.RemoveAll(header => header.Key.Equals("Location", StringComparison.OrdinalIgnoreCase) &&
+                (header.Value.Contains("sig=", StringComparison.OrdinalIgnoreCase) ||
+                 header.Value.Contains("X-Amz-Signature=", StringComparison.OrdinalIgnoreCase)));
+
             // ── Phase 6: Build and store log entries ──
             _capture.CaptureLogEntry(
                 context, proxyFeature, upstreamPath, routeId, clusterId,

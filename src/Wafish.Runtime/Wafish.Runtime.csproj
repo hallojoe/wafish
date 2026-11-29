@@ -26,6 +26,7 @@
     <ProjectReference Include="../Wafish.Plugin.RouteAuthorization/Wafish.Plugin.RouteAuthorization.csproj" />
     <ProjectReference Include="../Wafish.Plugin.Aggregation/Wafish.Plugin.Aggregation.csproj" />
     <ProjectReference Include="../Wafish.Plugin.ClaimsTransform/Wafish.Plugin.ClaimsTransform.csproj" />
+    <ProjectReference Include="../Wafish.Plugin.Media/Wafish.Plugin.Media.csproj" />
     <ProjectReference Include="../Wafish.Plugin.Redirect/Wafish.Plugin.Redirect.csproj" />
   </ItemGroup>
 </Project>

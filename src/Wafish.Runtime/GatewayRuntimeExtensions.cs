@@ -230,6 +230,7 @@ public static class GatewayRuntimeExtensions
         services.AddSingleton(provider => (PluginRuntimeDomainManager)provider.GetRequiredService<IPluginRuntimeDomainManager>());
         services.AddSingleton<IPluginDrainDiagnostics>(provider => provider.GetRequiredService<PluginRuntimeDomainManager>());
         services.AddSingleton<IPluginActivationPreviewService>(provider => provider.GetRequiredService<PluginRuntimeDomainManager>());
+        services.AddHostedService<Management.LocalMediaSourceRestore>();
         services.AddHostedService<PluginRuntimeDomainInitializer>();
         services.AddSingleton<IPluginActivationState>(provider => provider.GetRequiredService<GatewayPluginManager>());
         services.AddSingleton<GatewayPluginExecutionPlanProvider>();
@@ -278,7 +279,7 @@ public static class GatewayRuntimeExtensions
         {
             endpoints.ServiceProvider.GetService<RoutePolicyPipelineSupport>()?.Disable();
             if (endpoints.ServiceProvider.GetService<IGatewaySnapshotPublisher>()?.Current.Routes.Any(r =>
-                r.Metadata?.ContainsKey("wafish:request-aggregation") == true || r.Metadata?.ContainsKey("wafish:route-authorization") == true || r.Metadata?.ContainsKey("wafish:claims-transform") == true || r.Metadata?.ContainsKey("wafish:external-login") == true) == true)
+                r.Metadata?.ContainsKey("wafish:media") == true || r.Metadata?.ContainsKey("wafish:request-aggregation") == true || r.Metadata?.ContainsKey("wafish:route-authorization") == true || r.Metadata?.ContainsKey("wafish:claims-transform") == true || r.Metadata?.ContainsKey("wafish:external-login") == true) == true)
             {
                 throw new InvalidOperationException("Active endpoint policies require the built-in proxy pipeline.");
             }
@@ -309,7 +310,7 @@ public static class GatewayRuntimeExtensions
                 var forward = endpoint.RequestDelegate!;
                 endpoint.RequestDelegate = context => RouteAuthorizationMiddleware.InvokeAsync(context, authorized =>
                     ClaimsTransformProvider.InvokeAsync(authorized, inner => inner.RequestServices.GetRequiredService<PluginRuntimeDomainManager>()
-                        .InvokeAggregationPipelineAsync(inner, aggregate => aggregate.RequestServices.GetRequiredService<PluginRuntimeDomainManager>()
+                        .InvokeTerminalRoutePipelineAsync(inner, aggregate => aggregate.RequestServices.GetRequiredService<PluginRuntimeDomainManager>()
                             .InvokeRedirectPipelineAsync(aggregate, forward))));
             });
         }

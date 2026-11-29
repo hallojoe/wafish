@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory(prefix='wafish-package-consumers-') as temporar
    for name in archive.namelist():
     if name.startswith('lib/net10.0/') and name.endswith('.dll'):(assemblies/Path(name).name).write_bytes(archive.read(name))
  run(['dotnet','run','--project',str(root/'tests/Wafish.PackageChecks'),'-c','Release','--',str(assemblies),str(root/'tests/contracts/public-api'),'--version',version]+(['--update'] if args.update_api else []),cwd=root)
- for profile,extra in [('runtime',[]),('admin',['Wafish.Administration']),('ui',['Wafish.ReactUi'])]:
+ for profile,extra in [('runtime',[]),('admin',['Wafish.Administration']),('ui',['Wafish.ReactUi']),('s3',['Wafish.Plugin.Media.S3']),('azureblob',['Wafish.Plugin.Media.AzureBlob'])]:
   work=temp/profile;work.mkdir();shutil.copyfile(root/'tests/PackageConsumer/Program.cs',work/'Program.cs')
   refs=''.join(f'<PackageReference Include="{name}" Version="{version}" />' for name in ['Wafish.Runtime','Wafish.Storage.Sqlite']+extra)
   (work/'Consumer.csproj').write_text(f'<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><DefineConstants>{profile.upper()}</DefineConstants></PropertyGroup><ItemGroup>{refs}</ItemGroup></Project>')

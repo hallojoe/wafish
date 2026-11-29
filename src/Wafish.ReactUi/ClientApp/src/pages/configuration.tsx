@@ -363,7 +363,7 @@ export function ConfigurationPage({ kind }: { kind: "routes" | "clusters" }) {
                       </Field>
                       <Field label="Cluster">
                         <p className="text-sm text-muted-foreground">
-                          Without a cluster, an active redirect can handle
+                          Without a cluster, an active redirect or media binding can handle
                           requests. Other requests return 503.
                         </p>
                         <select

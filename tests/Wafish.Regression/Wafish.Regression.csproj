@@ -20,6 +20,8 @@
     <None Update="fixtures/storage/*.db" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../../src/Wafish.Plugin.Media.AzureBlob/Wafish.Plugin.Media.AzureBlob.csproj" />
+    <ProjectReference Include="../../src/Wafish.Plugin.Media.S3/Wafish.Plugin.Media.S3.csproj" />
     <ProjectReference Include="../Wafish.ReactUi.Host/Wafish.ReactUi.Host.csproj" />
     <ProjectReference Include="../Fixtures/Wafish.CollectiblePlugin/Wafish.CollectiblePlugin.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../tools/Wafish.Storage.Tool/Wafish.Storage.Tool.csproj" ReferenceOutputAssembly="false" />

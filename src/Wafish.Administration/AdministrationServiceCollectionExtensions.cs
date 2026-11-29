@@ -48,6 +48,7 @@ public static partial class AdministrationServiceCollectionExtensions
             return services;
         }
         services.AddSingleton<AdministrationMarker>();
+        services.AddSingleton<Management.MediaSourceAdministration>();
         services.AddSingleton<Wafish.Dashboard.Infrastructure.Diagnostics.DiagnosticBundleService>();
         var features = new AdministrationFeatures();
         services.AddSingleton(features);
