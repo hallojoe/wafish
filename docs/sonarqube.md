@@ -97,7 +97,7 @@ Configure these GitHub repository settings:
 
 A local Aspire URL is not reachable from GitHub-hosted runners.
 Use a reachable server for CI. The workflow does not expose your local server or provision remote infrastructure.
-Community Build analysis uses the main branch. Pushes and pull requests run only the `Build` workflow.
+Community Build analysis uses the main branch. Pull requests, pushes to `main`, and tag pushes run only the `Build` workflow.
 Quality-gate failures fail the analysis job. This post-push check does not itself prevent merges.
 The workflow uploads coverage but never uploads the scanner working directory.
 

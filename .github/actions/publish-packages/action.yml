@@ -77,23 +77,25 @@ runs:
       with:
         user: ${{ inputs.nuget-user }}
     - name: Publish to NuGet.org
+      id: push-nuget
       if: inputs.dry-run != 'true' && inputs.registry != 'github'
       shell: bash
       env:
         PUBLISH_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
       run: bash scripts/push-packages.sh nuget
     - name: Publish to GitHub Packages
+      id: push-github
       if: inputs.dry-run != 'true' && inputs.registry != 'nuget'
       shell: bash
       env:
         PUBLISH_API_KEY: ${{ inputs.github-token }}
       run: bash scripts/push-packages.sh github
     - name: Verify published NuGet payloads
-      if: inputs.dry-run != 'true' && inputs.registry != 'github'
+      if: ${{ !cancelled() && steps.push-nuget.outcome == 'success' }}
       shell: bash
-      run: python3 scripts/verify-publication.py --registry nuget
+      run: python3 scripts/verify-publication.py --registry nuget --timeout 900
     - name: Verify published GitHub payloads
-      if: inputs.dry-run != 'true' && inputs.registry != 'nuget'
+      if: ${{ !cancelled() && steps.push-github.outcome == 'success' }}
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github-token }}
