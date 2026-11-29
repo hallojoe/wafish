@@ -1,6 +1,7 @@
 export type JsonObject = Record<string, unknown>;
 export interface AppConfig {
   protocol?: number;
+  standalone?: boolean;
   identity?: string;
   role?: string;
   uiBase: string;

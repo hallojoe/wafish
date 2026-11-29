@@ -167,6 +167,7 @@ function Shell() {
           </Link>
           <span className="environment-label">{t("Administration")}</span>
           <div className="header-actions">
+            {config.standalone && <a href="/">Switch target</a>}
             <Button
               variant="ghost"
               size="icon"

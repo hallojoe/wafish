@@ -65,14 +65,34 @@ public static class ReactUiExtensions
             throw new InvalidOperationException("React UI and administration API prefixes must be different.");
         }
 
+        return MapShell(endpoints, uiBase, apiBase, context =>
+            context.RequestServices.GetRequiredService<ControlPlaneAccessPolicy>().IsAllowed(context, dashboard.Auth.AuthMode == DashboardAuthMode.None), false);
+    }
+
+    /// <summary>
+    /// Serves the console assets in a standalone host with a same-origin administration proxy.
+    /// </summary>
+    /// <param name="endpoints">The host with a trusted target selector and proxy.</param>
+    public static IEndpointRouteBuilder MapStandaloneWafishConsole(this IEndpointRouteBuilder endpoints)
+        => MapShell(endpoints, "/console", "/wafish", _ => true, true);
+
+    /// <summary>
+    /// Serves the embedded files and supplies browser paths for this host.
+    /// </summary>
+    /// <param name="endpoints">The host route builder.</param>
+    /// <param name="uiBase">The local console prefix.</param>
+    /// <param name="apiBase">The local administration prefix.</param>
+    /// <param name="allowed">The shell access check.</param>
+    /// <param name="standalone">Whether the host provides a target picker.</param>
+    private static IEndpointRouteBuilder MapShell(IEndpointRouteBuilder endpoints, string uiBase, string apiBase, Func<HttpContext, bool> allowed, bool standalone)
+    {
         var assembly = typeof(ReactUiExtensions).Assembly;
         var contentTypes = new FileExtensionContentTypeProvider();
         var assets = assembly.GetManifestResourceNames().Where(n => n.StartsWith("ReactUi/", StringComparison.Ordinal))
             .ToDictionary(n => n["ReactUi/".Length..].Replace('\\', '/'), n => n, StringComparer.Ordinal);
         endpoints.MapGet(uiBase + "/version", (HttpContext context) =>
         {
-            var policy = context.RequestServices.GetRequiredService<ControlPlaneAccessPolicy>();
-            if (!policy.IsAllowed(context, dashboard.Auth.AuthMode == DashboardAuthMode.None))
+            if (!allowed(context))
             {
                 return Results.StatusCode(403);
             }
@@ -97,8 +117,7 @@ public static class ReactUiExtensions
 
         async Task Shell(HttpContext context)
         {
-            var policy = context.RequestServices.GetRequiredService<ControlPlaneAccessPolicy>();
-            if (!policy.IsAllowed(context, dashboard.Auth.AuthMode == DashboardAuthMode.None))
+            if (!allowed(context))
             {
                 context.Response.StatusCode = 403;
                 return;
@@ -113,6 +132,7 @@ public static class ReactUiExtensions
             var configuration = JsonSerializer.Serialize(new
             {
                 protocol = 1,
+                standalone,
                 uiBase = context.Request.PathBase.Add(new PathString(uiBase)).ToUriComponent(),
                 apiBase = context.Request.PathBase.Add(new PathString(apiBase)).ToUriComponent(),
                 build = ReactUiBuildInfo.Current

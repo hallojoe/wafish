@@ -107,3 +107,5 @@ Set `EnableTelemetryDiagnostics=true` to print registration reports in each samp
 The switch includes the optional second gateway and discovery catalog. It defaults to false.
 Reports omit configuration values and describe sample registration, not collector connectivity.
 See [inspection and verification](../docs/telemetry-configuration.md).
+
+The separate `console` resource connects to the primary gateway. Its root page opens the target picker. The gateway also retains its embedded console.
