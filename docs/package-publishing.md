@@ -209,4 +209,4 @@ Publication workflows now download each uploaded package from the selected regis
 They compare every payload file with the staged package, excluding repository signatures.
 Registry verification reports retain the downloaded hashes and source commit.
 GitHub verification uses the workflow token, so a local token with package access is unnecessary.
-NuGet indexing delays are retried for up to five minutes. A mismatch fails publication verification.
+The workflow retries NuGet downloads for up to 15 minutes. Each registry check runs after its upload succeeds, even if the other registry check fails. A payload mismatch fails verification immediately.

@@ -84,6 +84,7 @@ def verify(directory, registry, owner='', token='', timeout=300):
     if not expected:
         raise ValueError('No packages selected')
     verified = {}
+    last_errors = {}
     deadline = time.monotonic() + timeout
     while expected:
         for name in list(expected):
@@ -94,8 +95,10 @@ def verify(directory, registry, owner='', token='', timeout=300):
             except urllib.error.HTTPError as error:
                 if error.code not in (404, 408, 429) and error.code < 500:
                     raise ValueError(f'{registry} rejected package verification with HTTP {error.code}') from None
+                last_errors[name] = f'HTTP {error.code}'
                 continue
-            except (urllib.error.URLError, TimeoutError):
+            except (urllib.error.URLError, TimeoutError) as error:
+                last_errors[name] = type(error).__name__
                 continue
             if payload(data) != expected[name]:
                 raise ValueError(f'Published package content differs: {name}')
@@ -104,7 +107,8 @@ def verify(directory, registry, owner='', token='', timeout=300):
             print(f'Verified {registry}: {name} {version}')
         if expected:
             if time.monotonic() >= deadline:
-                raise ValueError('Published packages did not become available: ' + ', '.join(sorted(expected)))
+                pending = ', '.join(f'{name} ({last_errors[name]})' for name in sorted(expected))
+                raise ValueError('Published packages did not become available: ' + pending)
             time.sleep(10)
     report = {'registry': registry, 'version': version, 'commit': manifest['commit'], 'packages': verified,
               'comparison': 'Every package payload file matched; repository signatures excluded'}
