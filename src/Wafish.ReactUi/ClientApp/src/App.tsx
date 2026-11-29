@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/sheet";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+const Deployments = lazy(() => import("@/pages/fleet-deployments").then(m => ({ default: m.FleetDeploymentsPage })));
 const Fleet = lazy(() => import("@/pages/fleet").then(m => ({ default: m.FleetPage })));
 const Overview = lazy(() =>
   import("@/pages/observe").then((m) => ({ default: m.OverviewPage })),
@@ -77,7 +78,7 @@ const Assistant = lazy(() =>
 );
 const MediaSources = lazy(() => import("@/pages/media-sources").then(m => ({ default: m.MediaSourcesPage })));
 const VisitorProviders = lazy(() => import("@/pages/visitor-providers").then(m => ({ default: m.VisitorProvidersPage })));
-const getNavigation = () => config.controller ? [{ label: "Fleet", path: "/", items: [] }, { label: "Settings", path: "/settings", items: [
+const getNavigation = () => config.controller ? [{ label: "Fleet", path: "/fleet", items: [["Gateways", "gateways"], ["Deployments", "deployments"]] }, { label: "Settings", path: "/settings", items: [
   ...(config.visitorProviders ? [["Visitor providers", "visitor-providers"]] : []),
   ...(config.mediaSources ? [["Media sources", "media-sources"]] : []),
 ] }] : [
@@ -248,8 +249,11 @@ function Shell() {
           <Suspense fallback={<div role="status">{t("Loading")}</div>}>
             <Routes>
               <Route path="/" element={config.controller ? <Fleet /> : <Overview />} />
+              {config.controller && <Route path="/fleet/gateways" element={<Fleet />} />}
+              {config.controller && <Route path="/fleet/deployments" element={<Deployments />} />}
               {config.mediaSources && <Route path="/settings/media-sources" element={<MediaSources />} />}
               {config.visitorProviders && <Route path="/settings/visitor-providers" element={<VisitorProviders />} />}
+              {!config.controller && <>
               <Route
                 path="/configuration/routes"
                 element={<Configuration key="routes" kind="routes" />}
@@ -279,6 +283,7 @@ function Shell() {
               <Route path="/settings/account" element={<Account />} />
               <Route path="/settings/integrations" element={<Integrations />} />
               <Route path="/assistant" element={<Assistant />} />
+              </>}
               <Route
                 path="*"
                 element={
