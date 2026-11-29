@@ -327,6 +327,12 @@ internal static class ControllerChecks
                     var status = gateway.App.Services.GetRequiredService<ManagedGatewayState>();
                     await Until(() => status.Ready);
                     Check(status.Report.Active == 1, "Poll did not activate revision.");
+                    using var publicCertificate = X509CertificateLoader.LoadCertificate(identity.Client.RawData);
+                    await Reject<InvalidOperationException>(() =>
+                    {
+                        using var client = GatewayInspectionWorker.CreateClient(gateway.App.Services.GetRequiredService<ManagedGatewayOptions>(), publicCertificate);
+                        return Task.CompletedTask;
+                    });
                     Check(gateway.App.Services.GetRequiredService<IGatewaySnapshotPublisher>().Current.Routes.Single().Match.Path == "/managed", "Compiled route missing.");
                     var activator = gateway.App.Services.GetRequiredService<ManagedGatewayActivator>();
                     await Reject<ArgumentException>(() => activator.ApplyAsync(new("wrong", 2, Config()), true, default));
@@ -338,6 +344,15 @@ internal static class ControllerChecks
                     Check((await proxy.GetAsync("/ready")).IsSuccessStatusCode, "Active configuration is not ready.");
                     using var admin = identity.Http(controller.Address);
                     admin.DefaultRequestHeaders.Add("X-Api-Key", Fixture.Key);
+                    var logs = gateway.App.Services.GetRequiredService<IProxyLogRepository>();
+                    await logs.WriteBatchAsync([new()
+                    {
+                        Timestamp = DateTime.UtcNow.ToString("O"),
+                        EventType = "ProxyResponse",
+                        StatusCode = 503,
+                        ElapsedMs = 23,
+                        UpstreamPath = "/private-inspection-marker"
+                    }], [new() { ResponseBody = "private-inspection-marker" }]);
                     using var requested = await admin.PostAsJsonAsync("/ops/api/fleet/one/inspections", new { });
                     using var ticket = JsonDocument.Parse(await requested.Content.ReadAsStringAsync());
                     var inspectionId = ticket.RootElement.GetProperty("id").GetGuid();
@@ -350,6 +365,12 @@ internal static class ControllerChecks
                             var snapshot = reply.RootElement.GetProperty("result");
                             Check(snapshot.GetProperty("activeRevision").GetInt64() == 1 &&
                                 snapshot.GetProperty("routes")[0].GetProperty("route").GetString() == "route", "Wrong managed inspection.");
+                            var entry = snapshot.GetProperty("recentLogs").EnumerateArray().Single(log => log.GetProperty("statusCode").GetInt32() == 503);
+                            Check(entry.GetProperty("elapsedMs").GetDouble() == 23 && entry.EnumerateObject().Count() == 3,
+                                "Inspection log did not contain only the timestamp, status code, and duration.");
+                            Check(snapshot.GetProperty("lastFiveMinutes").GetProperty("errors").GetInt64() >= 1 &&
+                                !snapshot.GetRawText().Contains("private-inspection-marker", StringComparison.Ordinal),
+                                "Inspection lost aggregate traffic or exposed private request data.");
                             inspected = true;
                         }
                         else
