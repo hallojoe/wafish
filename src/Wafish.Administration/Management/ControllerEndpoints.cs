@@ -27,6 +27,7 @@ public static class ControllerEndpoints
         MediaSourceEndpoints.Map(endpoints);
         endpoints.MapWafishVisitorProviders();
         var prefix = "/" + endpoints.ServiceProvider.GetRequiredService<IOptions<DashboardOptions>>().Value.RoutePrefix.Trim('/') + "/api/fleet";
+        InspectionEndpoints.Map(endpoints, prefix);
         endpoints.MapGet(prefix, (HttpContext context, ControllerService controller) => AdminAsync(context, DashboardPermission.Read,
             async () => await controller.ReadAsync(context.RequestAborted)));
         endpoints.MapGet(prefix + "/status", (HttpContext context, ControllerService controller, TimeProvider clock) => AdminAsync(context, DashboardPermission.Read,
@@ -152,7 +153,13 @@ public static class ControllerEndpoints
             {
                 // Require enrollment before reading attacker-controlled bodies. TLS must validate the certificate chain.
                 controller.Authenticate(await controller.ReadAsync(context.RequestAborted), id, certificate);
-                return Results.Json(await controller.PollAsync(id, certificate, await BodyAsync<GatewayReport>(context), context.RequestAborted), ManagedConfigurationRules.Json);
+                var poll = await controller.PollAsync(id, certificate, await BodyAsync<GatewayReport>(context), context.RequestAborted);
+                var request = context.RequestServices.GetRequiredService<ControllerInspections>().Poll(id, context.Request.Headers["Wafish-Inspection-Version"] == "1");
+                if (request.HasValue)
+                {
+                    context.Response.Headers["Wafish-Inspection-Request"] = request.Value.ToString("D");
+                }
+                return Results.Json(poll, ManagedConfigurationRules.Json);
             }
             catch (GatewayNotEnrolledException)
             {
@@ -276,14 +283,14 @@ public static class ControllerEndpoints
     /// Handles body controller endpoints.
     /// </summary>
     /// <param name="context">The HTTP context that carries the request and response.</param>
-    internal static async Task<T> BodyAsync<T>(HttpContext context)
+    /// <param name="maximum">The maximum accepted JSON payload size.</param>
+    internal static async Task<T> BodyAsync<T>(HttpContext context, int maximum = ManagedConfigurationRules.MaximumBytes + 4096)
     {
         if (!context.Request.HasJsonContentType())
         {
             throw new InvalidDataException("JSON required.");
         }
 
-        const int maximum = ManagedConfigurationRules.MaximumBytes + 4096;
         if (context.Request.ContentLength > maximum)
         {
             throw new InvalidDataException("Body exceeds limit.");

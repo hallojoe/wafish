@@ -257,6 +257,28 @@ internal static class ControllerChecks
                     using var proxy = new HttpClient { BaseAddress = gateway.Address };
                     Check(await proxy.GetStringAsync("/managed") == "managed-upstream", "Managed gateway did not forward.");
                     Check((await proxy.GetAsync("/ready")).IsSuccessStatusCode, "Active configuration is not ready.");
+                    using var admin = identity.Http(controller.Address);
+                    admin.DefaultRequestHeaders.Add("X-Api-Key", Fixture.Key);
+                    using var requested = await admin.PostAsJsonAsync("/ops/api/fleet/one/inspections", new { });
+                    using var ticket = JsonDocument.Parse(await requested.Content.ReadAsStringAsync());
+                    var inspectionId = ticket.RootElement.GetProperty("id").GetGuid();
+                    var inspected = false;
+                    for (var attempt = 0; attempt < 100 && !inspected; attempt++)
+                    {
+                        using var reply = await admin.GetFromJsonAsync<JsonDocument>($"/ops/api/fleet/one/inspections/{inspectionId}");
+                        if (reply!.RootElement.GetProperty("status").GetString() == "complete")
+                        {
+                            var snapshot = reply.RootElement.GetProperty("result");
+                            Check(snapshot.GetProperty("activeRevision").GetInt64() == 1 &&
+                                snapshot.GetProperty("routes")[0].GetProperty("route").GetString() == "route", "Wrong managed inspection.");
+                            inspected = true;
+                        }
+                        else
+                        {
+                            await Task.Delay(100);
+                        }
+                    }
+                    Check(inspected, "Outbound gateway inspection did not complete.");
                     await controller.App.StopAsync();
                     Check(await proxy.GetStringAsync("/managed") == "managed-upstream", "Controller shutdown interrupted traffic.");
                 }

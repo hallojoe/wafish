@@ -165,3 +165,9 @@ Controller high availability, certificate issuance, central request-log transpor
 
 Managed configuration can declare `visitorSites` as an explicit website-origin allowlist for the controller account service.
 See [visitor API tokens](visitor-api-tokens.md). Existing sessions retain resolved accounts during controller outages.
+
+## On-demand inspection
+
+The fleet console shows the latest enrollment status and revisions from the controller. Select a connected gateway and request a snapshot. The request expires after ten minutes. A completed snapshot remains available to its requesting operator for five minutes. The controller holds at most 64 requests in memory. A restart expires pending requests and results.
+
+The gateway advertises inspection version 1 during its existing authenticated poll. A compatible controller supplies an inspection ID in its response. A separate collector posts the result using the gateway certificate. Older peers continue configuration polling. An operator can inspect gateway readiness, active route and cluster identifiers, plugin health, five-minute traffic statistics, and the latest 25 request timestamps, response codes, and durations. The gateway limits route, cluster, and plugin lists to 100 entries each. Credentials, request bodies, headers, and raw URLs stay on the gateway.

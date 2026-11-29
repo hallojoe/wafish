@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/sheet";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+const Fleet = lazy(() => import("@/pages/fleet").then(m => ({ default: m.FleetPage })));
 const Overview = lazy(() =>
   import("@/pages/observe").then((m) => ({ default: m.OverviewPage })),
 );
@@ -76,7 +77,7 @@ const Assistant = lazy(() =>
 );
 const MediaSources = lazy(() => import("@/pages/media-sources").then(m => ({ default: m.MediaSourcesPage })));
 const VisitorProviders = lazy(() => import("@/pages/visitor-providers").then(m => ({ default: m.VisitorProvidersPage })));
-const getNavigation = () => config.controller ? [{ label: "Settings", path: "/settings", items: [
+const getNavigation = () => config.controller ? [{ label: "Fleet", path: "/", items: [] }, { label: "Settings", path: "/settings", items: [
   ...(config.visitorProviders ? [["Visitor providers", "visitor-providers"]] : []),
   ...(config.mediaSources ? [["Media sources", "media-sources"]] : []),
 ] }] : [
@@ -246,7 +247,7 @@ function Shell() {
         <main id="main" tabIndex={-1} ref={main} className="main-content">
           <Suspense fallback={<div role="status">{t("Loading")}</div>}>
             <Routes>
-              <Route path="/" element={config.controller ? (config.mediaSources && !config.visitorProviders ? <MediaSources /> : <VisitorProviders />) : <Overview />} />
+              <Route path="/" element={config.controller ? <Fleet /> : <Overview />} />
               {config.mediaSources && <Route path="/settings/media-sources" element={<MediaSources />} />}
               {config.visitorProviders && <Route path="/settings/visitor-providers" element={<VisitorProviders />} />}
               <Route

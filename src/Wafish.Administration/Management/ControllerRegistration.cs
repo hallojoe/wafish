@@ -30,6 +30,7 @@ public static partial class AdministrationServiceCollectionExtensions
         services.AddSingleton<Management.MediaSourceAdministration>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<ControllerService>();
+        services.AddSingleton<ControllerInspections>();
         services.AddSingleton<Wafish.Runtime.Management.ControllerProcessRole>();
         services.AddDashboardOptions(configure);
         services.AddDashboardWebInfrastructure();
