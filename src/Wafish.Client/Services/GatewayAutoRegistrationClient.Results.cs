@@ -6,6 +6,11 @@ namespace Wafish.Services;
 
 public partial class GatewayAutoRegistrationClient
 {
+    /// <summary>
+    /// Handles rpc result.
+    /// </summary>
+    /// <param name="failure">The failure used for gateway auto registration client.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     private static RegistrationResult RpcResult(RpcException failure, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -24,6 +29,11 @@ public partial class GatewayAutoRegistrationClient
         return new(false, status, $"Gateway RPC failed: {failure.StatusCode}.", RemoteStatus: failure.StatusCode.ToString());
     }
 
+    /// <summary>
+    /// Reads result for the current operation.
+    /// </summary>
+    /// <param name="response">The HTTP response returned by the remote server.</param>
+    /// <param name="ct">A token that cancels the read.</param>
     private static async Task<RegistrationResult> ReadResultAsync(HttpResponseMessage response, CancellationToken ct)
     {
         var fallback = (int)response.StatusCode switch
@@ -39,13 +49,22 @@ public partial class GatewayAutoRegistrationClient
             _ => RegistrationStatus.Unknown
         };
         var text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(text)) return new(response.IsSuccessStatusCode, fallback, $"Gateway returned HTTP {(int)response.StatusCode}.");
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return new(response.IsSuccessStatusCode, fallback, $"Gateway returned HTTP {(int)response.StatusCode}.");
+        }
+
         try
         {
             using var document = JsonDocument.Parse(text);
             var body = document.RootElement;
-            if (body.ValueKind != JsonValueKind.Object) return new(false, RegistrationStatus.Unknown, "Gateway returned an invalid operation response.");
+            if (body.ValueKind != JsonValueKind.Object)
+            {
+                return new(false, RegistrationStatus.Unknown, "Gateway returned an invalid operation response.");
+            }
+
             string? Value(string key) => body.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
             long? Revision(string key) => body.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var revision) ? revision : null;
             var success = response.IsSuccessStatusCode && (!body.TryGetProperty("success", out var flag) || flag.ValueKind == JsonValueKind.True);
             var status = Value("outcome") ?? Value("status");

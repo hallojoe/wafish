@@ -19,14 +19,46 @@ using Wafish.Storage;
 using Wafish.Storage.Sqlite;
 using Yarp.ReverseProxy.Configuration;
 
+/// <summary>
+/// Verifies controller behavior in the regression runner.
+/// </summary>
 internal static class ControllerChecks
 {
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="condition">The condition that must be true for the check to pass.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
     private static void Check(bool condition, string message) => ClaimsTransformChecks.Check(condition, message);
+
+    /// <summary>
+    /// Handles config controller.
+    /// </summary>
+    /// <param name="path">The path used for controller.</param>
     private static ManagedConfiguration Config(string path = "/managed") => new(1, 1,
         [new RouteConfig { RouteId = "route", ClusterId = "cluster", Match = new RouteMatch { Path = path } }],
         [new ClusterConfig { ClusterId = "cluster", Destinations = new Dictionary<string, DestinationConfig> { ["one"] = new() { Address = "http://127.0.0.1:1/" } } }], []);
+
+    /// <summary>
+    /// Rejects the supplied controller.
+    /// </summary>
+    /// <param name="action">The action used for controller.</param>
     private static async Task Reject<T>(Func<Task> action) where T : Exception
-    { try { await action(); throw new Exception("Expected " + typeof(T).Name); } catch (T) { } }
+    {
+        try
+        {
+            await action();
+            throw new Exception("Expected " + typeof(T).Name);
+        }
+        catch (T)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Runs the regression scenarios for controller.
+    /// </summary>
+    /// <param name="run">The run used for controller.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
         await run("Controller: atomic storage, optimistic revisions, enrollment, rollout, certificate rotation, and revocation", async () =>
@@ -67,29 +99,69 @@ internal static class ControllerChecks
             var config = Config();
             var routeUid = StableUid.FromKey("route", "stable");
             var clusterUid = StableUid.FromKey("cluster", "stable");
-            config = config with { RouteUids = new() { [routeUid] = "route" }, ClusterUids = new() { [clusterUid] = "cluster" },
-                Bindings = [new() { Id = "auth", PluginId = "external-login", Scope = Wafish.Storage.Entities.PluginBindingScope.Route, ScopeId = "route", RouteUid = routeUid, ConfigJson = "{\"site\":\"website\",\"clientSecretReference\":\"env:SECRET\"}" }] };
+            config = config with
+            {
+                RouteUids = new() { [routeUid] = "route" },
+                ClusterUids = new() { [clusterUid] = "cluster" },
+                Bindings = [new() { Id = "auth", PluginId = "external-login", Scope = Wafish.Storage.Entities.PluginBindingScope.Route, ScopeId = "route", RouteUid = routeUid, ConfigJson = "{\"site\":\"website\",\"clientSecretReference\":\"env:SECRET\"}" }]
+            };
             ManagedConfigurationRules.Validate(config);
+
             foreach (var secret in new[] { "{\"clientSecret\":\"private\"}", "{\"authorization\":\"Bearer private\"}", "{\"nested\":[{\"password\":\"private\"}]}" })
             {
                 config.Bindings[0].ConfigJson = secret;
-                await Reject<ArgumentException>(() => { ManagedConfigurationRules.Validate(config); return Task.CompletedTask; });
+                await Reject<ArgumentException>(() =>
+{
+    ManagedConfigurationRules.Validate(config);
+    return Task.CompletedTask;
+});
             }
+
             config.Bindings[0].ConfigJson = "{}";
-            await Reject<ArgumentException>(() => { ManagedConfigurationRules.Validate(config with { RouteUids = new() { ["invalid"] = "route" } }); return Task.CompletedTask; });
+            await Reject<ArgumentException>(() =>
+{
+    ManagedConfigurationRules.Validate(config with { RouteUids = new() { ["invalid"] = "route" } });
+    return Task.CompletedTask;
+});
             config.Bindings[0].RouteUid = new string('a', 32);
-            await Reject<ArgumentException>(() => { ManagedConfigurationRules.Validate(config); return Task.CompletedTask; });
+            await Reject<ArgumentException>(() =>
+{
+    ManagedConfigurationRules.Validate(config);
+    return Task.CompletedTask;
+});
             config.Bindings[0].RouteUid = routeUid;
             var credentialUrl = Config() with { Clusters = [new ClusterConfig { ClusterId = "cluster", Destinations = new Dictionary<string, DestinationConfig> { ["one"] = new() { Address = "https://user:private@example.test" } } }] };
-            await Reject<ArgumentException>(() => { ManagedConfigurationRules.Validate(credentialUrl); return Task.CompletedTask; });
-            await Reject<ArgumentException>(() => { ManagedConfigurationRules.Validate(Config() with { Routes = [Config().Routes[0], Config().Routes[0]] }); return Task.CompletedTask; });
+            await Reject<ArgumentException>(() =>
+{
+    ManagedConfigurationRules.Validate(credentialUrl);
+    return Task.CompletedTask;
+});
+            await Reject<ArgumentException>(() =>
+{
+    ManagedConfigurationRules.Validate(Config() with { Routes = [Config().Routes[0], Config().Routes[0]] });
+    return Task.CompletedTask;
+});
             using var identity = Certificates.Create();
             var invalidOptions = new ManagedGatewayOptions { Controller = new("http://localhost/"), GatewayId = "one", Group = "production", StateDirectory = Path.GetTempPath(), ClientCertificate = () => identity.Client };
-            await Reject<ArgumentException>(() => { new ServiceCollection().AddWafishManagedGateway(invalidOptions); return Task.CompletedTask; });
-            var services = new ServiceCollection(); services.AddWafishRuntime();
-            await Reject<InvalidOperationException>(() => { services.AddWafishController(); return Task.CompletedTask; });
-            var controllerServices = new ServiceCollection(); controllerServices.AddWafishController();
-            await Reject<InvalidOperationException>(() => { controllerServices.AddWafishRuntime(); return Task.CompletedTask; });
+            await Reject<ArgumentException>(() =>
+{
+    new ServiceCollection().AddWafishManagedGateway(invalidOptions);
+    return Task.CompletedTask;
+});
+            var services = new ServiceCollection();
+            services.AddWafishRuntime();
+            await Reject<InvalidOperationException>(() =>
+{
+    services.AddWafishController();
+    return Task.CompletedTask;
+});
+            var controllerServices = new ServiceCollection();
+            controllerServices.AddWafishController();
+            await Reject<InvalidOperationException>(() =>
+{
+    controllerServices.AddWafishRuntime();
+    return Task.CompletedTask;
+});
         });
         await run("Controller: HTTPS client certificates, administration permissions, wire bounds, and runtime separation", async () =>
         {
@@ -99,27 +171,43 @@ internal static class ControllerChecks
             var service = host.App.Services.GetRequiredService<ControllerService>();
             await service.EnrollAsync(new(0, "one", "production", [identity.Client.GetCertHashString(HashAlgorithmName.SHA256)], false), "operator");
             using var client = identity.Http(host.Address);
-            using (var anonymous = await client.GetAsync("/ops/api/fleet")) Check(anonymous.StatusCode == HttpStatusCode.Unauthorized, "Administration exposed state.");
+            using (var anonymous = await client.GetAsync("/ops/api/fleet"))
+                Check(anonymous.StatusCode == HttpStatusCode.Unauthorized, "Administration exposed state.");
             client.DefaultRequestHeaders.Add("X-Api-Key", Fixture.Key);
-            using (var status = await client.GetAsync("/ops/api/fleet")) Check(status.IsSuccessStatusCode, "Authorized status rejected.");
-            using (var status = await client.GetAsync("/ops/api/fleet/status")) Check(status.IsSuccessStatusCode, "Rollout status rejected.");
-            using (var audit = await client.GetAsync("/ops/api/fleet/audit")) Check(audit.IsSuccessStatusCode, "Audit rejected.");
-            using (var publish = await client.PostAsJsonAsync("/ops/api/fleet/publish", new ControllerPublish(1, "production", Config(), ["one"]))) Check(publish.IsSuccessStatusCode, "Publication rejected.");
-            using (var rollout = await client.PostAsJsonAsync("/ops/api/fleet/rollout", new ControllerRollout(2, "production", 1, ["one"]))) Check(rollout.IsSuccessStatusCode, "Rollout rejected.");
-            using (var staleWrite = await client.PostAsJsonAsync("/ops/api/fleet/rollout", new ControllerRollout(2, "production", 1, ["one"]))) Check(staleWrite.StatusCode == HttpStatusCode.Conflict, "Stale rollout accepted.");
-            using (var invalidBody = await client.PostAsync("/ops/api/fleet/enroll", new StringContent("not JSON"))) Check(invalidBody.StatusCode == HttpStatusCode.BadRequest, "Wrong body type accepted.");
-            using (var poll = await client.PostAsJsonAsync("/_wafish/management/v1/gateways/one/poll", new GatewayReport(1, 0, 0, 0, "waiting"))) Check(poll.IsSuccessStatusCode, "Enrolled TLS gateway rejected.");
-            using (var stale = await client.PostAsJsonAsync("/_wafish/management/v1/gateways/one/poll", new GatewayReport(1, 0, 0, 0, "waiting"))) Check(stale.StatusCode == HttpStatusCode.Conflict, "Stale report accepted.");
-            using (var status = await client.GetAsync("/_wafish/management/v1/gateways/one/state")) Check(status.IsSuccessStatusCode, "Observation recovery failed.");
-            using (var unknown = await client.PostAsJsonAsync("/_wafish/management/v1/gateways/unknown/poll", new GatewayReport(1, 0, 0, 0, "waiting"))) Check(unknown.StatusCode == HttpStatusCode.Forbidden, "Unknown certificate mapping accepted.");
+            using (var status = await client.GetAsync("/ops/api/fleet"))
+                Check(status.IsSuccessStatusCode, "Authorized status rejected.");
+            using (var status = await client.GetAsync("/ops/api/fleet/status"))
+                Check(status.IsSuccessStatusCode, "Rollout status rejected.");
+            using (var audit = await client.GetAsync("/ops/api/fleet/audit"))
+                Check(audit.IsSuccessStatusCode, "Audit rejected.");
+            using (var publish = await client.PostAsJsonAsync("/ops/api/fleet/publish", new ControllerPublish(1, "production", Config(), ["one"])))
+                Check(publish.IsSuccessStatusCode, "Publication rejected.");
+            using (var rollout = await client.PostAsJsonAsync("/ops/api/fleet/rollout", new ControllerRollout(2, "production", 1, ["one"])))
+                Check(rollout.IsSuccessStatusCode, "Rollout rejected.");
+            using (var staleWrite = await client.PostAsJsonAsync("/ops/api/fleet/rollout", new ControllerRollout(2, "production", 1, ["one"])))
+                Check(staleWrite.StatusCode == HttpStatusCode.Conflict, "Stale rollout accepted.");
+            using (var invalidBody = await client.PostAsync("/ops/api/fleet/enroll", new StringContent("not JSON")))
+                Check(invalidBody.StatusCode == HttpStatusCode.BadRequest, "Wrong body type accepted.");
+            using (var poll = await client.PostAsJsonAsync("/_wafish/management/v1/gateways/one/poll", new GatewayReport(1, 0, 0, 0, "waiting")))
+                Check(poll.IsSuccessStatusCode, "Enrolled TLS gateway rejected.");
+            using (var stale = await client.PostAsJsonAsync("/_wafish/management/v1/gateways/one/poll", new GatewayReport(1, 0, 0, 0, "waiting")))
+                Check(stale.StatusCode == HttpStatusCode.Conflict, "Stale report accepted.");
+            using (var status = await client.GetAsync("/_wafish/management/v1/gateways/one/state"))
+                Check(status.IsSuccessStatusCode, "Observation recovery failed.");
+            using (var unknown = await client.PostAsJsonAsync("/_wafish/management/v1/gateways/unknown/poll", new GatewayReport(1, 0, 0, 0, "waiting")))
+                Check(unknown.StatusCode == HttpStatusCode.Forbidden, "Unknown certificate mapping accepted.");
             client.DefaultRequestHeaders.Add("Origin", "https://attacker.test");
-            using (var origin = await client.PostAsJsonAsync("/ops/api/fleet/enroll", new { })) Check(origin.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized, "Cross-origin admin mutation accepted.");
-            using (var origin = await client.GetAsync("/_wafish/management/v1/gateways/one/state")) Check(origin.StatusCode == HttpStatusCode.Forbidden, "Browser management access accepted.");
+            using (var origin = await client.PostAsJsonAsync("/ops/api/fleet/enroll", new { }))
+                Check(origin.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized, "Cross-origin admin mutation accepted.");
+            using (var origin = await client.GetAsync("/_wafish/management/v1/gateways/one/state"))
+                Check(origin.StatusCode == HttpStatusCode.Forbidden, "Browser management access accepted.");
             client.DefaultRequestHeaders.Remove("Origin");
-            using (var invalid = await client.PostAsJsonAsync("/ops/api/fleet/publish", new { unsupported = true })) Check(invalid.StatusCode == HttpStatusCode.BadRequest, "Unknown wire members accepted.");
+            using (var invalid = await client.PostAsJsonAsync("/ops/api/fleet/publish", new { unsupported = true }))
+                Check(invalid.StatusCode == HttpStatusCode.BadRequest, "Unknown wire members accepted.");
             var options = host.App.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<DashboardOptions>>().Value;
             options.Auth.Permissions = [Wafish.Dashboard.Infrastructure.Auth.DashboardPermission.Read];
-            using (var denied = await client.PostAsJsonAsync("/ops/api/fleet/enroll", new { })) Check(denied.StatusCode == HttpStatusCode.Forbidden, "Permission denied enrollment accepted.");
+            using (var denied = await client.PostAsJsonAsync("/ops/api/fleet/enroll", new { }))
+                Check(denied.StatusCode == HttpStatusCode.Forbidden, "Permission denied enrollment accepted.");
         });
         await run("Managed gateway: polling, rejected updates, offline restart, durable recovery, and readiness", async () =>
         {
@@ -127,12 +215,20 @@ internal static class ControllerChecks
             await using var controller = await Fixture.Controller(identity);
             var service = controller.App.Services.GetRequiredService<ControllerService>();
             var state = await service.EnrollAsync(new(0, "one", "production", [identity.Client.GetCertHashString(HashAlgorithmName.SHA256)], false), "operator");
-            var backendBuilder = WebApplication.CreateBuilder(); backendBuilder.Logging.ClearProviders(); backendBuilder.WebHost.UseUrls("http://127.0.0.1:0");
-            await using var backend = backendBuilder.Build(); backend.MapGet("/managed", () => "managed-upstream"); await backend.StartAsync();
-            var config = Config() with { Clusters = [new ClusterConfig { ClusterId = "cluster", Destinations = new Dictionary<string, DestinationConfig> { ["one"] = new() { Address = backend.Urls.Single() + "/" } } }],
-                Bindings = [new() { Id = "compression", PluginId = "compression", Scope = Wafish.Storage.Entities.PluginBindingScope.Route, ScopeId = "route", ConfigJson = "{\"enabled\":true}" }] };
+            var backendBuilder = WebApplication.CreateBuilder();
+            backendBuilder.Logging.ClearProviders();
+            backendBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+            await using var backend = backendBuilder.Build();
+            backend.MapGet("/managed", () => "managed-upstream");
+            await backend.StartAsync();
+            var config = Config() with
+            {
+                Clusters = [new ClusterConfig { ClusterId = "cluster", Destinations = new Dictionary<string, DestinationConfig> { ["one"] = new() { Address = backend.Urls.Single() + "/" } } }],
+                Bindings = [new() { Id = "compression", PluginId = "compression", Scope = Wafish.Storage.Entities.PluginBindingScope.Route, ScopeId = "route", ConfigJson = "{\"enabled\":true}" }]
+            };
             state = await service.PublishAsync(new(state.Revision, "production", config, ["one"]), "operator");
             var directory = Path.Combine(Path.GetTempPath(), "wafish-managed-" + Guid.NewGuid().ToString("N"));
+
             try
             {
                 await using (var gateway = await Fixture.Gateway(identity, controller.Address, directory))
@@ -169,73 +265,207 @@ internal static class ControllerChecks
                 using var notReady = await coldClient.GetAsync("/ready");
                 Check(notReady.StatusCode == HttpStatusCode.ServiceUnavailable, "Unconfigured gateway reported healthy.");
             }
-            finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); if (Directory.Exists(directory)) Directory.Delete(directory, true); }
+            finally
+            {
+                Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+                if (Directory.Exists(directory))
+                {
+                    Directory.Delete(directory, true);
+                }
+            }
         });
     }
+
+    /// <summary>
+    /// Waits for the expected controller state.
+    /// </summary>
+    /// <param name="condition">The condition that must be true for the check to pass.</param>
     private static async Task Until(Func<bool> condition)
-    { using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20)); while (!condition()) await Task.Delay(25, timeout.Token); }
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        while (!condition())
+            await Task.Delay(25, timeout.Token);
+    }
+
+    /// <summary>
+    /// Coordinates fixture operations for the test host.
+    /// </summary>
+    /// <param name="app">The app included in this fixture.</param>
+    /// <param name="directory">The directory included in this fixture.</param>
     internal sealed class Fixture(WebApplication app, string directory) : IAsyncDisposable
     {
         public const string Key = "controller-regression-secret-key";
         public WebApplication App => app;
         public Uri Address => new(app.Urls.Single());
+
+        /// <summary>
+        /// Handles controller fixture.
+        /// </summary>
+        /// <param name="certificates">The certificates used for fixture.</param>
+        /// <param name="configure">The optional configure for this operation.</param>
+        /// <param name="map">The optional map for this operation.</param>
         public static async Task<Fixture> Controller(Certificates certificates, Action<IServiceCollection>? configure = null, Action<WebApplication>? map = null)
         {
-            var directory = Path.Combine(Path.GetTempPath(), "wafish-controller-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
+            var directory = Path.Combine(Path.GetTempPath(), "wafish-controller-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
             var builder = Builder(directory);
             builder.WebHost.ConfigureKestrel(server => server.Listen(IPAddress.Loopback, 0, listen => listen.UseHttps(https =>
-            { https.ServerCertificate = certificates.Server; https.ClientCertificateMode = ClientCertificateMode.AllowCertificate;
-                https.ClientCertificateValidation = (certificate, _, _) => certificates.Trusted(certificate); })));
-            builder.Services.AddWafishController(options => { options.RoutePrefix = "ops"; options.Auth.AuthMode = DashboardAuthMode.ApiKey; options.Auth.ApiKey = Key; });
+            {
+                https.ServerCertificate = certificates.Server;
+                https.ClientCertificateMode = ClientCertificateMode.AllowCertificate;
+                https.ClientCertificateValidation = (certificate, _, _) => certificates.Trusted(certificate);
+            })));
+            builder.Services.AddWafishController(options =>
+{
+    options.RoutePrefix = "ops";
+    options.Auth.AuthMode = DashboardAuthMode.ApiKey;
+    options.Auth.ApiKey = Key;
+});
             configure?.Invoke(builder.Services);
-            var app = builder.Build(); app.MapWafishController(); map?.Invoke(app); await app.StartAsync(); return new(app, directory);
+            var app = builder.Build();
+            app.MapWafishController();
+            map?.Invoke(app);
+            await app.StartAsync();
+            return new(app, directory);
         }
+
+        /// <summary>
+        /// Handles gateway fixture.
+        /// </summary>
+        /// <param name="certificates">The certificates used for fixture.</param>
+        /// <param name="controller">The controller used for fixture.</param>
+        /// <param name="stateDirectory">The state directory used for fixture.</param>
+        /// <param name="configure">The optional configure for this operation.</param>
         public static async Task<Fixture> Gateway(Certificates certificates, Uri controller, string stateDirectory, Action<IServiceCollection>? configure = null)
         {
-            var directory = Path.Combine(Path.GetTempPath(), "wafish-gateway-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
-            var builder = Builder(directory); builder.WebHost.UseUrls("http://127.0.0.1:0");
-            builder.Services.AddWafishManagedGateway(new() { Controller = controller, GatewayId = "one", Group = "production", StateDirectory = stateDirectory,
-                PollInterval = TimeSpan.FromSeconds(1), ClientCertificate = () => X509CertificateLoader.LoadPkcs12(certificates.Client.Export(X509ContentType.Pfx), null),
-                ControllerTrustRoots = [certificates.Root], RevocationMode = X509RevocationMode.NoCheck });
+            var directory = Path.Combine(Path.GetTempPath(), "wafish-gateway-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            var builder = Builder(directory);
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.AddWafishManagedGateway(new()
+            {
+                Controller = controller,
+                GatewayId = "one",
+                Group = "production",
+                StateDirectory = stateDirectory,
+                PollInterval = TimeSpan.FromSeconds(1),
+                ClientCertificate = () => X509CertificateLoader.LoadPkcs12(certificates.Client.Export(X509ContentType.Pfx), null),
+                ControllerTrustRoots = [certificates.Root],
+                RevocationMode = X509RevocationMode.NoCheck
+            });
             configure?.Invoke(builder.Services);
-            var app = builder.Build(); app.UseWafishRuntime(); app.MapWafishProxy(); app.MapHealthChecks("/ready"); await app.StartAsync(); return new(app, directory);
+            var app = builder.Build();
+            app.UseWafishRuntime();
+            app.MapWafishProxy();
+            app.MapHealthChecks("/ready");
+            await app.StartAsync();
+            return new(app, directory);
         }
+
+        /// <summary>
+        /// Handles builder fixture.
+        /// </summary>
+        /// <param name="directory">The directory used for fixture.</param>
         private static WebApplicationBuilder Builder(string directory)
         {
-            var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" }); builder.Logging.ClearProviders(); builder.Logging.AddConsole().SetMinimumLevel(LogLevel.Warning);
-            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Gateway:Storage:Sqlite:ConnectionString"] = "Data Source=" + Path.Combine(directory, "store.db"),
-                ["Gateway:ControlPlane:AuthMode"] = "ApiKey", ["Gateway:ControlPlane:ApiKey"] = Key });
-            builder.Services.AddWafishStorage(); return builder;
+            var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
+            builder.Logging.ClearProviders();
+            builder.Logging.AddConsole().SetMinimumLevel(LogLevel.Warning);
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Gateway:Storage:Sqlite:ConnectionString"] = "Data Source=" + Path.Combine(directory, "store.db"),
+                ["Gateway:ControlPlane:AuthMode"] = "ApiKey",
+                ["Gateway:ControlPlane:ApiKey"] = Key
+            });
+            builder.Services.AddWafishStorage();
+            return builder;
         }
-        public async ValueTask DisposeAsync() { await app.StopAsync(); await app.DisposeAsync(); Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(directory, true); }
+
+        /// <inheritdoc/>
+        public async ValueTask DisposeAsync()
+        {
+            await app.StopAsync();
+            await app.DisposeAsync();
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            Directory.Delete(directory, true);
+        }
     }
+
+    /// <summary>
+    /// Coordinates certificates operations for the test host.
+    /// </summary>
     internal sealed class Certificates : IDisposable
     {
         public required X509Certificate2 Root { get; init; }
         public X509Certificate2 Server { get; private set; } = null!;
         public X509Certificate2 Client { get; private set; } = null!;
+
+        /// <summary>
+        /// Creates certificates from the supplied inputs.
+        /// </summary>
         public static Certificates Create()
         {
-            using var key = RSA.Create(2048); var request = new CertificateRequest("CN=Wafish test root", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            using var key = RSA.Create(2048);
+            var request = new CertificateRequest("CN=Wafish test root", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
             request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
             request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign, true));
             var result = new Certificates { Root = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(2)) };
-            result.Server = result.Leaf("localhost", true); result.Client = result.Leaf("gateway", false); return result;
+            result.Server = result.Leaf("localhost", true);
+            result.Client = result.Leaf("gateway", false);
+            return result;
         }
+
+        /// <summary>
+        /// Handles leaf certificates.
+        /// </summary>
+        /// <param name="name">The name used for certificates.</param>
+        /// <param name="server">The server used for certificates.</param>
         public X509Certificate2 Leaf(string name, bool server)
         {
-            using var key = RSA.Create(2048); var request = new CertificateRequest("CN=" + name, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            using var key = RSA.Create(2048);
+            var request = new CertificateRequest("CN=" + name, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
             request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
             request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
             request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new(server ? "1.3.6.1.5.5.7.3.1" : "1.3.6.1.5.5.7.3.2") }, true));
-            var san = new SubjectAlternativeNameBuilder(); san.AddDnsName("localhost"); san.AddIpAddress(IPAddress.Loopback); request.CertificateExtensions.Add(san.Build());
+            var san = new SubjectAlternativeNameBuilder();
+            san.AddDnsName("localhost");
+            san.AddIpAddress(IPAddress.Loopback);
+            request.CertificateExtensions.Add(san.Build());
             using var cert = request.Create(Root, DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1), RandomNumberGenerator.GetBytes(16));
             return cert.CopyWithPrivateKey(key);
         }
+
+        /// <summary>
+        /// Checks the conditions for trusted certificates.
+        /// </summary>
+        /// <param name="certificate">The certificate used for certificates.</param>
         public bool Trusted(X509Certificate2 certificate)
-        { using var chain = new X509Chain(); chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust; chain.ChainPolicy.CustomTrustStore.Add(Root); chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck; return chain.Build(certificate); }
+        {
+            using var chain = new X509Chain();
+            chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+            chain.ChainPolicy.CustomTrustStore.Add(Root);
+            chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+            return chain.Build(certificate);
+        }
+
+        /// <summary>
+        /// Handles HTTP certificates.
+        /// </summary>
+        /// <param name="address">The address used for certificates.</param>
         public HttpClient Http(Uri address)
-        { var handler = new HttpClientHandler(); handler.ClientCertificates.Add(Client); handler.ServerCertificateCustomValidationCallback = (_, certificate, _, errors) => certificate != null && (errors & System.Net.Security.SslPolicyErrors.RemoteCertificateNameMismatch) == 0 && Trusted(certificate); return new(handler) { BaseAddress = address }; }
-        public void Dispose() { Client.Dispose(); Server.Dispose(); Root.Dispose(); }
+        {
+            var handler = new HttpClientHandler();
+            handler.ClientCertificates.Add(Client);
+            handler.ServerCertificateCustomValidationCallback = (_, certificate, _, errors) => certificate != null && (errors & System.Net.Security.SslPolicyErrors.RemoteCertificateNameMismatch) == 0 && Trusted(certificate);
+            return new(handler) { BaseAddress = address };
+        }
+
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+            Client.Dispose();
+            Server.Dispose();
+            Root.Dispose();
+        }
     }
 }

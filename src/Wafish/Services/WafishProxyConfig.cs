@@ -14,21 +14,33 @@ namespace Wafish.Services;
 /// </summary>
 internal sealed class WafishProxyConfig : IProxyConfig
 {
-    /// <summary>Native YARP routes (consumed by the reverse proxy).</summary>
+    /// <summary>
+    /// Native YARP routes (consumed by the reverse proxy).
+    /// </summary>
     public IReadOnlyList<RouteConfig> Routes { get; init; } = Array.Empty<RouteConfig>();
 
-    /// <summary>Native YARP clusters (consumed by the reverse proxy).</summary>
+    /// <summary>
+    /// Native YARP clusters (consumed by the reverse proxy).
+    /// </summary>
     public IReadOnlyList<ClusterConfig> Clusters { get; init; } = Array.Empty<ClusterConfig>();
 
-    /// <summary>Change token signalled when this snapshot is superseded.</summary>
+    /// <summary>
+    /// Change token signalled when this snapshot is superseded.
+    /// </summary>
     public IChangeToken ChangeToken { get; init; } = new CancellationChangeToken(CancellationToken.None);
 
-    /// <summary>Route metadata records. Each <c>.Config</c> aliases the matching entry in <see cref="Routes"/>.</summary>
+    /// <summary>
+    /// Route metadata records. Each <c>.Config</c> aliases the matching entry in <see cref="Routes"/>.
+    /// </summary>
     public IReadOnlyList<Models.DynamicRouteConfig> DynamicRoutes { get; init; } = Array.Empty<Models.DynamicRouteConfig>();
 
-    /// <summary>Cluster metadata records. Each <c>.Config</c> aliases the matching entry in <see cref="Clusters"/>.</summary>
+    /// <summary>
+    /// Cluster metadata records. Each <c>.Config</c> aliases the matching entry in <see cref="Clusters"/>.
+    /// </summary>
     public IReadOnlyList<Models.DynamicClusterConfig> DynamicClusters { get; init; } = Array.Empty<Models.DynamicClusterConfig>();
 
-    /// <summary>Monotonically increasing snapshot version.</summary>
+    /// <summary>
+    /// Monotonically increasing snapshot version.
+    /// </summary>
     public long Version { get; init; }
 }

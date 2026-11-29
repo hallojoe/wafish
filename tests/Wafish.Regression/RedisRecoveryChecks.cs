@@ -5,8 +5,15 @@ using Microsoft.Extensions.Options;
 using StackExchange.Redis;
 using Wafish.Plugin.RateLimit.Redis;
 
+/// <summary>
+/// Verifies Redis recovery behavior in the regression runner.
+/// </summary>
 internal static class RedisRecoveryChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for Redis recovery.
+    /// </summary>
+    /// <param name="run">The run used for Redis recovery.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
         await run("Redis recovery: failed construction backs off and concurrent callers share replacement", async () =>
@@ -44,7 +51,11 @@ internal static class RedisRecoveryChecks
             var attempts = 0;
             var pending = new TaskCompletionSource<IConnectionMultiplexer>(TaskCreationOptions.RunContinuationsAsynchronously);
             var store = new RedisLuaRateLimitStore(NullLogger<RedisLuaRateLimitStore>.Instance, null, clock, _ =>
-            { attempts++; return pending.Task; });
+            {
+                attempts++;
+                return pending.Task;
+            });
+
             try
             {
                 foreach (var delay in new[] { 1, 2, 4, 8, 16, 30, 30 })
@@ -59,6 +70,7 @@ internal static class RedisRecoveryChecks
                     Check(attempts == before, "Construction retried before its bounded delay.");
                     clock.Advance(TimeSpan.FromMilliseconds(1));
                 }
+
                 var last = Acquire(store);
                 var disposing = store.DisposeAsync().AsTask();
                 Check(!disposing.IsCompleted, "Shutdown abandoned pending construction.");
@@ -68,7 +80,11 @@ internal static class RedisRecoveryChecks
                 await disposing;
                 Check(((ConnectionProxy)connection).Disposed == 1, "Late connection leaked during shutdown.");
             }
-            finally { pending.TrySetException(new IOException("cleanup")); await store.DisposeAsync(); }
+            finally
+            {
+                pending.TrySetException(new IOException("cleanup"));
+                await store.DisposeAsync();
+            }
         });
 
         await run("Redis recovery: interrupted commands do not replace or replay a healthy connection", async () =>
@@ -77,7 +93,11 @@ internal static class RedisRecoveryChecks
             var database = (DatabaseProxy)((ConnectionProxy)connection).Database;
             var attempts = 0;
             await using var store = new RedisLuaRateLimitStore(NullLogger<RedisLuaRateLimitStore>.Instance, null,
-                new ReviewReleaseChecks.ManualTime(), _ => { attempts++; return Task.FromResult(connection); });
+                new ReviewReleaseChecks.ManualTime(), _ =>
+{
+    attempts++;
+    return Task.FromResult(connection);
+});
             var pending = new TaskCompletionSource<RedisResult>(TaskCreationOptions.RunContinuationsAsynchronously);
             database.Execute = () => pending.Task;
             using var cancellation = new CancellationTokenSource();
@@ -97,53 +117,141 @@ internal static class RedisRecoveryChecks
             var clock = new ReviewReleaseChecks.ManualTime();
             await using var store = new RedisLuaRateLimitStore(NullLogger<RedisLuaRateLimitStore>.Instance,
                 Options.Create(new RedisRateLimitStoreOptions()), clock, _ =>
-                { var connection = DispatchProxy.Create<IConnectionMultiplexer, ConnectionProxy>(); connections.Add(connection); return Task.FromResult(connection); });
+                {
+                    var connection = DispatchProxy.Create<IConnectionMultiplexer, ConnectionProxy>();
+                    connections.Add(connection);
+                    return Task.FromResult(connection);
+                });
             Check(!(await store.TryAcquireAsync("FixedWindow", "key", 1, 10, 0, null)).Available, "Missing settings were accepted.");
             Check(!(await store.TryAcquireAsync("FixedWindow", "key", 0, 10, 0, "host")).Available, "Invalid limits were accepted.");
-            for (var i = 0; i < 32; i++) { Check((await store.TryAcquireAsync("FixedWindow", "key", 1, 10, 0, "host" + i)).Allowed, "Connection admission failed early."); }
+
+            for (var i = 0; i < 32; i++)
+            {
+                Check((await store.TryAcquireAsync("FixedWindow", "key", 1, 10, 0, "host" + i)).Allowed, "Connection admission failed early.");
+            }
+
             Check(!(await store.TryAcquireAsync("FixedWindow", "key", 1, 10, 0, "overflow")).Available && connections.Count == 32, "Connection bound failed.");
             await store.DisposeAsync();
             Check(connections.All(c => ((ConnectionProxy)c).Disposed == 1), "Admitted connection leaked.");
         });
     }
 
+    /// <summary>
+    /// Handles acquire Redis recovery.
+    /// </summary>
+    /// <param name="store">The store used for Redis recovery.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     private static Task<DistributedRateLimitResult> Acquire(RedisLuaRateLimitStore store, CancellationToken ct = default)
         => store.TryAcquireAsync("FixedWindow", "key", 10, 30, 0, "host,password=seeded-secret", ct).AsTask();
+
+    /// <summary>
+    /// Handles expect cancellation.
+    /// </summary>
+    /// <param name="task">The task used for Redis recovery.</param>
     private static async Task ExpectCancellation(Task task)
     {
-        try { await task; throw new Exception("Cancellation was ignored."); }
-        catch (OperationCanceledException) { }
+        try
+        {
+            await task;
+            throw new Exception("Cancellation was ignored.");
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
-    private static void Check(bool value, string message) { if (!value) { throw new Exception(message); } }
 
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="value">The value used for Redis recovery.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
+    private static void Check(bool value, string message)
+    {
+        if (!value)
+        {
+            throw new Exception(message);
+        }
+    }
+
+    /// <summary>
+    /// Coordinates connection proxy operations for the test host.
+    /// </summary>
     public class ConnectionProxy : DispatchProxy
     {
-        public IDatabase Database { get; } = DispatchProxy.Create<IDatabase, DatabaseProxy>();
+        public IDatabase Database { get; } = Create<IDatabase, DatabaseProxy>();
         public int Disposed;
+
+        /// <summary>
+        /// Handles the current operation for connection proxy.
+        /// </summary>
+        /// <param name="method">The method used for connection proxy.</param>
+        /// <param name="args">The args used for connection proxy.</param>
         protected override object? Invoke(MethodInfo? method, object?[]? args) => method?.Name switch
         {
             "GetDatabase" => Database,
             "DisposeAsync" => DisposeConnection(),
             _ => throw new NotSupportedException(method?.Name)
         };
-        private ValueTask DisposeConnection() { Interlocked.Increment(ref Disposed); return ValueTask.CompletedTask; }
+
+        /// <summary>
+        /// Releases resources held by connection.
+        /// </summary>
+        private ValueTask DisposeConnection()
+        {
+            Interlocked.Increment(ref Disposed);
+            return ValueTask.CompletedTask;
+        }
     }
+
+    /// <summary>
+    /// Coordinates database proxy operations for the test host.
+    /// </summary>
     public class DatabaseProxy : DispatchProxy
     {
         public Func<Task<RedisResult>> Execute = () => Task.FromResult(RedisResult.Create(new RedisValue[] { 1, 9, 0 }));
         public int Calls;
+
+        /// <summary>
+        /// Handles the current operation for database proxy.
+        /// </summary>
+        /// <param name="method">The method used for database proxy.</param>
+        /// <param name="args">The args used for database proxy.</param>
         protected override object? Invoke(MethodInfo? method, object?[]? args)
         {
-            if (method?.Name != "ScriptEvaluateAsync") { throw new NotSupportedException(method?.Name); }
+            if (method?.Name != "ScriptEvaluateAsync")
+            {
+                throw new NotSupportedException(method?.Name);
+            }
+
             Interlocked.Increment(ref Calls);
             return Execute();
         }
     }
+
+    /// <summary>
+    /// Coordinates capture logger operations for the test host.
+    /// </summary>
     private sealed class CaptureLogger : ILogger<RedisLuaRateLimitStore>
     {
         public List<string> Messages { get; } = [];
+
+        /// <inheritdoc/>
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        /// <summary>
+        /// Checks whether the current value is enabled.
+        /// </summary>
+        /// <param name="level">The level used for capture logger.</param>
         public bool IsEnabled(LogLevel level) => true;
+
+        /// <summary>
+        /// Records capture logger through the host logger.
+        /// </summary>
+        /// <param name="level">The level used for capture logger.</param>
+        /// <param name="id">The ID used for capture logger.</param>
+        /// <param name="state">The state used for capture logger.</param>
+        /// <param name="exception">The exception that caused the failure.</param>
+        /// <param name="format">The format used for capture logger.</param>
         public void Log<TState>(LogLevel level, EventId id, TState state, Exception? exception, Func<TState, Exception?, string> format)
             => Messages.Add(format(state, exception));
     }

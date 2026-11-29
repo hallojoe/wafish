@@ -32,31 +32,49 @@ foreach (var file in files)
         if (informationalVersion?.Split('+')[0] != expectedVersion)
             failures.Add($"{assembly.Name}: built version {informationalVersion} differs from package version {expectedVersion}. Rebuild with -p:Version={expectedVersion}.");
     }
+
     var surface = new SortedSet<string>(StringComparer.Ordinal);
     var requiredMembers = new Dictionary<string, string>(StringComparer.Ordinal);
+
     void Visit(ISymbol symbol)
     {
-        if (symbol is INamespaceSymbol ns) { foreach (var child in ns.GetMembers()) Visit(child); return; }
-        if (symbol.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Protected or Accessibility.ProtectedOrInternal)) return;
+        if (symbol is INamespaceSymbol ns)
+        {
+            foreach (var child in ns.GetMembers())
+                Visit(child);
+            return;
+        }
+        if (symbol.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Protected or Accessibility.ProtectedOrInternal))
+            return;
+
         var declaration = symbol.Kind + ": " + symbol.ToDisplayString(format);
         surface.Add(declaration);
         if (symbol.IsAbstract && symbol is IMethodSymbol or IPropertySymbol or IEventSymbol)
             requiredMembers.Add(declaration, "NamedType: " + symbol.ContainingType.ToDisplayString(format));
         if (symbol is INamedTypeSymbol type)
         {
-            if (type.BaseType != null) surface.Add("Base: " + type.ToDisplayString(format) + " : " + type.BaseType.ToDisplayString(format));
-            foreach (var contract in type.Interfaces) surface.Add("Interface: " + type.ToDisplayString(format) + " : " + contract.ToDisplayString(format));
-            foreach (var child in type.GetMembers()) Visit(child);
+            if (type.BaseType != null)
+                surface.Add("Base: " + type.ToDisplayString(format) + " : " + type.BaseType.ToDisplayString(format));
+            foreach (var contract in type.Interfaces)
+                surface.Add("Interface: " + type.ToDisplayString(format) + " : " + contract.ToDisplayString(format));
+
+            foreach (var child in type.GetMembers())
+                Visit(child);
         }
     }
     Visit(assembly.GlobalNamespace);
     var baseline = Path.Combine(baselineDirectory, assembly.Name + ".json");
-    if (update) File.WriteAllText(baseline, JsonSerializer.Serialize(surface, new JsonSerializerOptions { WriteIndented = true }) + "\n");
-    else if (!File.Exists(baseline)) failures.Add("Missing API baseline: " + assembly.Name);
+    if (update)
+        File.WriteAllText(baseline, JsonSerializer.Serialize(surface, new JsonSerializerOptions { WriteIndented = true }) + "\n");
+    else if (!File.Exists(baseline))
+        failures.Add("Missing API baseline: " + assembly.Name);
     else
     {
         var previous = JsonSerializer.Deserialize<string[]>(File.ReadAllText(baseline))!.ToHashSet(StringComparer.Ordinal);
-        foreach (var missing in previous.Except(surface)) failures.Add(assembly.Name + ": removed or changed " + missing);
+
+        foreach (var missing in previous.Except(surface))
+            failures.Add(assembly.Name + ": removed or changed " + missing);
+
         foreach (var added in requiredMembers.Where(pair => !previous.Contains(pair.Key) && previous.Contains(pair.Value)))
             failures.Add(assembly.Name + ": new abstract requirement " + added.Key);
     }
@@ -65,9 +83,13 @@ foreach (var file in files)
 if (!update)
 {
     var names = files.Select(Path.GetFileNameWithoutExtension).ToHashSet(StringComparer.Ordinal);
+
     foreach (var baseline in Directory.GetFiles(baselineDirectory, "*.json"))
-        if (!names.Contains(Path.GetFileNameWithoutExtension(baseline))) failures.Add("Missing package assembly: " + Path.GetFileNameWithoutExtension(baseline));
+        if (!names.Contains(Path.GetFileNameWithoutExtension(baseline)))
+            failures.Add("Missing package assembly: " + Path.GetFileNameWithoutExtension(baseline));
 }
-if (files.Length == 0) failures.Add("No package assemblies were supplied.");
-foreach (var failure in failures) Console.Error.WriteLine(failure);
+if (files.Length == 0)
+    failures.Add("No package assemblies were supplied.");
+foreach (var failure in failures)
+    Console.Error.WriteLine(failure);
 return failures.Count == 0 ? 0 : 1;

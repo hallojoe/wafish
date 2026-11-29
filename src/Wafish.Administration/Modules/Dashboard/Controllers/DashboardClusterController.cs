@@ -10,12 +10,18 @@ public class DashboardClusterController : Controller
 {
     private readonly IDashboardClusterQueryService _clusterQuery;
 
+    /// <summary>
+    /// Creates an instance of <see cref="DashboardClusterController"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="clusterQuery">The cluster query used for dashboard cluster.</param>
     public DashboardClusterController(IDashboardClusterQueryService clusterQuery)
     {
         _clusterQuery = clusterQuery;
     }
 
-    /// <summary>Cluster status and config.</summary>
+    /// <summary>
+    /// Cluster status and config.
+    /// </summary>
     [HttpGet("api/clusters")]
     public IActionResult GetClusters()
     {

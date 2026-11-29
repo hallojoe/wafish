@@ -64,6 +64,12 @@ public sealed class McpServerHost : BackgroundService
     private readonly IServiceProvider _services;
     private readonly ILogger<McpServerHost> _logger;
 
+    /// <summary>
+    /// Creates an instance of <see cref="McpServerHost"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="config">The config used for MCP server host.</param>
+    /// <param name="services">The service provider used to resolve dependencies.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public McpServerHost(
         AIConfigStore config,
         IServiceProvider services,
@@ -74,10 +80,20 @@ public sealed class McpServerHost : BackgroundService
         _logger = logger;
     }
 
+    /// <summary>
+    /// Runs the pending MCP server host work and reports the result.
+    /// </summary>
+    /// <param name="stoppingToken">A token that cancels the operation.</param>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        try { await Task.Delay(TimeSpan.FromSeconds(1), stoppingToken); }
-        catch (OperationCanceledException) { return; }
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(1), stoppingToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
 
         WebApplication? app = null;
         var activePort = 0;
@@ -85,11 +101,12 @@ public sealed class McpServerHost : BackgroundService
         while (!stoppingToken.IsCancellationRequested)
         {
             var mcp = _config.Current.McpServer;
+
             try
             {
                 if (mcp.Enabled && app == null)
                 {
-                    int requestedPort = mcp.Port;
+                    var requestedPort = mcp.Port;
                     if (requestedPort <= 0 || requestedPort > 65535)
                     {
                         throw new InvalidOperationException("MCP port must be between 1 and 65535.");
@@ -99,7 +116,7 @@ public sealed class McpServerHost : BackgroundService
                     app = BuildApp(boundPort);
                     await app.StartAsync(stoppingToken);
                     activePort = boundPort;
-                    if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+                    if (_logger.IsEnabled(LogLevel.Information))
                     {
                         _logger.LogInformation("MCP server listening on http://127.0.0.1:{Port}/mcp (protocol {Version})", activePort, ProtocolVersion);
                     }
@@ -120,21 +137,42 @@ public sealed class McpServerHost : BackgroundService
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "MCP server lifecycle error; will retry");
-                if (app != null) { await app.DisposeAsync(); app = null; }
+                if (app != null)
+                {
+                    await app.DisposeAsync();
+                    app = null;
+                }
                 activePort = 0;
             }
 
-            try { await Task.Delay(TimeSpan.FromSeconds(3), stoppingToken); }
-            catch (OperationCanceledException) { break; }
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(3), stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
         }
 
         if (app != null)
         {
-            try { await app.StopAsync(CancellationToken.None); } catch { }
+            try
+            {
+                await app.StopAsync(CancellationToken.None);
+            }
+            catch
+            {
+            }
+
             await app.DisposeAsync();
         }
     }
 
+    /// <summary>
+    /// Builds app from the supplied inputs.
+    /// </summary>
+    /// <param name="port">The port used for MCP server host.</param>
     private WebApplication BuildApp(int port)
     {
         var aiTools = _services.GetRequiredService<AIFunctionService>();
@@ -191,7 +229,10 @@ public sealed class McpServerHost : BackgroundService
             }
             if (!await _services.GetRequiredService<IDashboardPermissionService>().IsAllowedAsync(context,
                 DashboardPermission.Read, "Mcp.Read", context.RequestAborted))
-            { context.Response.StatusCode = 403; return; }
+            {
+                context.Response.StatusCode = 403;
+                return;
+            }
             context.Response.Headers.CacheControl = "no-store";
             if (HttpMethods.IsOptions(context.Request.Method))
             {
@@ -215,6 +256,10 @@ public sealed class McpServerHost : BackgroundService
         return app;
     }
 
+    /// <summary>
+    /// Handles handle get.
+    /// </summary>
+    /// <param name="ctx">The HTTP context that carries the request and response.</param>
     private static async Task HandleGetAsync(HttpContext ctx)
     {
         ctx.Response.ContentType = "application/json";
@@ -236,12 +281,18 @@ public sealed class McpServerHost : BackgroundService
         await ctx.Response.WriteAsync(response.ToJsonString(), ctx.RequestAborted);
     }
 
+    /// <summary>
+    /// Handles handle post.
+    /// </summary>
+    /// <param name="ctx">The HTTP context that carries the request and response.</param>
+    /// <param name="tools">The tools used for MCP server host.</param>
     private static async Task HandlePostAsync(HttpContext ctx, AIFunctionService tools)
     {
         var accept = ctx.Request.Headers.Accept.ToString();
         var wantsSse = accept.Contains("text/event-stream", StringComparison.OrdinalIgnoreCase);
 
         JsonDocument doc;
+
         try
         {
             doc = await JsonDocument.ParseAsync(ctx.Request.Body, cancellationToken: ctx.RequestAborted);
@@ -251,7 +302,10 @@ public sealed class McpServerHost : BackgroundService
             ctx.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
             return;
         }
-        catch (OperationCanceledException) when (ctx.RequestAborted.IsCancellationRequested) { return; }
+        catch (OperationCanceledException) when (ctx.RequestAborted.IsCancellationRequested)
+        {
+            return;
+        }
         catch (JsonException)
         {
             await WriteJsonRpcErrorAsync(ctx, null, -32700, "Parse error: request body is not valid JSON.", wantsSse);
@@ -266,6 +320,7 @@ public sealed class McpServerHost : BackgroundService
                 await WriteJsonRpcErrorAsync(ctx, null, -32600, "Invalid request object.", wantsSse);
                 return;
             }
+
             var method = request.TryGetProperty("method", out var m) ? m.GetString() : null;
             var hasId = request.TryGetProperty("id", out var idEl);
             var id = hasId && idEl.ValueKind != JsonValueKind.Null ? JsonNode.Parse(idEl.GetRawText()) : null;
@@ -286,6 +341,7 @@ public sealed class McpServerHost : BackgroundService
                     ctx.Response.ContentType = "text/event-stream";
                     await ctx.Response.WriteAsync("data: {}\n\n", ctx.RequestAborted);
                 }
+
                 return;
             }
 
@@ -301,6 +357,11 @@ public sealed class McpServerHost : BackgroundService
         }
     }
 
+    /// <summary>
+    /// Writes sse response to the supplied destination.
+    /// </summary>
+    /// <param name="ctx">The HTTP context that carries the request and response.</param>
+    /// <param name="response">The response used for MCP server host.</param>
     private static async Task WriteSseResponseAsync(HttpContext ctx, JsonObject response)
     {
         ctx.Response.ContentType = "text/event-stream";
@@ -317,6 +378,13 @@ public sealed class McpServerHost : BackgroundService
     /// </summary>
     private static JsonArray CloneTools() => (JsonArray)Tools.DeepClone();
 
+    /// <summary>
+    /// Builds response from the supplied inputs.
+    /// </summary>
+    /// <param name="request">The request used for MCP server host.</param>
+    /// <param name="method">The method used for MCP server host.</param>
+    /// <param name="id">The ID used for MCP server host.</param>
+    /// <param name="tools">The tools used for MCP server host.</param>
     private static async Task<JsonObject?> BuildResponseAsync(JsonElement request, string? method, JsonNode? id, AIFunctionService tools)
     {
         var prm = request.TryGetProperty("params", out var p) && p.ValueKind == JsonValueKind.Object ? p.Clone() : new JsonElement();
@@ -324,27 +392,27 @@ public sealed class McpServerHost : BackgroundService
         switch (method)
         {
             case "initialize":
-            {
-                var clientVersion = prm.ValueKind == JsonValueKind.Object && prm.TryGetProperty("protocolVersion", out var pv)
-                    ? pv.GetString()
-                    : null;
-
-                var negotiateVersion = !string.IsNullOrEmpty(clientVersion) && SupportedVersions.Contains(clientVersion, StringComparer.Ordinal)
-                    ? clientVersion
-                    : ProtocolVersion;
-
-                return new JsonObject
                 {
-                    ["jsonrpc"] = "2.0",
-                    ["id"] = id,
-                    ["result"] = new JsonObject
+                    var clientVersion = prm.ValueKind == JsonValueKind.Object && prm.TryGetProperty("protocolVersion", out var pv)
+                        ? pv.GetString()
+                        : null;
+
+                    var negotiateVersion = !string.IsNullOrEmpty(clientVersion) && SupportedVersions.Contains(clientVersion, StringComparer.Ordinal)
+                        ? clientVersion
+                        : ProtocolVersion;
+
+                    return new JsonObject
                     {
-                        ["protocolVersion"] = negotiateVersion,
-                        ["capabilities"] = (JsonObject)Capabilities.DeepClone(),
-                        ["serverInfo"] = (JsonObject)ServerInfo.DeepClone()
-                    }
-                };
-            }
+                        ["jsonrpc"] = "2.0",
+                        ["id"] = id,
+                        ["result"] = new JsonObject
+                        {
+                            ["protocolVersion"] = negotiateVersion,
+                            ["capabilities"] = (JsonObject)Capabilities.DeepClone(),
+                            ["serverInfo"] = (JsonObject)ServerInfo.DeepClone()
+                        }
+                    };
+                }
 
             case "server/discover":
                 return new JsonObject
@@ -372,37 +440,38 @@ public sealed class McpServerHost : BackgroundService
                 };
 
             case "tools/call":
-            {
-                var name = prm.ValueKind == JsonValueKind.Object && prm.TryGetProperty("name", out var n)
-                    ? n.GetString() ?? ""
-                    : "";
-                JsonElement? args = null;
-                if (prm.ValueKind == JsonValueKind.Object && prm.TryGetProperty("arguments", out var a) && a.ValueKind == JsonValueKind.Object)
+                {
+                    var name = prm.ValueKind == JsonValueKind.Object && prm.TryGetProperty("name", out var n)
+                        ? n.GetString() ?? ""
+                        : "";
+                    JsonElement? args = null;
+                    if (prm.ValueKind == JsonValueKind.Object && prm.TryGetProperty("arguments", out var a) && a.ValueKind == JsonValueKind.Object)
                     {
                         args = a.Clone();
                     }
 
                     string text;
-                try
-                {
-                    text = await tools.ExecuteReadToolAsync(name, args);
-                }
-                catch (Exception ex)
-                {
-                    text = "{\"error\":\"" + ex.Message.Replace("\"", "\\\"") + "\"}";
-                }
 
-                var content = new JsonArray
+                    try
+                    {
+                        text = await tools.ExecuteReadToolAsync(name, args);
+                    }
+                    catch (Exception ex)
+                    {
+                        text = "{\"error\":\"" + ex.Message.Replace("\"", "\\\"") + "\"}";
+                    }
+
+                    var content = new JsonArray
                 {
                     new JsonObject { ["type"] = "text", ["text"] = text }
                 };
-                return new JsonObject
-                {
-                    ["jsonrpc"] = "2.0",
-                    ["id"] = id,
-                    ["result"] = new JsonObject { ["content"] = content, ["isError"] = false }
-                };
-            }
+                    return new JsonObject
+                    {
+                        ["jsonrpc"] = "2.0",
+                        ["id"] = id,
+                        ["result"] = new JsonObject { ["content"] = content, ["isError"] = false }
+                    };
+                }
 
             case "notifications/initialized":
             case "notifications/cancelled":
@@ -424,6 +493,15 @@ public sealed class McpServerHost : BackgroundService
         }
     }
 
+    /// <summary>
+    /// Writes JSON rpc error to the supplied destination.
+    /// </summary>
+    /// <param name="ctx">The HTTP context that carries the request and response.</param>
+    /// <param name="id">The ID used for MCP server host.</param>
+    /// <param name="code">The code used for MCP server host.</param>
+    /// <param name="message">The diagnostic or user-facing text to report.</param>
+    /// <param name="wantsSse">The wants sse used for MCP server host.</param>
+    /// <param name="data">The optional data for this operation.</param>
     private static async Task WriteJsonRpcErrorAsync(HttpContext ctx, JsonNode? id, int code, string message, bool wantsSse, JsonObject? data = null)
     {
         var errorObj = new JsonObject
@@ -455,6 +533,12 @@ public sealed class McpServerHost : BackgroundService
         }
     }
 
+    /// <summary>
+    /// Handles tool MCP server host.
+    /// </summary>
+    /// <param name="name">The name used for MCP server host.</param>
+    /// <param name="description">The description used for MCP server host.</param>
+    /// <param name="properties">The optional properties for this operation.</param>
     private static JsonObject Tool(string name, string description, JsonObject? properties = null) => new()
     {
         ["name"] = name,
@@ -467,14 +551,27 @@ public sealed class McpServerHost : BackgroundService
         }
     };
 
+    /// <summary>
+    /// Passes MCP log events to the host logging pipeline.
+    /// </summary>
+    /// <param name="host">The logger used to record events and failures.</param>
     private sealed class ForwardingLoggerProvider(ILogger<McpServerHost> host) : ILoggerProvider, ILogger
     {
+        /// <inheritdoc/>
         public ILogger CreateLogger(string categoryName) => this;
-        public void Dispose() { }
 
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+        }
+
+        /// <inheritdoc/>
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        /// <inheritdoc/>
         public bool IsEnabled(LogLevel logLevel) => host.IsEnabled(logLevel);
 
+        /// <inheritdoc/>
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
             if (logLevel >= LogLevel.Warning)

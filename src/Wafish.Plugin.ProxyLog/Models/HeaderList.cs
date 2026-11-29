@@ -18,13 +18,32 @@ namespace Wafish.Plugin.ProxyLog.Models;
 [JsonConverter(typeof(HeaderListJsonConverter))]
 public sealed class HeaderList : List<KeyValuePair<string, string>>
 {
-    public HeaderList() : base() { }
-    public HeaderList(int capacity) : base(capacity) { }
+    /// <summary>
+    /// Creates an instance of <see cref="HeaderList"/> with the supplied inputs.
+    /// </summary>
+    public HeaderList() : base()
+    {
+    }
 
-    /// <summary>Add a header key-value pair.</summary>
+    /// <summary>
+    /// Creates an instance of <see cref="HeaderList"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="capacity">The capacity used for header list.</param>
+    public HeaderList(int capacity) : base(capacity)
+    {
+    }
+
+    /// <summary>
+    /// Add a header key-value pair.
+    /// </summary>
+    /// <param name="key">The key used for header list.</param>
+    /// <param name="value">The value used for header list.</param>
     public void Add(string key, string value) => Add(new KeyValuePair<string, string>(key, value));
 
-    /// <summary>Find a value by key (linear search — O(n) but n ≤ 10 in practice).</summary>
+    /// <summary>
+    /// Find a value by key (linear search — O(n) but n ≤ 10 in practice).
+    /// </summary>
+    /// <param name="key">The key used to find a matching value.</param>
     public string? FindValue(string key)
     {
         foreach (var kvp in this)
@@ -34,6 +53,7 @@ public sealed class HeaderList : List<KeyValuePair<string, string>>
                 return kvp.Value;
             }
         }
+
         return null;
     }
 }
@@ -45,6 +65,12 @@ public sealed class HeaderList : List<KeyValuePair<string, string>>
 /// </summary>
 public sealed class HeaderListJsonConverter : JsonConverter<HeaderList?>
 {
+    /// <summary>
+    /// Reads bytes from the header list JSON converter stream into the supplied buffer.
+    /// </summary>
+    /// <param name="reader">The reader that this operation can update.</param>
+    /// <param name="typeToConvert">The type to convert used for header list JSON converter.</param>
+    /// <param name="options">The options used for header list JSON converter.</param>
     public override HeaderList? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         if (reader.TokenType == JsonTokenType.Null)
@@ -65,6 +91,12 @@ public sealed class HeaderListJsonConverter : JsonConverter<HeaderList?>
         return list;
     }
 
+    /// <summary>
+    /// Writes the supplied bytes through the header list JSON converter stream.
+    /// </summary>
+    /// <param name="writer">The writer used for header list JSON converter.</param>
+    /// <param name="value">The value used for header list JSON converter.</param>
+    /// <param name="options">The options used for header list JSON converter.</param>
     public override void Write(Utf8JsonWriter writer, HeaderList? value, JsonSerializerOptions options)
     {
         if (value == null)
@@ -75,10 +107,12 @@ public sealed class HeaderListJsonConverter : JsonConverter<HeaderList?>
 
         // Write as JSON object {"key":"value"} — same format as Dictionary<string,string>
         writer.WriteStartObject();
+
         foreach (var kvp in value)
         {
             writer.WriteString(kvp.Key, kvp.Value);
         }
+
         writer.WriteEndObject();
     }
 }

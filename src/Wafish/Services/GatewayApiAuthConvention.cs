@@ -4,8 +4,12 @@ using Microsoft.AspNetCore.Mvc.ApplicationModels;
 
 namespace Wafish.Services;
 
+/// <summary>
+/// Attaches gateway API authentication only to the controllers that require it.
+/// </summary>
 internal sealed class GatewayApiAuthConvention : IApplicationModelConvention
 {
+    /// <inheritdoc/>
     public void Apply(ApplicationModel application)
     {
         var controller = application.Controllers.FirstOrDefault(c => c.ControllerType == typeof(GatewayConfigController));

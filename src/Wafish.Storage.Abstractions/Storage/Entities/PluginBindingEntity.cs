@@ -1,13 +1,17 @@
 namespace Wafish.Storage.Entities;
 
-/// <summary>Persisted plugin configuration bound to a route or cluster.</summary>
+/// <summary>
+/// Persisted plugin configuration bound to a route or cluster.
+/// </summary>
 public sealed class PluginBindingEntity
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string PluginId { get; set; } = string.Empty;
     public string PluginVersion { get; set; } = string.Empty;
     public PluginBindingScope Scope { get; set; }
-    /// <summary>Legacy mutable RouteId/ClusterId retained for compatibility with existing databases and clients.</summary>
+    /// <summary>
+    /// Legacy mutable RouteId/ClusterId retained for compatibility with existing databases and clients.
+    /// </summary>
     public string ScopeId { get; set; } = string.Empty;
     public string? RouteUid { get; set; }
     public string? ClusterUid { get; set; }
@@ -20,7 +24,9 @@ public sealed class PluginBindingEntity
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
 
-/// <summary>Supported gateway configuration binding scopes.</summary>
+/// <summary>
+/// Supported gateway configuration binding scopes.
+/// </summary>
 public enum PluginBindingScope
 {
     Route = 1,

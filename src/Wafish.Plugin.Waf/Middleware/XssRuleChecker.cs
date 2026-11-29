@@ -17,6 +17,7 @@ public sealed class XssRuleChecker : IWafRuleChecker
         RegexOptions.Compiled,
         TimeSpan.FromMilliseconds(50));
 
+    /// <inheritdoc/>
     public WafCheckResult Check(WafCheckContext context)
     {
         if (!context.Options.EnableXssDetection)
@@ -37,6 +38,11 @@ public sealed class XssRuleChecker : IWafRuleChecker
         return WafCheckResult.Passed;
     }
 
+    /// <summary>
+    /// Limits xss rule checker to the allowed length.
+    /// </summary>
+    /// <param name="value">The value used for xss rule checker.</param>
+    /// <param name="maxLength">The max length used for xss rule checker.</param>
     private static string Truncate(string value, int maxLength = 200) =>
         value.Length <= maxLength ? value : value[..maxLength] + "...";
 }

@@ -1,6 +1,8 @@
 namespace Wafish.Storage;
 
-/// <summary>Persisted installation and runtime registration state for a gateway plugin.</summary>
+/// <summary>
+/// Persisted installation and runtime registration state for a gateway plugin.
+/// </summary>
 public sealed class GatewayPluginEntity
 {
     public string PluginId { get; set; } = string.Empty;

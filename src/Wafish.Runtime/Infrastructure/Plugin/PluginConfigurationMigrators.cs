@@ -14,6 +14,7 @@ public sealed class CircuitBreakerConfigMigrator : IPluginConfigurationMigrator
     public int FromVersion => 1;
     public int ToVersion => 2;
 
+    /// <inheritdoc/>
     public bool TryMigrate(string configJson, out string migratedConfigJson, out string error) =>
         ConfigMigratorHelper.TryMigrate(configJson, out migratedConfigJson, out error, (doc, writer) =>
         {
@@ -25,6 +26,7 @@ public sealed class CircuitBreakerConfigMigrator : IPluginConfigurationMigrator
             if (!doc.RootElement.TryGetProperty("circuitOpenStatusCodes", out _))
             {
                 writer.WriteStartArray("circuitOpenStatusCodes");
+
                 foreach (var code in DefaultOpenStatusCodes)
                 {
                     writer.WriteNumberValue(code);
@@ -50,6 +52,7 @@ public sealed class RetryConfigMigrator : IPluginConfigurationMigrator
     public int FromVersion => 1;
     public int ToVersion => 2;
 
+    /// <inheritdoc/>
     public bool TryMigrate(string configJson, out string migratedConfigJson, out string error) =>
         ConfigMigratorHelper.TryMigrate(configJson, out migratedConfigJson, out error, (doc, writer) =>
         {
@@ -92,6 +95,7 @@ public sealed class WafConfigMigrator : IPluginConfigurationMigrator
     public int FromVersion => 1;
     public int ToVersion => 2;
 
+    /// <inheritdoc/>
     public bool TryMigrate(string configJson, out string migratedConfigJson, out string error) =>
         ConfigMigratorHelper.TryMigrate(configJson, out migratedConfigJson, out error, (doc, writer) =>
         {
@@ -127,6 +131,7 @@ public sealed class RateLimitConfigMigrator : IPluginConfigurationMigrator
     public int FromVersion => 1;
     public int ToVersion => 2;
 
+    /// <inheritdoc/>
     public bool TryMigrate(string configJson, out string migratedConfigJson, out string error) =>
         ConfigMigratorHelper.TryMigrate(configJson, out migratedConfigJson, out error, (doc, writer) =>
         {
@@ -158,6 +163,7 @@ public sealed class ProxyLogConfigMigrator : IPluginConfigurationMigrator
     public int FromVersion => 1;
     public int ToVersion => 2;
 
+    /// <inheritdoc/>
     public bool TryMigrate(string configJson, out string migratedConfigJson, out string error) =>
         ConfigMigratorHelper.TryMigrate(configJson, out migratedConfigJson, out error, (doc, writer) =>
         {
@@ -183,8 +189,20 @@ public sealed class ProxyLogConfigMigrator : IPluginConfigurationMigrator
 /// </summary>
 internal static class ConfigMigratorHelper
 {
+    /// <summary>
+    /// Defines the callback used for migrate action.
+    /// </summary>
+    /// <param name="doc">The doc used for config migrator helper.</param>
+    /// <param name="writer">The writer used for config migrator helper.</param>
     public delegate void MigrateAction(JsonDocument doc, Utf8JsonWriter writer);
 
+    /// <summary>
+    /// Attempts to migrate and reports whether it succeeds.
+    /// </summary>
+    /// <param name="configJson">The config JSON used for config migrator helper.</param>
+    /// <param name="migratedConfigJson">Receives the migrated config JSON when the operation succeeds.</param>
+    /// <param name="error">Receives the reason the operation failed.</param>
+    /// <param name="action">The action used for config migrator helper.</param>
     public static bool TryMigrate(string configJson, out string migratedConfigJson, out string error, MigrateAction action)
     {
         try

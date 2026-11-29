@@ -12,12 +12,19 @@ public class TrafficStatsController : Controller
 {
     private readonly IProxyLogStore _logStore;
 
+    /// <summary>
+    /// Creates an instance of <see cref="TrafficStatsController"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="logStore">The log store used for traffic stats.</param>
     public TrafficStatsController(IProxyLogStore logStore)
     {
         _logStore = logStore;
     }
 
-    /// <summary>Aggregated traffic summary + time-series for the traffic monitor page.</summary>
+    /// <summary>
+    /// Aggregated traffic summary + time-series for the traffic monitor page.
+    /// </summary>
+    /// <param name="minutes">The minutes used for traffic stats.</param>
     [HttpGet("api/traffic/stats")]
     public IActionResult GetTrafficStats([FromQuery] int minutes = 60)
     {
@@ -40,7 +47,8 @@ public class TrafficStatsController : Controller
         var bucketCount = Math.Min(minutes, 60);
         var bucketSize = minutes / bucketCount;
         var buckets = new List<TrafficBucket>();
-        for (int i = bucketCount - 1; i >= 0; i--)
+
+        for (var i = bucketCount - 1; i >= 0; i--)
         {
             var bucketStart = DateTime.Now.AddMinutes(-(i + 1) * bucketSize);
             var bucketEnd = DateTime.Now.AddMinutes(-i * bucketSize);
@@ -63,8 +71,8 @@ public class TrafficStatsController : Controller
 
         // Latency percentiles
         double p50 = Percentile(latencyValues, 0.50);
-        double p90 = Percentile(latencyValues, 0.90);
-        double p99 = Percentile(latencyValues, 0.99);
+        var p90 = Percentile(latencyValues, 0.90);
+        var p99 = Percentile(latencyValues, 0.99);
 
         // Top routes
         var topRoutes = responses
@@ -106,6 +114,11 @@ public class TrafficStatsController : Controller
         });
     }
 
+    /// <summary>
+    /// Handles percentile traffic stats.
+    /// </summary>
+    /// <param name="sortedValues">The sorted values used for traffic stats.</param>
+    /// <param name="percentile">The percentile used for traffic stats.</param>
     private static double Percentile(List<double> sortedValues, double percentile)
     {
         if (sortedValues.Count == 0)
@@ -117,6 +130,9 @@ public class TrafficStatsController : Controller
         return sortedValues[Math.Max(0, Math.Min(index, sortedValues.Count - 1))];
     }
 
+    /// <summary>
+    /// Groups traffic measurements for one time interval in the dashboard response.
+    /// </summary>
     private class TrafficBucket
     {
         public string Time { get; set; } = "";
@@ -125,6 +141,9 @@ public class TrafficStatsController : Controller
         public double AvgLatency { get; set; }
     }
 
+    /// <summary>
+    /// Coordinates top item operations for gateway administration.
+    /// </summary>
     private class TopItem
     {
         public string Name { get; set; } = "";

@@ -8,18 +8,28 @@ namespace Wafish.Dashboard.Modules.GatewayConfig.Models;
 /// </summary>
 public class ConfigSnapshot
 {
-    /// <summary>Unique version identifier.</summary>
+    /// <summary>
+    /// Unique version identifier.
+    /// </summary>
     public string VersionId { get; set; } = Guid.NewGuid().ToString("N");
 
-    /// <summary>Snapshot creation time.</summary>
+    /// <summary>
+    /// Snapshot creation time.
+    /// </summary>
     public DateTime Timestamp { get; set; } = DateTime.Now;
 
-    /// <summary>Snapshot description.</summary>
+    /// <summary>
+    /// Snapshot description.
+    /// </summary>
     public string? Description { get; set; }
 
-    /// <summary>Client IP that triggered the snapshot.</summary>
+    /// <summary>
+    /// Client IP that triggered the snapshot.
+    /// </summary>
     public string? ClientIp { get; set; }
 
-    /// <summary>Full YARP configuration as JSON.</summary>
+    /// <summary>
+    /// Full YARP configuration as JSON.
+    /// </summary>
     public JsonElement Config { get; set; }
 }

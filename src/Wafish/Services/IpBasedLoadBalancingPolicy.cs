@@ -65,6 +65,10 @@ public sealed class IpBasedLoadBalancingPolicy : ILoadBalancingPolicy
         return availableDestinations[0];
     }
 
+    /// <summary>
+    /// Returns client IP address for the current operation.
+    /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
     private static string? GetClientIpAddress(HttpContext context)
     {
         return ClientIpResolver.GetConnectionIp(context);
@@ -73,6 +77,7 @@ public sealed class IpBasedLoadBalancingPolicy : ILoadBalancingPolicy
     /// <summary>
     /// Convert "192-168-1-100" back to "192.168.1.100".
     /// </summary>
+    /// <param name="keySpan">The key span used for IP based load balancing policy.</param>
     private static string RestoreIpAddress(ReadOnlySpan<char> keySpan)
     {
         if (keySpan.IsEmpty)
@@ -82,7 +87,7 @@ public sealed class IpBasedLoadBalancingPolicy : ILoadBalancingPolicy
 
         return string.Create(keySpan.Length, keySpan.ToString(), static (span, src) =>
         {
-            for (int i = 0; i < src.Length; i++)
+            for (var i = 0; i < src.Length; i++)
             {
                 span[i] = src[i] == '-' ? '.' : src[i];
             }

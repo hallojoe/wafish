@@ -4,6 +4,9 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Wafish.Plugin.Retry;
 
+/// <summary>
+/// Registers the services and pipeline hooks for the request retry plugin.
+/// </summary>
 public class RequestRetryPlugin : IGatewayPlugin
 {
     public string PluginId => "request-retry";
@@ -20,14 +23,23 @@ public class RequestRetryPlugin : IGatewayPlugin
             """)],
         "Retries failed upstream requests according to the route policy.");
 
+    /// <inheritdoc/>
     public void ConfigureServices(IServiceCollection services, object? pluginOptions = null)
     {
         services.AddOptions<ClusterRetryBudgetOptions>().BindConfiguration("Gateway:RetryBudget");
         Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddSingleton<ClusterRetryBudget>(services);
     }
-    public void ConfigureMiddleware(IApplicationBuilder app) { }
+
+    /// <inheritdoc/>
+    public void ConfigureMiddleware(IApplicationBuilder app)
+    {
+    }
+
+    /// <inheritdoc/>
     public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline) => proxyPipeline.UseMiddleware<RequestRetryMiddleware>();
 
-    public void ConfigureDashboard(IPluginDashboardBuilder builder) { }
-
+    /// <inheritdoc/>
+    public void ConfigureDashboard(IPluginDashboardBuilder builder)
+    {
+    }
 }

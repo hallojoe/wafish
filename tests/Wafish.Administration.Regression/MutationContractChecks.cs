@@ -10,8 +10,17 @@ using Wafish.Dashboard.Modules.Dashboard.Services;
 using Wafish.Plugins;
 using Wafish.Storage.Sqlite;
 
+/// <summary>
+/// Verifies mutation contract behavior in the regression runner.
+/// </summary>
 internal static class MutationContractChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for mutation contract.
+    /// </summary>
+    /// <param name="run">The run used for mutation contract.</param>
+    /// <param name="start">The start used for mutation contract.</param>
+    /// <param name="key">The key used for mutation contract.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run, Func<Task<WebApplication>> start, string key)
     {
         await run("Mutation contracts: validation and model binding share Problem Details without losing endpoint fields", async () =>
@@ -19,6 +28,7 @@ internal static class MutationContractChecks
             await using var host = await start();
             using var client = new HttpClient { BaseAddress = new Uri(host.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single()) };
             client.DefaultRequestHeaders.Add("X-Api-Key", key);
+
             foreach (var (method, path, payload) in new[]
             {
                 (HttpMethod.Put, "/ops/api/config/clusters/contract-invalid", "{}"),
@@ -38,13 +48,19 @@ internal static class MutationContractChecks
                     && body.RootElement.TryGetProperty("persistedVersion", out _) && body.RootElement.TryGetProperty("activeVersion", out _)
                     && body.RootElement.GetProperty("type").GetString() == "about:blank", path + " omitted the shared error fields.");
             }
+
             using var saved = await client.PutAsJsonAsync("/ops/api/config/clusters/contract-created", new { destinations = new { one = new { address = "http://localhost:9999/" } } });
             saved.EnsureSuccessStatusCode();
             using var success = JsonDocument.Parse(await saved.Content.ReadAsStringAsync());
             Require(success.RootElement.GetProperty("outcome").GetString() == "Applied" && success.RootElement.GetProperty("clusterId").GetString() == "contract-created",
                 "Success normalization removed the endpoint identifier.");
-            using var registration = await client.PostAsJsonAsync("/api/gateway/register-route", new { routeName = "contract-registration",
-                clusterName = "contract-registration", matchPath = "/contract-registration", destinationAddress = "http://localhost:9999/" });
+            using var registration = await client.PostAsJsonAsync("/api/gateway/register-route", new
+            {
+                routeName = "contract-registration",
+                clusterName = "contract-registration",
+                matchPath = "/contract-registration",
+                destinationAddress = "http://localhost:9999/"
+            });
             registration.EnsureSuccessStatusCode();
             using var registrationBody = JsonDocument.Parse(await registration.Content.ReadAsStringAsync());
             Require(registrationBody.RootElement.GetProperty("outcome").GetString() == "Applied", "Registration omitted its mutation outcome.");
@@ -59,6 +75,7 @@ internal static class MutationContractChecks
             await using var command = connection.CreateCommand();
             command.CommandText = "CREATE TRIGGER reject_plugin_contract BEFORE INSERT ON gateway_plugins BEGIN SELECT RAISE(ABORT, 'fixture-secret'); END;";
             await command.ExecuteNonQueryAsync();
+
             try
             {
                 using var rejected = await client.PostAsJsonAsync("/ops/api/plugins/compression/toggle", new { enabled = false });
@@ -67,7 +84,12 @@ internal static class MutationContractChecks
                     && !error.RootElement.GetProperty("message").GetString()!.Contains("fixture-secret"), "Plugin storage failure lost its classification.");
                 Require(host.Services.GetRequiredService<IGatewayPluginManager>().IsPluginEnabled("compression"), "Failed plugin persistence changed enabled state.");
             }
-            finally { command.CommandText = "DROP TRIGGER reject_plugin_contract;"; await command.ExecuteNonQueryAsync(); }
+            finally
+            {
+                command.CommandText = "DROP TRIGGER reject_plugin_contract;";
+                await command.ExecuteNonQueryAsync();
+            }
+
             var tools = ActivatorUtilities.CreateInstance<AIFunctionService>(host.Services);
             using var plugins = JsonDocument.Parse(await tools.ExecuteReadToolAsync("list_plugins", null));
             Require(plugins.RootElement.ValueKind == JsonValueKind.Array && plugins.RootElement.GetArrayLength() == host.Services.GetRequiredService<IGatewayPluginManager>().GetAllManifests().Count,
@@ -75,5 +97,17 @@ internal static class MutationContractChecks
             await host.StopAsync();
         });
     }
-    private static void Require(bool condition, string message) { if (!condition) throw new Exception(message); }
+
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="condition">The condition that must be true for the check to pass.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
+    private static void Require(bool condition, string message)
+    {
+        if (!condition)
+        {
+            throw new Exception(message);
+        }
+    }
 }

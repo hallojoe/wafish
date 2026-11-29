@@ -7,7 +7,9 @@ using Microsoft.Extensions.Logging;
 
 namespace Wafish.Dashboard.Infrastructure.Notifications;
 
-/// <summary>Supported notification platforms (2026 payload contracts).</summary>
+/// <summary>
+/// Supported notification platforms (2026 payload contracts).
+/// </summary>
 public static class WebhookPlatforms
 {
     public const string DingTalk = "dingtalk";
@@ -19,31 +21,45 @@ public static class WebhookPlatforms
     public const string Teams = "teams";
     public const string Generic = "generic";
 
-    /// <summary>All known platforms, in UI display order.</summary>
+    /// <summary>
+    /// All known platforms, in UI display order.
+    /// </summary>
     public static readonly string[] All =
     [
         DingTalk, WeChat, Feishu, Slack, Discord, Telegram, Teams, Generic
     ];
 
+    /// <summary>
+    /// Tests for the known condition.
+    /// </summary>
+    /// <param name="platform">The platform used for webhook platforms.</param>
     public static bool IsKnown(string platform)
         => All.Contains(platform, StringComparer.OrdinalIgnoreCase);
 }
 
-/// <summary>A notification message to be delivered to webhook endpoints.</summary>
+/// <summary>
+/// A notification message to be delivered to webhook endpoints.
+/// </summary>
 public sealed class WebhookNotificationMessage
 {
     public string EventType { get; init; } = string.Empty;
     public string? Target { get; init; }
     public string? Operator { get; init; }
 
-    /// <summary>Info | Warning | Error. Drives per-platform accent colors.</summary>
+    /// <summary>
+    /// Info | Warning | Error. Drives per-platform accent colors.
+    /// </summary>
     public string Severity { get; init; } = "Info";
 
-    /// <summary>Optional free-form detail body (used by alert events).</summary>
+    /// <summary>
+    /// Optional free-form detail body (used by alert events).
+    /// </summary>
     public string? Detail { get; init; }
 }
 
-/// <summary>Outcome of a single webhook endpoint delivery attempt.</summary>
+/// <summary>
+/// Outcome of a single webhook endpoint delivery attempt.
+/// </summary>
 public sealed class WebhookDeliveryDetail
 {
     public string Platform { get; set; } = string.Empty;
@@ -55,7 +71,9 @@ public sealed class WebhookDeliveryDetail
     public int DurationMs { get; set; }
 }
 
-/// <summary>Aggregated delivery report across one or more endpoints.</summary>
+/// <summary>
+/// Aggregated delivery report across one or more endpoints.
+/// </summary>
 public sealed class WebhookDeliveryReport
 {
     public bool Success { get; set; }
@@ -80,6 +98,12 @@ public sealed class WebhookNotificationService
     private readonly IServiceProvider _services;
     private readonly ILogger<WebhookNotificationService> _logger;
 
+    /// <summary>
+    /// Creates an instance of <see cref="WebhookNotificationService"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="httpFactory">The HTTP factory used for webhook notification.</param>
+    /// <param name="services">The service provider used to resolve dependencies.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public WebhookNotificationService(
         IHttpClientFactory httpFactory,
         IServiceProvider services,
@@ -90,7 +114,10 @@ public sealed class WebhookNotificationService
         _logger = logger;
     }
 
-    /// <summary>Load persisted webhook settings.</summary>
+    /// <summary>
+    /// Load persisted webhook settings.
+    /// </summary>
+    /// <param name="ct">A token that cancels the read.</param>
     public async Task<WebhookSettingsData> GetSettingsAsync(CancellationToken ct = default)
     {
         using var scope = _services.CreateScope();
@@ -98,7 +125,11 @@ public sealed class WebhookNotificationService
         return await repo.LoadAsync(ct);
     }
 
-    /// <summary>Persist webhook settings.</summary>
+    /// <summary>
+    /// Persist webhook settings.
+    /// </summary>
+    /// <param name="settings">The settings to persist.</param>
+    /// <param name="ct">A token that cancels the write.</param>
     public async Task SaveSettingsAsync(WebhookSettingsData settings, CancellationToken ct = default)
     {
         using var scope = _services.CreateScope();
@@ -106,7 +137,11 @@ public sealed class WebhookNotificationService
         await repo.SaveAsync(settings, ct);
     }
 
-    /// <summary>Send a test message to every persisted endpoint of the given platform.</summary>
+    /// <summary>
+    /// Send a test message to every persisted endpoint of the given platform.
+    /// </summary>
+    /// <param name="platform">The platform used for webhook notification.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     public Task<WebhookDeliveryReport> TestPlatformAsync(string platform, CancellationToken ct = default)
     {
         var message = new WebhookNotificationMessage
@@ -122,6 +157,9 @@ public sealed class WebhookNotificationService
     /// Send a test message to the given (possibly unsaved) endpoints without persisting anything.
     /// Used by the inline "test while typing" flow on the notification settings page.
     /// </summary>
+    /// <param name="platform">The platform used for webhook notification.</param>
+    /// <param name="endpoints">The endpoints used for webhook notification.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     public async Task<WebhookDeliveryReport> TestEndpointsAsync(
         string platform, IReadOnlyList<WebhookEndpointConfig> endpoints, CancellationToken ct = default)
     {
@@ -132,6 +170,7 @@ public sealed class WebhookNotificationService
         }
 
         WebhookSettingsData settings;
+
         try
         {
             settings = await GetSettingsAsync(ct);
@@ -180,6 +219,10 @@ public sealed class WebhookNotificationService
     /// Deliver a message to all endpoints of the specified platforms.
     /// Retries failed endpoints with exponential backoff and records results.
     /// </summary>
+    /// <param name="message">The diagnostic or user-facing text to report.</param>
+    /// <param name="platformKeys">The platform keys used for webhook notification.</param>
+    /// <param name="recordHistory">The record history used for webhook notification.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     public async Task<WebhookDeliveryReport> SendToPlatformsAsync(
         WebhookNotificationMessage message,
         IReadOnlyCollection<string> platformKeys,
@@ -189,6 +232,7 @@ public sealed class WebhookNotificationService
         var report = new WebhookDeliveryReport();
 
         WebhookSettingsData settings;
+
         try
         {
             settings = await GetSettingsAsync(ct);
@@ -227,7 +271,7 @@ public sealed class WebhookNotificationService
 
                 report.Details.Add(detail);
 
-                if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Debug))
+                if (_logger.IsEnabled(LogLevel.Debug))
                 {
                     _logger.LogDebug("Webhook {Platform} -> {Result} after {Attempts} attempt(s) ({Url})",
                         platformKey, detail.Success ? "OK" : detail.Error, detail.Attempts, endpoint.Url);
@@ -244,6 +288,15 @@ public sealed class WebhookNotificationService
         return report;
     }
 
+    /// <summary>
+    /// Sends with retry to its target.
+    /// </summary>
+    /// <param name="platform">The platform used for webhook notification.</param>
+    /// <param name="endpoint">The endpoint used for webhook notification.</param>
+    /// <param name="message">The diagnostic or user-facing text to report.</param>
+    /// <param name="timeout">The timeout that limits how long the operation can run.</param>
+    /// <param name="maxAttempts">The max attempts used for webhook notification.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async Task<WebhookDeliveryDetail> SendWithRetryAsync(
         string platform, WebhookEndpointConfig endpoint, WebhookNotificationMessage message,
         TimeSpan timeout, int maxAttempts, CancellationToken ct)
@@ -257,6 +310,7 @@ public sealed class WebhookNotificationService
         for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
             detail.Attempts = attempt;
+
             try
             {
                 var payload = BuildPayload(platform, message, endpoint, out var requestUrl);
@@ -296,8 +350,15 @@ public sealed class WebhookNotificationService
 
             // Exponential backoff: 1s, 4s, 16s ...
             var delay = TimeSpan.FromSeconds(Math.Min(60, Math.Pow(4, attempt - 1)));
-            try { await Task.Delay(delay, ct); }
-            catch (OperationCanceledException) { break; }
+
+            try
+            {
+                await Task.Delay(delay, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
         }
 
         stopwatch.Stop();
@@ -305,6 +366,13 @@ public sealed class WebhookNotificationService
         return detail;
     }
 
+    /// <summary>
+    /// Records delivery for later reporting.
+    /// </summary>
+    /// <param name="platform">The platform used for webhook notification.</param>
+    /// <param name="message">The diagnostic or user-facing text to report.</param>
+    /// <param name="detail">The detail used for webhook notification.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async Task RecordDeliveryAsync(
         string platform, WebhookNotificationMessage message, WebhookDeliveryDetail detail, CancellationToken ct)
     {
@@ -331,7 +399,13 @@ public sealed class WebhookNotificationService
 
     // ─── Payload builders (2026 platform contracts) ─────────────────────────────
 
-    /// <summary>Build the JSON payload for the given platform. Outputs the request URL (DingTalk sign appended).</summary>
+    /// <summary>
+    /// Build the JSON payload for the given platform. Outputs the request URL (DingTalk sign appended).
+    /// </summary>
+    /// <param name="platform">The platform used for webhook notification.</param>
+    /// <param name="message">The diagnostic or user-facing text to report.</param>
+    /// <param name="endpoint">The endpoint used for webhook notification.</param>
+    /// <param name="requestUrl">Receives the request URL when the operation succeeds.</param>
     internal static string BuildPayload(
         string platform, WebhookNotificationMessage message, WebhookEndpointConfig endpoint, out string requestUrl)
     {
@@ -616,6 +690,12 @@ public sealed class WebhookNotificationService
         return JsonSerializer.Serialize(generic);
     }
 
+    /// <summary>
+    /// Handles markdown body.
+    /// </summary>
+    /// <param name="title">The title used for webhook notification.</param>
+    /// <param name="message">The diagnostic or user-facing text to report.</param>
+    /// <param name="timestamp">The recorded time for this value.</param>
     private static string MarkdownBody(string? title, WebhookNotificationMessage message, string timestamp)
     {
         var sb = new StringBuilder(256);
@@ -649,6 +729,7 @@ public sealed class WebhookNotificationService
     /// DingTalk robots with a configured secret require an HMAC-SHA256 signature
     /// appended to the URL (timestamp + "\n" + secret as data, secret as key).
     /// </summary>
+    /// <param name="endpoint">The endpoint used for webhook notification.</param>
     private static string BuildDingTalkSignedUrl(WebhookEndpointConfig endpoint)
     {
         if (string.IsNullOrEmpty(endpoint.Secret))
@@ -668,6 +749,8 @@ public sealed class WebhookNotificationService
     /// <summary>
     /// Feishu custom-bot signature: Base64(HMACSHA256(key = (timestamp + "\n" + secret).UTF8, data = empty)).
     /// </summary>
+    /// <param name="timestamp">The recorded time for this value.</param>
+    /// <param name="secret">The secret used for webhook notification.</param>
     private static string ComputeFeishuSign(string timestamp, string secret)
     {
         var stringToSign = Encoding.UTF8.GetBytes($"{timestamp}\n{secret}");
@@ -675,8 +758,18 @@ public sealed class WebhookNotificationService
         return Convert.ToBase64String(hmac.ComputeHash(Array.Empty<byte>()));
     }
 
+    /// <summary>
+    /// Handles max webhook notification.
+    /// </summary>
+    /// <param name="a">The a used for webhook notification.</param>
+    /// <param name="b">The b used for webhook notification.</param>
     private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
 
+    /// <summary>
+    /// Limits webhook notification to the allowed length.
+    /// </summary>
+    /// <param name="text">The input text to inspect or convert.</param>
+    /// <param name="maxLength">The max length used for webhook notification.</param>
     private static string Truncate(string? text, int maxLength)
         => string.IsNullOrEmpty(text) ? string.Empty
            : text.Length <= maxLength ? text : text[..maxLength];

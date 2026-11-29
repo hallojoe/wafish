@@ -3,9 +3,17 @@ using System.Text.Json;
 using Wafish.Models;
 using Wafish.Storage.Entities;
 
+/// <summary>
+/// Verifies need six endpoint slice behavior in the regression runner.
+/// </summary>
 internal static class NeedSixEndpointSliceChecks
 {
     private static ServiceDiscoveryExecutionConfig Config => new() { Mode = "KubernetesEndpointSlice", Endpoint = "https://kubernetes.test", ServiceName = "orders", Namespace = "default", PortName = "http" };
+
+    /// <summary>
+    /// Runs the regression scenarios for need six endpoint slice.
+    /// </summary>
+    /// <param name="run">The run used for need six endpoint slice.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
         await run("EndpointSlice: paginated slices merge ready IPv4 and IPv6 destinations with exact port selection", async () =>
@@ -33,6 +41,7 @@ internal static class NeedSixEndpointSliceChecks
         {
             await using var fixture = await DiscoveryRecoveryChecks.Fixture.Create();
             var valid = List([Slice("IPv4", "10.0.0.1")]);
+
             foreach (var body in new[] { "{}", "null", valid.Replace("IPv4", "FQDN"), valid.Replace("10.0.0.1", "host.test"),
                 valid.Replace("orders", "another"), valid.Replace("default", "another"), valid.Replace("8080", "0"),
                 List([Slice("IPv4", "10.0.0.1", new { ready = "yes" })]), new string(' ', 4 * 1024 * 1024 + 1) })
@@ -40,6 +49,7 @@ internal static class NeedSixEndpointSliceChecks
                 fixture.Handler.Respond = (_, _) => Reply(body);
                 await Reject(() => fixture.Service.ResolveEndpointsAsync(Config, default));
             }
+
             fixture.Handler.Respond = (_, _) => Reply(List([], "repeat"));
             await Reject(() => fixture.Service.ResolveEndpointsAsync(Config, default));
             var calls = 0;
@@ -50,46 +60,125 @@ internal static class NeedSixEndpointSliceChecks
             Check(fixture.Handler.Calls == before, "Insecure credentials reached the transport.");
             using var cancel = new CancellationTokenSource();
             var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            fixture.Handler.Respond = async (_, token) => { entered.TrySetResult(); await Task.Delay(Timeout.Infinite, token); return new(); };
-            var pending = fixture.Service.ResolveEndpointsAsync(Config, cancel.Token); await entered.Task; cancel.Cancel();
-            try { await pending; throw new Exception("Cancellation ignored."); } catch (OperationCanceledException) { }
+            fixture.Handler.Respond = async (_, token) =>
+{
+    entered.TrySetResult();
+    await Task.Delay(Timeout.Infinite, token);
+    return new();
+};
+            var pending = fixture.Service.ResolveEndpointsAsync(Config, cancel.Token);
+            await entered.Task;
+            cancel.Cancel();
+
+            try
+            {
+                await pending;
+                throw new Exception("Cancellation ignored.");
+            }
+            catch (OperationCanceledException)
+            {
+            }
+
             entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            pending = fixture.Service.ResolveEndpointsAsync(Config, default); await entered.Task;
+            pending = fixture.Service.ResolveEndpointsAsync(Config, default);
+            await entered.Task;
             fixture.Clock.Advance(TimeSpan.FromSeconds(Config.RequestTimeoutSeconds));
-            try { await pending; throw new Exception("Timeout ignored."); } catch (OperationCanceledException) { }
+
+            try
+            {
+                await pending;
+                throw new Exception("Timeout ignored.");
+            }
+            catch (OperationCanceledException)
+            {
+            }
         });
         await run("EndpointSlice: refresh removes retired endpoints and retains the last valid set on provider failure", async () =>
         {
-            var binding = new PluginBindingEntity { Id = "discovery", PluginId = "service-discovery", Scope = PluginBindingScope.Cluster,
-                ScopeId = "cluster", ConfigJson = JsonSerializer.Serialize(Config, new JsonSerializerOptions(JsonSerializerDefaults.Web)) };
+            var binding = new PluginBindingEntity
+            {
+                Id = "discovery",
+                PluginId = "service-discovery",
+                Scope = PluginBindingScope.Cluster,
+                ScopeId = "cluster",
+                ConfigJson = JsonSerializer.Serialize(Config, new JsonSerializerOptions(JsonSerializerDefaults.Web))
+            };
             await using var fixture = await DiscoveryRecoveryChecks.Fixture.Create(binding);
             fixture.Handler.Respond = (_, _) => Reply(List([Slice("IPv4", "10.0.0.1"), Slice("IPv4", "10.0.0.2")]));
             await fixture.Service.RefreshDueBindingsAsync(default);
             Check(fixture.Publisher.Current.Clusters.Single().Destinations!.Count == 2, "Initial slices were not published.");
-            fixture.Handler.Respond = (_, _) => Reply("{\"error\":true}"); fixture.Clock.Advance(TimeSpan.FromSeconds(30));
+            fixture.Handler.Respond = (_, _) => Reply("{\"error\":true}");
+            fixture.Clock.Advance(TimeSpan.FromSeconds(30));
             await fixture.Service.RefreshDueBindingsAsync(default);
             Check(fixture.Publisher.Current.Clusters.Single().Destinations!.Count == 2, "Malformed slices removed valid destinations.");
-            fixture.Handler.Respond = (_, _) => Reply(List([Slice("IPv4", "10.0.0.1", new { ready = false }), Slice("IPv4", "10.0.0.2")])); fixture.Clock.Advance(TimeSpan.FromSeconds(30));
+            fixture.Handler.Respond = (_, _) => Reply(List([Slice("IPv4", "10.0.0.1", new { ready = false }), Slice("IPv4", "10.0.0.2")]));
+            fixture.Clock.Advance(TimeSpan.FromSeconds(30));
             await fixture.Service.RefreshDueBindingsAsync(default);
             Check(fixture.Publisher.Current.Clusters.Single().Destinations!.Values.Single().Address == "http://10.0.0.2:8080/", "Unready endpoint remained active.");
-            fixture.Handler.Respond = (_, _) => Reply(List([])); fixture.Clock.Advance(TimeSpan.FromSeconds(30));
+            fixture.Handler.Respond = (_, _) => Reply(List([]));
+            fixture.Clock.Advance(TimeSpan.FromSeconds(30));
             await fixture.Service.RefreshDueBindingsAsync(default);
             Check(fixture.Publisher.Current.Clusters.Single().Destinations!.Count == 0, "Valid empty slice list retained removed endpoints.");
         });
     }
+
+    /// <summary>
+    /// Handles slice need six endpoint slice.
+    /// </summary>
+    /// <param name="family">The family used for need six endpoint slice.</param>
+    /// <param name="address">The address used for need six endpoint slice.</param>
+    /// <param name="conditions">The optional conditions for this operation.</param>
     private static object Slice(string family, string address, object? conditions = null) => new
     {
         metadata = new { @namespace = "default", labels = new Dictionary<string, string> { ["kubernetes.io/service-name"] = "orders" } },
-        addressType = family, endpoints = new[] { new { addresses = new[] { address }, conditions = conditions ?? new { ready = true } } },
+        addressType = family,
+        endpoints = new[] { new { addresses = new[] { address }, conditions = conditions ?? new { ready = true } } },
         ports = new[] { new { name = "http", protocol = "TCP", port = 8080 }, new { name = "metrics", protocol = "TCP", port = 9090 }, new { name = "dns", protocol = "UDP", port = 53 } }
     };
+
+    /// <summary>
+    /// Lists the available need six endpoint slice.
+    /// </summary>
+    /// <param name="slices">The slices used for need six endpoint slice.</param>
+    /// <param name="continuation">The continuation used for need six endpoint slice.</param>
+    /// <param name="version">The version used for need six endpoint slice.</param>
     private static string List(object[] slices, string continuation = "", string version = "123")
         => JsonSerializer.Serialize(new { apiVersion = "discovery.k8s.io/v1", kind = "EndpointSliceList", metadata = new { @continue = continuation, resourceVersion = version }, items = slices });
+
+    /// <summary>
+    /// Handles reply need six endpoint slice.
+    /// </summary>
+    /// <param name="body">The body used for need six endpoint slice.</param>
     private static Task<HttpResponseMessage> Reply(string body) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) });
+
+    /// <summary>
+    /// Checks that reject.
+    /// </summary>
+    /// <param name="action">The action used for need six endpoint slice.</param>
     private static async Task Reject(Func<Task> action)
     {
-        try { await action(); } catch (Exception error) when (error is JsonException or InvalidOperationException) { return; }
+        try
+        {
+            await action();
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException)
+        {
+            return;
+        }
+
         throw new Exception("Malformed discovery response was accepted.");
     }
-    private static void Check(bool value, string message) { if (!value) throw new Exception(message); }
+
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="value">The value used for need six endpoint slice.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
+    private static void Check(bool value, string message)
+    {
+        if (!value)
+        {
+            throw new Exception(message);
+        }
+    }
 }

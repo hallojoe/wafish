@@ -25,8 +25,15 @@ using Yarp.ReverseProxy.Configuration;
 using Yarp.ReverseProxy.Forwarder;
 using Yarp.ReverseProxy.Model;
 
+/// <summary>
+/// Verifies review deployment behavior in the regression runner.
+/// </summary>
 internal static class ReviewDeploymentChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for review deployment.
+    /// </summary>
+    /// <param name="run">The run used for review deployment.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
         await run("Deployment: shell and embedded assets include PathBase and custom prefixes", CheckUiAsync);
@@ -44,10 +51,14 @@ internal static class ReviewDeploymentChecks
         await run("Policy: compression thresholds are independent of write chunk size", CheckCompressionAsync);
     }
 
+    /// <summary>
+    /// Checks the required conditions for UI.
+    /// </summary>
     private static async Task CheckUiAsync()
     {
         var directory = Path.Combine(Path.GetTempPath(), "wafish-prefix-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
+
         try
         {
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = directory, EnvironmentName = "Development" });
@@ -66,13 +77,15 @@ internal static class ReviewDeploymentChecks
             app.UsePathBase("/edge");
             app.MapWafishReactUi();
             await app.StartAsync();
+
             try
             {
                 using var client = new HttpClient { BaseAddress = new Uri(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single()) };
+
                 foreach (var prefix in new[] { "", "/edge" })
                 {
                     using var version = await client.GetAsync(prefix + "/manage/ui/version");
-                    using var metadata = System.Text.Json.JsonDocument.Parse(await version.Content.ReadAsStringAsync());
+                    using var metadata = JsonDocument.Parse(await version.Content.ReadAsStringAsync());
                     Check(version.Headers.CacheControl?.NoStore == true && metadata.RootElement.GetProperty("assetSha256").GetString() == ReactUiBuildInfo.Current.AssetSha256,
                         "Asset identity endpoint changed across prefixes.");
                     Check(ReactUiBuildInfo.Current.AssetSha256.Length == 64 && ReactUiBuildInfo.Current.AdministrationContractVersion == 1,
@@ -85,24 +98,43 @@ internal static class ReviewDeploymentChecks
                     using var response = await client.GetAsync(prefix + "/manage/ui/" + asset);
                     Check(response.IsSuccessStatusCode && response.Headers.CacheControl?.Extensions.Any(e => e.Name == "immutable") == true, "Embedded entry asset unavailable.");
                 }
+
                 using var missing = await client.GetAsync("/edge/manage/ui/assets/missing.js");
                 Check(missing.StatusCode == System.Net.HttpStatusCode.NotFound, "Missing asset returned the shell.");
             }
-            finally { await app.StopAsync(); }
+            finally
+            {
+                await app.StopAsync();
+            }
         }
-        finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(directory, true); }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            Directory.Delete(directory, true);
+        }
     }
 
+    /// <summary>
+    /// Handles root review deployment.
+    /// </summary>
+    /// <param name="plugin">The plugin used for review deployment.</param>
     private static ServiceProvider Root(IGatewayPlugin plugin) => new ServiceCollection().AddLogging()
         .AddSingleton<IConfiguration>(new ConfigurationBuilder().Build())
         .AddSingleton<IHostEnvironment>(new TestHostEnvironment(Directory.GetCurrentDirectory()))
         .AddSingleton<IPluginResourceMonitor, TestMonitor>()
         .AddSingleton(plugin).BuildServiceProvider();
 
+    /// <summary>
+    /// Handles manager review deployment.
+    /// </summary>
+    /// <param name="root">The root used for review deployment.</param>
     private static PluginRuntimeDomainManager Manager(ServiceProvider root) => new(root,
         new ExternalGatewayPluginHost(root.GetRequiredService<IHostEnvironment>(), root.GetRequiredService<IConfiguration>(), NullLogger<ExternalGatewayPluginHost>.Instance),
         NullLogger<PluginRuntimeDomainManager>.Instance);
 
+    /// <summary>
+    /// Checks the required conditions for retirement.
+    /// </summary>
     private static async Task CheckRetirementAsync()
     {
         var plugin = new OwnedPlugin();
@@ -110,6 +142,7 @@ internal static class ReviewDeploymentChecks
         var manager = Manager(root);
         var leases = new List<PluginRuntimeDomainLease>();
         var domains = new List<PluginRuntimeDomain>();
+
         try
         {
             for (var i = 0; i < 4; i++)
@@ -119,17 +152,41 @@ internal static class ReviewDeploymentChecks
                 Check(manager.Current.TryAcquire(out var lease), "Request lease failed.");
                 leases.Add(lease);
             }
+
             await using var late = await manager.PrepareAsync([plugin.PluginId]);
             var shutdown = manager.DisposeAsync().AsTask();
             var second = manager.DisposeAsync().AsTask();
             Check(!shutdown.IsCompleted && ReferenceEquals(shutdown, second), "Shutdown abandoned retirement ownership.");
-            try { await late.CommitAsync(); throw new Exception("Shutdown accepted a prepared domain."); }
-            catch (ObjectDisposedException) { }
-            try { await manager.PrepareAsync([]); throw new Exception("Shutdown accepted preparation."); }
-            catch (ObjectDisposedException) { }
-            try { await manager.InvokeMiddlewareAsync(new DefaultHttpContext(), _ => Task.CompletedTask); throw new Exception("Shutdown accepted a request."); }
-            catch (ObjectDisposedException) { }
+
+            try
+            {
+                await late.CommitAsync();
+                throw new Exception("Shutdown accepted a prepared domain.");
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+
+            try
+            {
+                await manager.PrepareAsync([]);
+                throw new Exception("Shutdown accepted preparation.");
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+
+            try
+            {
+                await manager.InvokeMiddlewareAsync(new DefaultHttpContext(), _ => Task.CompletedTask);
+                throw new Exception("Shutdown accepted a request.");
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+
             Check(plugin.Resources.Take(4).All(r => r.Disposals == 0), "A leased domain was disposed.");
+
             foreach (var lease in leases)
             {
                 lease.Dispose();
@@ -151,6 +208,9 @@ internal static class ReviewDeploymentChecks
         }
     }
 
+    /// <summary>
+    /// Checks the required conditions for failed disposal.
+    /// </summary>
     private static async Task CheckFailedDisposalAsync()
     {
         var plugin = new OwnedPlugin { FailDisposal = true };
@@ -158,22 +218,35 @@ internal static class ReviewDeploymentChecks
         var manager = Manager(root);
         Check((await manager.TransitionAsync([plugin.PluginId])).Succeeded, "Transition failed.");
         Check((await manager.TransitionAsync([])).Succeeded, "Retirement blocked activation.");
+
         for (var i = 0; i < 2; i++)
         {
-            try { await manager.DisposeAsync(); throw new Exception("Disposal failure was hidden."); }
-            catch (AggregateException) { }
+            try
+            {
+                await manager.DisposeAsync();
+                throw new Exception("Disposal failure was hidden.");
+            }
+            catch (AggregateException)
+            {
+            }
         }
+
         Check(plugin.Resources.Single().Disposals == 1, "Failed disposal was repeated.");
     }
 
+    /// <summary>
+    /// Checks the required conditions for cache.
+    /// </summary>
     private static async Task CheckCacheAsync()
     {
         using var schema = JsonDocument.Parse(new ResponseCachePlugin().Manifest.Schemas.Single().ConfigJsonSchema);
+
         foreach (var name in new[] { "varyByQuery", "varyHeaders" })
         {
             var property = schema.RootElement.GetProperty("properties").GetProperty(name);
             Check(property.GetProperty("deprecated").GetBoolean() && property.GetProperty("description").GetString()!.Contains("ignored"), "Ineffective cache setting lacks a deprecation message.");
         }
+
         foreach (var settings in new[] { "{\"enabled\":true,\"varyByQuery\":false,\"varyHeaders\":[]}", "{\"enabled\":true,\"varyByQuery\":true,\"varyHeaders\":[\"X-Variant\"]}" })
         {
             var plans = Plans("response-cache", settings);
@@ -186,10 +259,12 @@ internal static class ReviewDeploymentChecks
                 c.Response.Headers.Vary = "X-Variant";
                 await c.Response.WriteAsync(calls.ToString());
             }, store, plans);
+
             async Task<string> Send(string host = "one.test", string query = "?id=1", string variant = "one", bool credential = false)
             {
                 var context = Context();
-                context.Request.Host = new(host); context.Request.QueryString = new(query);
+                context.Request.Host = new(host);
+                context.Request.QueryString = new(query);
                 context.Request.Headers["X-Variant"] = variant;
                 if (credential)
                 {
@@ -208,10 +283,14 @@ internal static class ReviewDeploymentChecks
         }
     }
 
+    /// <summary>
+    /// Checks the required conditions for compression.
+    /// </summary>
     private static async Task CheckCompressionAsync()
     {
         using var schema = JsonDocument.Parse(new CompressionPlugin().Manifest.Schemas.Single().ConfigJsonSchema);
         Check(schema.RootElement.GetProperty("properties").GetProperty("minResponseSize").GetProperty("description").GetString()!.Contains("65536"), "Compression bound is undocumented.");
+
         foreach (var threshold in new[] { 1024, 65536, 65537 })
         {
             foreach (var known in new[] { false, true })
@@ -219,65 +298,104 @@ internal static class ReviewDeploymentChecks
                 foreach (var chunked in new[] { false, true })
                 {
                     foreach (var shortBody in new[] { false, true })
-        {
-            var payload = Encoding.UTF8.GetBytes(new string('x', shortBody ? threshold - 1 : threshold + 7));
-            var context = Context();
-            context.Request.Headers.AcceptEncoding = "gzip";
-            var middleware = new CompressionMiddleware(async c =>
-            {
-                c.Response.ContentType = "text/plain";
-                if (known)
-                {
-                    c.Response.ContentLength = payload.Length;
-                }
+                    {
+                        var payload = Encoding.UTF8.GetBytes(new string('x', shortBody ? threshold - 1 : threshold + 7));
+                        var context = Context();
+                        context.Request.Headers.AcceptEncoding = "gzip";
+                        var middleware = new CompressionMiddleware(async c =>
+                        {
+                            c.Response.ContentType = "text/plain";
+                            if (known)
+                            {
+                                c.Response.ContentLength = payload.Length;
+                            }
 
-                var chunk = chunked ? 127 : payload.Length;
-                for (var i = 0; i < payload.Length; i += chunk)
-                {
-                    await c.Response.Body.WriteAsync(payload.AsMemory(i, Math.Min(chunk, payload.Length - i)));
-                }
-            }, Plans("compression", JsonSerializer.Serialize(new { enabled = true, minResponseSize = threshold })));
-            await middleware.InvokeAsync(context);
-            var compressed = context.Response.Headers.ContentEncoding == "gzip";
-            Check(compressed == (!shortBody && (known || threshold <= 65536)), $"Threshold {threshold}, known={known}, chunked={chunked}, short={shortBody} selected incorrectly.");
-            var output = (MemoryStream)context.Response.Body; output.Position = 0;
-            using var restored = new MemoryStream();
-            if (compressed) { await using var decoder = new GZipStream(output, CompressionMode.Decompress, true); await decoder.CopyToAsync(restored); }
-            else
+                            var chunk = chunked ? 127 : payload.Length;
+
+                            for (var i = 0; i < payload.Length; i += chunk)
+                            {
+                                await c.Response.Body.WriteAsync(payload.AsMemory(i, Math.Min(chunk, payload.Length - i)));
+                            }
+                        }, Plans("compression", JsonSerializer.Serialize(new { enabled = true, minResponseSize = threshold })));
+                        await middleware.InvokeAsync(context);
+                        var compressed = context.Response.Headers.ContentEncoding == "gzip";
+                        Check(compressed == (!shortBody && (known || threshold <= 65536)), $"Threshold {threshold}, known={known}, chunked={chunked}, short={shortBody} selected incorrectly.");
+                        var output = (MemoryStream)context.Response.Body;
+                        output.Position = 0;
+                        using var restored = new MemoryStream();
+                        if (compressed)
+                        {
+                            await using var decoder = new GZipStream(output, CompressionMode.Decompress, true);
+                            await decoder.CopyToAsync(restored);
+                        }
+                        else
                         {
                             await output.CopyToAsync(restored);
                         }
 
                         Check(restored.ToArray().SequenceEqual(payload), "Compression changed response content.");
-        }
+                    }
                 }
             }
         }
     }
 
     private static readonly RouteConfig Route = new() { RouteId = "policy", Match = new() { Path = "/policy" } };
+
+    /// <summary>
+    /// Handles context review deployment.
+    /// </summary>
     private static DefaultHttpContext Context()
     {
-        var context = new DefaultHttpContext(); context.Request.Method = "GET"; context.Request.Path = "/policy";
+        var context = new DefaultHttpContext();
+        context.Request.Method = "GET";
+        context.Request.Path = "/policy";
         context.Response.Body = new MemoryStream();
         context.Features.Set<IReverseProxyFeature>(new ReverseProxyFeature { Route = new RouteModel(Route, null!, HttpTransformer.Default) });
         return context;
     }
+
+    /// <summary>
+    /// Handles plans review deployment.
+    /// </summary>
+    /// <param name="plugin">The plugin used for review deployment.</param>
+    /// <param name="json">The JSON used for review deployment.</param>
     private static GatewayPluginExecutionPlanProvider Plans(string plugin, string json)
     {
         var publisher = new GatewaySnapshotPublisher();
-        publisher.Publish(GatewaySnapshot.Empty with { Version = 1, Routes = [Route],
+        publisher.Publish(GatewaySnapshot.Empty with
+        {
+            Version = 1,
+            Routes = [Route],
             RoutePlugins = ImmutableDictionary<string, ImmutableArray<PluginBindingSnapshot>>.Empty.Add(Route.RouteId,
-                [new("policy", plugin, PluginBindingScope.Route, Route.RouteId, json, 1, 1, 0)]) });
+                [new("policy", plugin, PluginBindingScope.Route, Route.RouteId, json, 1, 1, 0)])
+        });
         return new(publisher, NullLogger<GatewayPluginExecutionPlanProvider>.Instance);
     }
+
+    /// <summary>
+    /// Coordinates test monitor operations for the test host.
+    /// </summary>
     private sealed class TestMonitor : IPluginResourceMonitor
     {
+        /// <inheritdoc/>
         public IReadOnlyList<PluginResourceUsage> GetAllUsage() => [];
+
+        /// <inheritdoc/>
         public PluginResourceUsage? GetUsage(string pluginId) => null;
-        public void RecordRequest(string pluginId, long elapsedMs, bool succeeded) { }
+
+        /// <inheritdoc/>
+        public void RecordRequest(string pluginId, long elapsedMs, bool succeeded)
+        {
+        }
+
+        /// <inheritdoc/>
         public PluginResourceUsageTotals GetTotals() => new(0, 0, 0, 0, 0, 0, 0);
     }
+
+    /// <summary>
+    /// Registers the services and pipeline hooks for the owned plugin.
+    /// </summary>
     private sealed class OwnedPlugin : IGatewayPlugin
     {
         public List<OwnedResource> Resources { get; } = [];
@@ -287,10 +405,16 @@ internal static class ReviewDeploymentChecks
         public string DisplayName => "Owned test resource";
         public string Version => "1.0";
         public PluginManifest Manifest => new(PluginId, DisplayName, Version, [], [], 0, new(), [], "test");
+
+        /// <inheritdoc/>
         public void ConfigureServices(IServiceCollection services, object? pluginOptions = null) => services.AddSingleton(_ =>
         {
-            var resource = new OwnedResource(FailDisposal); Resources.Add(resource); return resource;
+            var resource = new OwnedResource(FailDisposal);
+            Resources.Add(resource);
+            return resource;
         });
+
+        /// <inheritdoc/>
         public void ConfigureMiddleware(IApplicationBuilder app)
         {
             _ = app.ApplicationServices.GetRequiredService<OwnedResource>();
@@ -299,14 +423,37 @@ internal static class ReviewDeploymentChecks
                 throw new InvalidOperationException("Injected preparation failure");
             }
         }
-        public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline) { }
+
+        /// <inheritdoc/>
+        public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline)
+        {
+        }
     }
+
+    /// <summary>
+    /// Coordinates owned resource operations for the test host.
+    /// </summary>
+    /// <param name="fail">The fail included in this owned resource.</param>
     private sealed class OwnedResource(bool fail) : IAsyncDisposable
     {
         public int Disposals;
-        public ValueTask DisposeAsync() { Interlocked.Increment(ref Disposals); return fail ? ValueTask.FromException(new IOException("Injected disposal failure")) : ValueTask.CompletedTask; }
+
+        /// <inheritdoc/>
+        public ValueTask DisposeAsync()
+        {
+            Interlocked.Increment(ref Disposals);
+            return fail ? ValueTask.FromException(new IOException("Injected disposal failure")) : ValueTask.CompletedTask;
+        }
     }
-    private static void Check(bool condition, string message) { if (!condition)
+
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="condition">The condition that must be true for the check to pass.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
+    private static void Check(bool condition, string message)
+    {
+        if (!condition)
         {
             throw new Exception(message);
         }

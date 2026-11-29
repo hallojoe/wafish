@@ -17,6 +17,11 @@ public sealed class SqlitePluginRuntimeStateRepository : IPluginRuntimeStateRepo
     private readonly SqliteConnectionFactory _factory;
     private readonly ILogger<SqlitePluginRuntimeStateRepository> _logger;
 
+    /// <summary>
+    /// Creates an instance of <see cref="SqlitePluginRuntimeStateRepository"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="factory">The factory used for SQLite plugin runtime state.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public SqlitePluginRuntimeStateRepository(
         SqliteConnectionFactory factory,
         ILogger<SqlitePluginRuntimeStateRepository> logger)
@@ -69,6 +74,7 @@ public sealed class SqlitePluginRuntimeStateRepository : IPluginRuntimeStateRepo
 
         var results = new List<PluginRuntimeStateEntity>();
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+
         while (await reader.ReadAsync(cancellationToken))
         {
             results.Add(MapEntity(reader));
@@ -96,6 +102,7 @@ public sealed class SqlitePluginRuntimeStateRepository : IPluginRuntimeStateRepo
 
         var results = new List<PluginRuntimeStateEntity>();
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+
         while (await reader.ReadAsync(cancellationToken))
         {
             results.Add(MapEntity(reader));
@@ -159,6 +166,10 @@ public sealed class SqlitePluginRuntimeStateRepository : IPluginRuntimeStateRepo
         return await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// Maps entity to the form expected by the caller.
+    /// </summary>
+    /// <param name="reader">The database reader positioned at the row to map.</param>
     private static PluginRuntimeStateEntity MapEntity(SqliteDataReader reader)
     {
         return new PluginRuntimeStateEntity

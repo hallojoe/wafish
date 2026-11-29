@@ -16,22 +16,34 @@ public sealed class DynamicRouteConfig
     /// </summary>
     public RouteConfig Config { get; set; } = new() { RouteId = string.Empty, ClusterId = string.Empty };
 
-    /// <summary>Internal immutable route UID.</summary>
+    /// <summary>
+    /// Internal immutable route UID.
+    /// </summary>
     public string RouteUid { get; set; } = Guid.NewGuid().ToString("N");
 
-    /// <summary>Display name for UI. Defaults to RouteKey when empty.</summary>
+    /// <summary>
+    /// Display name for UI. Defaults to RouteKey when empty.
+    /// </summary>
     public string? DisplayName { get; set; }
 
-    /// <summary>Internal immutable cluster UID this route belongs to.</summary>
+    /// <summary>
+    /// Internal immutable cluster UID this route belongs to.
+    /// </summary>
     public string? ClusterUid { get; set; }
 
-    /// <summary>Configuration source: "config" | "dynamic" | "auto-register".</summary>
+    /// <summary>
+    /// Configuration source: "config" | "dynamic" | "auto-register".
+    /// </summary>
     public string Source { get; set; } = "dynamic";
 
-    /// <summary>When this route was created.</summary>
+    /// <summary>
+    /// When this route was created.
+    /// </summary>
     public DateTime CreatedAt { get; set; } = DateTime.Now;
 
-    /// <summary>Who created this route (user name or "auto").</summary>
+    /// <summary>
+    /// Who created this route (user name or "auto").
+    /// </summary>
     public string? CreatedBy { get; set; }
 
     /// <summary>

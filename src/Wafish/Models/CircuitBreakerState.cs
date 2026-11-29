@@ -1,12 +1,20 @@
 namespace Wafish.Models;
 
+/// <summary>
+/// Lists the supported values for circuit status.
+/// </summary>
 public enum CircuitStatus { Closed, Open, HalfOpen }
 
+/// <summary>
+/// Coordinates circuit state operations for the gateway.
+/// </summary>
 public class CircuitState
 {
     public int ActiveAttempts { get; set; }
     public long Generation { get; set; }
-    /// <summary>Per-circuit lock object for protecting all state transitions under concurrency.</summary>
+    /// <summary>
+    /// Per-circuit lock object for protecting all state transitions under concurrency.
+    /// </summary>
     public readonly object SyncRoot = new();
     public string ClusterUid { get; set; } = string.Empty;
     public string ClusterKeySnapshot { get; set; } = string.Empty;
@@ -27,11 +35,19 @@ public class CircuitState
     public TimeSpan SamplingDuration { get; set; } = TimeSpan.FromSeconds(30);
     public DateTime LastAccessedAt { get; set; } = DateTime.UtcNow;
 
+    /// <summary>
+    /// Creates an instance of <see cref="CircuitState"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="config">The optional config for this operation.</param>
     public CircuitState(CircuitBreakerConfig? config = null)
     {
         ApplyConfig(config ?? new CircuitBreakerConfig());
     }
 
+    /// <summary>
+    /// Applies config to the current operation.
+    /// </summary>
+    /// <param name="config">The config used for circuit state.</param>
     public void ApplyConfig(CircuitBreakerConfig config)
     {
         FailureThreshold = config.FailureThreshold > 0 ? config.FailureThreshold : 5;
@@ -44,6 +60,9 @@ public class CircuitState
     }
 }
 
+/// <summary>
+/// Coordinates circuit state info operations for the gateway.
+/// </summary>
 public class CircuitStateInfo
 {
     public string Key { get; set; } = string.Empty;
@@ -63,5 +82,7 @@ public class CircuitStateInfo
     public DateTime LastAccessedAt { get; set; }
 }
 
-/// <summary>Internal action determined by circuit breaker lock evaluation.</summary>
+/// <summary>
+/// Internal action determined by circuit breaker lock evaluation.
+/// </summary>
 public enum CircuitAction { Proceed, RejectOpen, RejectHalfOpen }

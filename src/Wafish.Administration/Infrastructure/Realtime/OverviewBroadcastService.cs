@@ -19,6 +19,12 @@ internal sealed class OverviewBroadcastService : BackgroundService
 
     private static readonly TimeSpan BroadcastInterval = TimeSpan.FromSeconds(5);
 
+    /// <summary>
+    /// Creates an instance of <see cref="OverviewBroadcastService"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="hubContext">The hub context used for overview broadcast.</param>
+    /// <param name="snapshotProvider">The snapshot provider used for overview broadcast.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public OverviewBroadcastService(
         IHubContext<OverviewHub> hubContext,
         IOverviewSnapshotProvider snapshotProvider,
@@ -29,9 +35,13 @@ internal sealed class OverviewBroadcastService : BackgroundService
         _logger = logger;
     }
 
+    /// <summary>
+    /// Runs the pending overview broadcast work and reports the result.
+    /// </summary>
+    /// <param name="stoppingToken">A token that cancels the operation.</param>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Debug))
+        if (_logger.IsEnabled(LogLevel.Debug))
         {
             _logger.LogDebug(
                 "OverviewBroadcastService started - broadcasting every {Interval}s",

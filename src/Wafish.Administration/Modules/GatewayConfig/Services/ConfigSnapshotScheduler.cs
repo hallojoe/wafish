@@ -7,9 +7,21 @@ using Microsoft.Extensions.Options;
 
 namespace Wafish.Dashboard.Modules.GatewayConfig.Services;
 
+/// <summary>
+/// Defines how callers schedule configuration snapshots.
+/// </summary>
 public interface IConfigSnapshotScheduler
 {
+    /// <summary>
+    /// Checks the conditions for queue snapshot.
+    /// </summary>
+    /// <param name="description">The description used for config snapshot scheduler.</param>
+    /// <param name="clientIp">The optional client IP for this operation.</param>
     bool QueueSnapshot(string description, string? clientIp = null);
+
+    /// <summary>
+    /// Returns metrics for the current operation.
+    /// </summary>
     ConfigSnapshotMetrics GetMetrics();
 }
 
@@ -28,6 +40,12 @@ public sealed class ConfigSnapshotScheduler : BackgroundService, IConfigSnapshot
     private long _failedCount;
     private long _droppedCount;
 
+    /// <summary>
+    /// Creates an instance of <see cref="ConfigSnapshotScheduler"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="persistenceService">The persistence service used for config snapshot scheduler.</param>
+    /// <param name="options">The options that supply settings for config snapshot scheduler.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public ConfigSnapshotScheduler(
         IConfigPersistenceService persistenceService,
         IOptions<ConfigHistoryOptions> options,
@@ -44,6 +62,7 @@ public sealed class ConfigSnapshotScheduler : BackgroundService, IConfigSnapshot
         });
     }
 
+    /// <inheritdoc/>
     public bool QueueSnapshot(string description, string? clientIp = null)
     {
         if (!_queue.Writer.TryWrite(new SnapshotJob(description, clientIp)))
@@ -58,6 +77,7 @@ public sealed class ConfigSnapshotScheduler : BackgroundService, IConfigSnapshot
         return true;
     }
 
+    /// <inheritdoc/>
     public ConfigSnapshotMetrics GetMetrics() => new(
         Math.Max(0, Volatile.Read(ref _queueLength)),
         Interlocked.Read(ref _enqueuedCount),
@@ -65,11 +85,16 @@ public sealed class ConfigSnapshotScheduler : BackgroundService, IConfigSnapshot
         Interlocked.Read(ref _failedCount),
         Interlocked.Read(ref _droppedCount));
 
+    /// <summary>
+    /// Runs the pending config snapshot scheduler work and reports the result.
+    /// </summary>
+    /// <param name="stoppingToken">A token that cancels the operation.</param>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await foreach (var job in _queue.Reader.ReadAllAsync(stoppingToken))
         {
             Interlocked.Decrement(ref _queueLength);
+
             try
             {
                 await _persistenceService.SaveSnapshotAsync(job.Description, job.ClientIp);
@@ -87,11 +112,20 @@ public sealed class ConfigSnapshotScheduler : BackgroundService, IConfigSnapshot
         }
     }
 
+    /// <summary>
+    /// Stops config snapshot scheduler and waits for its work to finish.
+    /// </summary>
+    /// <param name="cancellationToken">A token that cancels the shutdown.</param>
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
         _queue.Writer.TryComplete();
         await base.StopAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// Holds the settings that drive one scheduled configuration snapshot.
+    /// </summary>
+    /// <param name="Description">The description included in this snapshot job.</param>
+    /// <param name="ClientIp">The client IP included in this snapshot job.</param>
     private sealed record SnapshotJob(string Description, string? ClientIp);
 }

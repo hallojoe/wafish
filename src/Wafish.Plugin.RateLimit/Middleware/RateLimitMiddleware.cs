@@ -28,12 +28,35 @@ public sealed class RateLimitMiddleware : GatewayMiddlewareBase
     private readonly TimeProvider _time;
     private long _lastCleanupTicks;
 
+    /// <summary>
+    /// Creates an instance of <see cref="RateLimitMiddleware"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="next">The next component in the HTTP request pipeline.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
+    /// <param name="dashOptions">The options that supply settings for rate limit.</param>
+    /// <param name="pluginManager">The plugin manager used for rate limit.</param>
+    /// <param name="limiterStore">The limiter store used for rate limit.</param>
+    /// <param name="executionPlans">The provider of the policy plan pinned to the current request.</param>
+    /// <param name="yarpConfig">The optional YARP config for this operation.</param>
     public RateLimitMiddleware(RequestDelegate next, ILogger<RateLimitMiddleware> logger,
         IOptions<GatewayMiddlewareOptions> dashOptions, IGatewayPluginManager pluginManager,
         IRateLimiterStore limiterStore, GatewayPluginExecutionPlanProvider executionPlans,
         IDynamicYarpConfigService? yarpConfig = null)
-        : this(next, logger, dashOptions, pluginManager, limiterStore, executionPlans, TimeProvider.System, yarpConfig) { }
+        : this(next, logger, dashOptions, pluginManager, limiterStore, executionPlans, TimeProvider.System, yarpConfig)
+    {
+    }
 
+    /// <summary>
+    /// Creates an instance of <see cref="RateLimitMiddleware"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="next">The next component in the HTTP request pipeline.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
+    /// <param name="dashOptions">The options that supply settings for rate limit.</param>
+    /// <param name="pluginManager">The plugin manager used for rate limit.</param>
+    /// <param name="limiterStore">The limiter store used for rate limit.</param>
+    /// <param name="executionPlans">The provider of the policy plan pinned to the current request.</param>
+    /// <param name="timeProvider">The clock used to measure time and schedule delays.</param>
+    /// <param name="yarpConfig">The optional YARP config for this operation.</param>
     [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
     public RateLimitMiddleware(
         RequestDelegate next,
@@ -53,6 +76,10 @@ public sealed class RateLimitMiddleware : GatewayMiddlewareBase
         _limiterStore = limiterStore;
     }
 
+    /// <summary>
+    /// Applies rate limit rules to the current request and continues the pipeline when allowed.
+    /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
     public async Task InvokeAsync(HttpContext context)
     {
         if (IsDashboardRequest(context))
@@ -82,11 +109,16 @@ public sealed class RateLimitMiddleware : GatewayMiddlewareBase
 
         TryCleanup();
         RateLimitLease? acquired;
+
         try
         {
             if (config.QuotaGroup is { } group)
             {
-                if (_limiterStore is not IGroupedRateLimiterStore grouped) throw new NotSupportedException("The store cannot enforce named quotas.");
+                if (_limiterStore is not IGroupedRateLimiterStore grouped)
+                {
+                    throw new NotSupportedException("The store cannot enforce named quotas.");
+                }
+
                 limiterKey = "group:" + group + ":" + partitionValue;
                 acquired = config.RequestCost == 1
                     ? await grouped.AcquireGroupedAsync(group, config.QuotaGroupPolicy!, partitionValue, () => CreateLimiter(config), context.RequestAborted)
@@ -95,11 +127,14 @@ public sealed class RateLimitMiddleware : GatewayMiddlewareBase
                             config.RequestCost, () => CreateLimiter(config), context.RequestAborted)
                         : throw new NotSupportedException("The store cannot enforce weighted named quotas.");
             }
-            else acquired = config.RequestCost == 1
-                ? await _limiterStore.AcquireAsync(limiterKey, () => CreateLimiter(config), context.RequestAborted)
-                : _limiterStore is IWeightedRateLimiterStore weighted
-                    ? await weighted.AcquireWeightedAsync(limiterKey, config.RequestCost, () => CreateLimiter(config), context.RequestAborted)
-                    : throw new NotSupportedException("The store cannot enforce weighted quotas.");
+            else
+            {
+                acquired = config.RequestCost == 1
+                    ? await _limiterStore.AcquireAsync(limiterKey, () => CreateLimiter(config), context.RequestAborted)
+                    : _limiterStore is IWeightedRateLimiterStore weighted
+                        ? await weighted.AcquireWeightedAsync(limiterKey, config.RequestCost, () => CreateLimiter(config), context.RequestAborted)
+                        : throw new NotSupportedException("The store cannot enforce weighted quotas.");
+            }
         }
         catch (Exception error) when (error is RateLimitGroupPolicyConflictException or NotSupportedException)
         {
@@ -108,6 +143,7 @@ public sealed class RateLimitMiddleware : GatewayMiddlewareBase
             await context.Response.WriteAsJsonAsync(new { error = config.QuotaGroup is null ? "Quota policy unavailable" : "Quota group policy unavailable" }, cancellationToken: context.RequestAborted);
             return;
         }
+
         using var lease = acquired;
 
         if (lease == null || !lease.IsAcquired)
@@ -137,6 +173,12 @@ public sealed class RateLimitMiddleware : GatewayMiddlewareBase
         await Next(context);
     }
 
+    /// <summary>
+    /// Attempts to get binding config and reports whether it succeeds.
+    /// </summary>
+    /// <param name="routeId">The configured ID of the gateway route.</param>
+    /// <param name="routeUid">The stable identifier of the route, which persists through renames.</param>
+    /// <param name="config">Receives the config when the operation succeeds.</param>
     private bool TryGetBindingConfig(
         string routeId,
         out string routeUid,
@@ -155,6 +197,10 @@ public sealed class RateLimitMiddleware : GatewayMiddlewareBase
         return true;
     }
 
+    /// <summary>
+    /// Creates limiter from the supplied inputs.
+    /// </summary>
+    /// <param name="config">The config used for rate limit.</param>
     private static RateLimiter CreateLimiter(RateLimitExecutionConfig config)
     {
         var window = ParseTimeSpan(config.Window);
@@ -198,6 +244,9 @@ public sealed class RateLimitMiddleware : GatewayMiddlewareBase
         };
     }
 
+    /// <summary>
+    /// Attempts to cleanup and reports whether it succeeds.
+    /// </summary>
     private void TryCleanup()
     {
         var lastTicks = Interlocked.Read(ref _lastCleanupTicks);
@@ -210,6 +259,12 @@ public sealed class RateLimitMiddleware : GatewayMiddlewareBase
         _limiterStore.Cleanup(StaleLimiterThreshold, MaxLimiterCount);
     }
 
+    /// <summary>
+    /// Returns partition value for the current operation.
+    /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
+    /// <param name="partitionKey">The partition key used for rate limit.</param>
+    /// <param name="routeId">The configured ID of the gateway route.</param>
     private static string GetPartitionValue(HttpContext context, string partitionKey, string routeId)
     {
         return partitionKey.ToLowerInvariant() switch
@@ -222,11 +277,19 @@ public sealed class RateLimitMiddleware : GatewayMiddlewareBase
         };
     }
 
+    /// <summary>
+    /// Returns client IP for the current operation.
+    /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
     private static string? GetClientIp(HttpContext context)
     {
         return ClientIpResolver.GetClientIp(context);
     }
 
+    /// <summary>
+    /// Reads the supplied input as time span.
+    /// </summary>
+    /// <param name="value">The value to parse.</param>
     private static TimeSpan ParseTimeSpan(string value)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -263,12 +326,18 @@ public sealed class RateLimitMiddleware : GatewayMiddlewareBase
         };
     }
 
+    /// <summary>
+    /// Returns retry after seconds for the current operation.
+    /// </summary>
+    /// <param name="config">The config used for rate limit.</param>
+    /// <param name="lease">The lease used for rate limit.</param>
     private static long GetRetryAfterSeconds(RateLimitExecutionConfig config, RateLimitLease? lease)
     {
         if (lease != null && lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
         {
             return Math.Max(1L, (long)Math.Ceiling(retryAfter.TotalSeconds));
         }
+
         var interval = config.Algorithm switch
         {
             RateLimitAlgorithm.TokenBucket => ParseTimeSpan(config.ReplenishmentPeriod),
@@ -277,5 +346,4 @@ public sealed class RateLimitMiddleware : GatewayMiddlewareBase
         };
         return Math.Max(1L, (long)Math.Ceiling(interval.TotalSeconds));
     }
-
 }

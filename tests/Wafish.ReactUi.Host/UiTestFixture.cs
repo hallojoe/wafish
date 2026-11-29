@@ -14,6 +14,9 @@ using Wafish.Services;
 
 namespace Wafish.ReactUi.Host;
 
+/// <summary>
+/// Coordinates UI test fixture operations for the test host.
+/// </summary>
 internal sealed class UiTestFixture : IAsyncDisposable
 {
     private readonly object _gate = new();
@@ -24,9 +27,22 @@ internal sealed class UiTestFixture : IAsyncDisposable
     public WebApplication App { get; }
     public string DirectoryPath { get; }
 
+    /// <summary>
+    /// Creates an instance of <see cref="UiTestFixture"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="app">The app used for UI test fixture.</param>
+    /// <param name="directory">The directory used for UI test fixture.</param>
+    /// <param name="key">The key used for UI test fixture.</param>
+    /// <param name="certificate">The certificate used for UI test fixture.</param>
+    /// <param name="settings">The settings used for UI test fixture.</param>
     private UiTestFixture(WebApplication app, string directory, RSA key, X509Certificate2 certificate, UiTestFixtureOptions settings)
         => (App, DirectoryPath, _key, _certificate, _settings) = (app, directory, key, certificate, settings);
 
+    /// <summary>
+    /// Creates UI test fixture from the supplied inputs.
+    /// </summary>
+    /// <param name="settings">The settings used for UI test fixture.</param>
+    /// <param name="args">The optional args for this operation.</param>
     public static async Task<UiTestFixture> CreateAsync(UiTestFixtureOptions settings, string[]? args = null)
     {
         settings.Validate();
@@ -35,9 +51,14 @@ internal sealed class UiTestFixture : IAsyncDisposable
         WebApplication? app = null;
         RSA? key = null;
         X509Certificate2? certificate = null;
+
         try
         {
-            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ApplicationName = typeof(UiTestFixture).Assembly.FullName });
             key = RSA.Create(2048);
             var request = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
@@ -48,7 +69,10 @@ internal sealed class UiTestFixture : IAsyncDisposable
             certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddHours(1));
             builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, settings.Port, listen =>
             {
-                if (settings.Https) listen.UseHttps(certificate);
+                if (settings.Https)
+                {
+                    listen.UseHttps(certificate);
+                }
             }));
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -114,43 +138,72 @@ internal sealed class UiTestFixture : IAsyncDisposable
         }
         catch
         {
-            if (app is not null) await app.DisposeAsync();
-            certificate?.Dispose(); key?.Dispose();
+            if (app is not null)
+            {
+                await app.DisposeAsync();
+            }
+
+            certificate?.Dispose();
+            key?.Dispose();
             Directory.Delete(directory, recursive: true);
             throw;
         }
     }
 
+    /// <summary>
+    /// Starts UI test fixture and makes it ready for use.
+    /// </summary>
+    /// <param name="cancellationToken">A token that cancels the startup.</param>
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
         await App.StartAsync(cancellationToken);
         if (_settings.Profile == "plugins")
         {
             var bindings = App.Services.GetRequiredService<IPluginBindingMutationService>();
+
             foreach (var plugin in new[] { "rate-limit", "compression" })
+            {
                 await bindings.UpsertAsync(new PluginBindingEntity
                 {
-                    Id = "profile-" + plugin, PluginId = plugin, PluginVersion = "1.0",
-                    Scope = PluginBindingScope.Route, ScopeId = "demo", Enabled = true,
+                    Id = "profile-" + plugin,
+                    PluginId = plugin,
+                    PluginVersion = "1.0",
+                    Scope = PluginBindingScope.Route,
+                    ScopeId = "demo",
+                    Enabled = true,
                     ConfigJson = plugin == "rate-limit" ? "{\"enabled\":true,\"permitLimit\":25,\"window\":\"1m\"}" : "{\"enabled\":true}"
                 }, cancellationToken);
+            }
         }
         App.Services.GetRequiredService<UiTestFaults>().Armed = true;
     }
 
+    /// <inheritdoc/>
     public ValueTask DisposeAsync()
     {
-        lock (_gate) return new(_disposal ??= DisposeCoreAsync());
+        lock (_gate)
+            return new(_disposal ??= DisposeCoreAsync());
     }
+
+    /// <summary>
+    /// Releases resources held by core.
+    /// </summary>
     private async Task DisposeCoreAsync()
     {
-        try { await App.StopAsync(); }
+        try
+        {
+            await App.StopAsync();
+        }
         finally
         {
-            try { await App.DisposeAsync(); }
+            try
+            {
+                await App.DisposeAsync();
+            }
             finally
             {
-                _certificate.Dispose(); _key.Dispose();
+                _certificate.Dispose();
+                _key.Dispose();
                 Directory.Delete(DirectoryPath, recursive: true);
             }
         }

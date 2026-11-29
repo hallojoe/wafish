@@ -5,7 +5,9 @@ using Yarp.ReverseProxy.Configuration;
 
 namespace Wafish.Services;
 
-/// <summary>Default compiler that captures enabled bindings without activating plugin modules.</summary>
+/// <summary>
+/// Default compiler that captures enabled bindings without activating plugin modules.
+/// </summary>
 public sealed class GatewaySnapshotCompiler : IGatewaySnapshotCompiler
 {
     private readonly IPluginConfigurationRepository _plugins;
@@ -15,6 +17,15 @@ public sealed class GatewaySnapshotCompiler : IGatewaySnapshotCompiler
     private readonly IRouteRepository? _routes;
     private readonly IClusterRepository? _clusters;
 
+    /// <summary>
+    /// Creates an instance of <see cref="GatewaySnapshotCompiler"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="plugins">The plugins used for gateway snapshot.</param>
+    /// <param name="activationState">The optional activation state for this operation.</param>
+    /// <param name="routeCompilers">The optional route compilers for this operation.</param>
+    /// <param name="clusterCompilers">The optional cluster compilers for this operation.</param>
+    /// <param name="routes">The optional routes for this operation.</param>
+    /// <param name="clusters">The optional clusters for this operation.</param>
     public GatewaySnapshotCompiler(
         IPluginConfigurationRepository plugins,
         IPluginActivationState? activationState = null,
@@ -31,6 +42,7 @@ public sealed class GatewaySnapshotCompiler : IGatewaySnapshotCompiler
         _clusters = clusters;
     }
 
+    /// <inheritdoc/>
     public async Task<GatewaySnapshot> CompileAsync(
         IReadOnlyList<RouteConfig> routes,
         IReadOnlyList<ClusterConfig> clusters,
@@ -47,6 +59,7 @@ public sealed class GatewaySnapshotCompiler : IGatewaySnapshotCompiler
         clusters = clusters.Select(c => c with { Destinations = c.Destinations?.Where(d => !DynamicYarpConfigService.IsDraining(d.Value)).ToDictionary(d => d.Key, d => d.Value) }).ToArray();
         var routeIds = routes.Select(x => x.RouteId).ToHashSet(StringComparer.Ordinal);
         var clusterIds = clusters.Select(x => x.ClusterId).ToHashSet(StringComparer.Ordinal);
+        // Translate stable UIDs to current IDs so route and cluster renames keep their bindings.
         var routeUidMap = candidateRouteIds ?? (_routes is null
             ? new Dictionary<string, string>(StringComparer.Ordinal)
             : (await _routes.GetAllRoutesAsync(ct)).Where(x => !string.IsNullOrWhiteSpace(x.RouteUid))
@@ -60,8 +73,12 @@ public sealed class GatewaySnapshotCompiler : IGatewaySnapshotCompiler
         var endpointBindings = sourceBindings.Where(b => b.Enabled && (b.PluginId.Equals("redirect", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("claims-transform", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("route-authorization", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("request-aggregation", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("external-login", StringComparison.OrdinalIgnoreCase)))
             .Select(b => ToSnapshot(b, routeUidMap, clusterUidMap)).Where(b => b.Scope == PluginBindingScope.Route && routeIds.Contains(b.ScopeId));
         if (endpointBindings.GroupBy(b => (b.ScopeId, PluginId: b.PluginId.ToLowerInvariant())).Any(g => g.Count() > 1))
+        {
             throw new ArgumentException("A route can have only one enabled binding per endpoint policy.");
+        }
+
         var drafts = new List<CompiledRoutePlugin>();
+
         // Route policies validate drafts before persistence, including when the plugin is disabled.
         foreach (var draft in sourceBindings.Where(b => (b.PluginId.Equals("redirect", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("claims-transform", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("route-authorization", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("request-aggregation", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("external-login", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("rate-limit", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("compression", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("rate-limit-redis", StringComparison.OrdinalIgnoreCase)) &&
                      (!b.Enabled || !_activationState.IsPluginEnabled(b.PluginId))))
@@ -69,8 +86,14 @@ public sealed class GatewaySnapshotCompiler : IGatewaySnapshotCompiler
             var binding = ToSnapshot(draft, routeUidMap, clusterUidMap);
             var route = routes.FirstOrDefault(r => r.RouteId == binding.ScopeId);
             if (route is not null)
-                foreach (var compiler in _routeCompilers.Where(c => c.CanCompile(binding.PluginId))) drafts.Add(compiler.Compile(binding, route));
+            {
+                foreach (var compiler in _routeCompilers.Where(c => c.CanCompile(binding.PluginId)))
+                {
+                    drafts.Add(compiler.Compile(binding, route));
+                }
+            }
         }
+
         var bindings = sourceBindings
             .Where(x => x.Enabled)
             .Where(x => _activationState.IsPluginEnabled(x.PluginId))
@@ -82,6 +105,7 @@ public sealed class GatewaySnapshotCompiler : IGatewaySnapshotCompiler
         var clusterBindings = Group(bindings, PluginBindingScope.Cluster);
         var compiledRoutes = ImmutableArray.CreateBuilder<RouteConfig>(routes.Count);
         var routePlans = ImmutableDictionary.CreateBuilder<string, RouteExecutionPlan>(StringComparer.Ordinal);
+
         foreach (var route in routes)
         {
             // Published routes may contain derived metadata from a previous compilation.
@@ -107,6 +131,7 @@ public sealed class GatewaySnapshotCompiler : IGatewaySnapshotCompiler
 
         var compiledClusters = ImmutableArray.CreateBuilder<ClusterConfig>(clusters.Count);
         var clusterPlans = ImmutableDictionary.CreateBuilder<string, ClusterExecutionPlan>(StringComparer.Ordinal);
+
         foreach (var cluster in clusters)
         {
             var current = cluster;
@@ -137,9 +162,11 @@ public sealed class GatewaySnapshotCompiler : IGatewaySnapshotCompiler
             routePlans.ToImmutable(),
             clusterPlans.ToImmutable())
         { RouteUidsById = routes.ToImmutableDictionary(r => r.RouteId, r => routeUidsById.GetValueOrDefault(r.RouteId, r.RouteId), StringComparer.Ordinal) };
+
         foreach (var validator in _routeCompilers.OfType<IGatewaySnapshotValidator>())
         {
             validator.Validate(snapshot);
+
             foreach (var draft in drafts)
             {
                 var plan = snapshot.RouteExecutionPlans[draft.Binding.ScopeId];
@@ -147,9 +174,16 @@ public sealed class GatewaySnapshotCompiler : IGatewaySnapshotCompiler
                 validator.Validate(snapshot with { RouteExecutionPlans = snapshot.RouteExecutionPlans.SetItem(plan.RouteId, draftPlan) });
             }
         }
+
         return snapshot;
     }
 
+    /// <summary>
+    /// Resolves a stored binding to the current route or cluster ID and builds its snapshot entry.
+    /// </summary>
+    /// <param name="binding">The stored plugin configuration and its target.</param>
+    /// <param name="routeUidMap">The route IDs indexed by stable route UID.</param>
+    /// <param name="clusterUidMap">The cluster IDs indexed by stable cluster UID.</param>
     private static PluginBindingSnapshot ToSnapshot(
         PluginBindingEntity binding,
         IReadOnlyDictionary<string, string> routeUidMap,
@@ -167,6 +201,11 @@ public sealed class GatewaySnapshotCompiler : IGatewaySnapshotCompiler
             binding.ConfigJson, binding.SchemaVersion, binding.ConfigVersion, binding.Order);
     }
 
+    /// <summary>
+    /// Builds compiler pipeline from the supplied inputs.
+    /// </summary>
+    /// <param name="compilers">The compilers used for gateway snapshot.</param>
+    /// <param name="getOrder">The get order used for gateway snapshot.</param>
     private static TCompiler[] BuildCompilerPipeline<TCompiler>(
         IEnumerable<TCompiler>? compilers,
         Func<TCompiler, int> getOrder)
@@ -182,6 +221,11 @@ public sealed class GatewaySnapshotCompiler : IGatewaySnapshotCompiler
             .ToArray();
     }
 
+    /// <summary>
+    /// Groups bindings by target ID within the selected scope.
+    /// </summary>
+    /// <param name="bindings">The bindings used for gateway snapshot.</param>
+    /// <param name="scope">The scope used for gateway snapshot.</param>
     private static ImmutableDictionary<string, ImmutableArray<PluginBindingSnapshot>> Group(
         IEnumerable<PluginBindingSnapshot> bindings, PluginBindingScope scope)
         => bindings.Where(x => x.Scope == scope)
@@ -192,12 +236,15 @@ public sealed class GatewaySnapshotCompiler : IGatewaySnapshotCompiler
                 StringComparer.Ordinal);
 }
 
-/// <summary>Thread-safe in-memory publication point for compiled snapshots.</summary>
+/// <summary>
+/// Thread-safe in-memory publication point for compiled snapshots.
+/// </summary>
 public sealed class GatewaySnapshotPublisher : IGatewaySnapshotPublisher
 {
     private GatewaySnapshot _current = GatewaySnapshot.Empty;
     public GatewaySnapshot Current => Volatile.Read(ref _current);
 
+    /// <inheritdoc/>
     public GatewaySnapshot Publish(GatewaySnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
@@ -211,6 +258,7 @@ public sealed class GatewaySnapshotPublisher : IGatewaySnapshotPublisher
             }
         }
         while (!ReferenceEquals(Interlocked.CompareExchange(ref _current, snapshot, observed), observed));
+
         return snapshot;
     }
 }

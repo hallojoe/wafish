@@ -5,8 +5,15 @@ using Wafish.Storage;
 using Wafish.Storage.Sqlite;
 using Yarp.ReverseProxy.Configuration;
 
+/// <summary>
+/// Verifies configuration change behavior in the regression runner.
+/// </summary>
 internal static class ConfigurationChangeChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for configuration change.
+    /// </summary>
+    /// <param name="run">The run used for configuration change.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
         await run("Configuration changes: previews validate references and leave snapshots and storage unchanged", async () =>
@@ -26,7 +33,8 @@ internal static class ConfigurationChangeChecks
             Require(!(await fixture.Config.PreviewConfigurationAsync(request with { ExpectedVersion = version - 1 })).Valid, "Stale preview accepted.");
             Require(!(await fixture.Config.PreviewConfigurationAsync(request with { Routes = [request.Routes[0], request.Routes[0]] })).Valid, "Duplicate routes accepted.");
             Require(!(await fixture.Config.PreviewConfigurationAsync(request with { RouteActivation = new Dictionary<string, bool> { ["absent"] = false } })).Valid, "Unknown activation ID accepted.");
-            using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
+            using var cancelled = new CancellationTokenSource();
+            cancelled.Cancel();
             await Cancelled(() => fixture.Config.PreviewConfigurationAsync(request, cancelled.Token));
             Require(fixture.Config.GetDynamicConfig()!.Version == version && ReferenceEquals(active, fixture.Publisher.Current), "Failed preview changed state.");
         });
@@ -55,6 +63,7 @@ internal static class ConfigurationChangeChecks
             var path = Path.Combine(Path.GetTempPath(), "wafish-receipts-" + Guid.NewGuid().ToString("N"));
             ConfigurationChangeRequest request;
             RouteOperationResult original;
+
             try
             {
                 await using (var fixture = await Create(path))
@@ -70,7 +79,13 @@ internal static class ConfigurationChangeChecks
                     Require((await Repository(fixture).LoadAsync()).Version == version, "Restart replay stored another revision.");
                 }
             }
-            finally { if (Directory.Exists(path)) Directory.Delete(path, true); }
+            finally
+            {
+                if (Directory.Exists(path))
+                {
+                    Directory.Delete(path, true);
+                }
+            }
         });
         await run("Configuration changes: failed storage rolls back receipts and allows a safe retry", async () =>
         {
@@ -110,12 +125,17 @@ internal static class ConfigurationChangeChecks
             Require(!(await fixture.Config.ApplyConfigurationAsync(request, "unsupported")).Success, "Non-atomic provider accepted key.");
             await using var supported = await Create();
             request = Request(supported.Config.GetDynamicConfig()!.Version);
+
             foreach (var key in new[] { "", new string('x', 129), "bad\nkey" })
+            {
                 Require(!(await supported.Config.ApplyConfigurationAsync(request, key)).Success, "Invalid key accepted.");
+            }
+
             Require(!(await supported.Config.ApplyConfigurationAsync(request with { Clusters = [] }, "invalid")).Success, "Invalid payload committed.");
             Require(!(await supported.Config.PreviewConfigurationAsync(request with { Routes = null! })).Valid, "Null routes accepted.");
             Require(!(await supported.Config.PreviewConfigurationAsync(request with { Routes = [new RouteConfig { RouteId = "" }] })).Valid, "Empty ID accepted.");
-            using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
+            using var cancelled = new CancellationTokenSource();
+            cancelled.Cancel();
             await Cancelled(() => supported.Config.ApplyConfigurationAsync(request, "cancelled", cancelled.Token));
         });
         await run("Configuration receipts: duplicate, capacity, expiry, and version checks remain atomic", async () =>
@@ -126,10 +146,25 @@ internal static class ConfigurationChangeChecks
             var request = Request(snapshot.Version);
             Require((await fixture.Config.ApplyConfigurationAsync(request, "first")).Success, "Initial receipt failed.");
             var current = await repository.LoadAsync();
-            try { await repository.SaveWithReceiptAsync(current, snapshot.Version, "first", new string('0', 64)); throw new Exception("Duplicate accepted."); }
-            catch (ConfigurationReceiptExistsException) { }
-            try { await repository.SaveWithReceiptAsync(current, snapshot.Version, "conflict", new string('0', 64)); throw new Exception("Stale revision accepted."); }
-            catch (ConfigurationVersionConflictException) { }
+
+            try
+            {
+                await repository.SaveWithReceiptAsync(current, snapshot.Version, "first", new string('0', 64));
+                throw new Exception("Duplicate accepted.");
+            }
+            catch (ConfigurationReceiptExistsException)
+            {
+            }
+
+            try
+            {
+                await repository.SaveWithReceiptAsync(current, snapshot.Version, "conflict", new string('0', 64));
+                throw new Exception("Stale revision accepted.");
+            }
+            catch (ConfigurationVersionConflictException)
+            {
+            }
+
             Require(await repository.GetReceiptAsync("conflict") is null, "Version failure retained its receipt.");
             await fixture.Sql("UPDATE configuration_receipts SET expires_at=0;");
             Require(await repository.GetReceiptAsync("first") is null, "Expired receipt remained visible.");
@@ -137,19 +172,74 @@ internal static class ConfigurationChangeChecks
             await fixture.Sql("WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x<9999) INSERT INTO configuration_receipts(request_key,fingerprint,version,expires_at) SELECT 'capacity-'||x, 'hash',1,9223372036854775807 FROM n;");
             Require((await fixture.Config.ApplyConfigurationAsync(request with { ExpectedVersion = current.Version + 1 }, "full")).Status == ConfigurationUpdateStatus.StorageFailed, "Receipt bound ignored.");
             Require(await repository.GetReceiptAsync("first") is not null, "Capacity evicted an unexpired receipt.");
-            try { await repository.SaveWithReceiptAsync(current, current.Version, "", "short"); throw new Exception("Invalid receipt accepted."); } catch (ArgumentException) { }
-            try { await repository.CompleteReceiptAsync("first", new string('x', 16385)); throw new Exception("Oversized result accepted."); } catch (ArgumentException) { }
+
+            try
+            {
+                await repository.SaveWithReceiptAsync(current, current.Version, "", "short");
+                throw new Exception("Invalid receipt accepted.");
+            }
+            catch (ArgumentException)
+            {
+            }
+
+            try
+            {
+                await repository.CompleteReceiptAsync("first", new string('x', 16385));
+                throw new Exception("Oversized result accepted.");
+            }
+            catch (ArgumentException)
+            {
+            }
         });
     }
+
+    /// <summary>
+    /// Creates configuration change from the supplied inputs.
+    /// </summary>
+    /// <param name="path">The optional path for this operation.</param>
     private static Task<ConfigurationTransactionChecks.Fixture> Create(string? path = null) => ConfigurationTransactionChecks.Fixture.Create(path,
         configure: services => services.AddSingleton<IConfigurationSnapshotRepository>(sp => sp.GetRequiredService<SqliteConfigurationSnapshotRepository>()));
+
+    /// <summary>
+    /// Handles repository configuration change.
+    /// </summary>
+    /// <param name="fixture">The fixture used for configuration change.</param>
     private static SqliteConfigurationSnapshotRepository Repository(ConfigurationTransactionChecks.Fixture fixture) => fixture.App.Services.GetRequiredService<SqliteConfigurationSnapshotRepository>();
+
+    /// <summary>
+    /// Handles request configuration change.
+    /// </summary>
+    /// <param name="version">The revision to read, validate, or assign.</param>
     private static ConfigurationChangeRequest Request(long version) => new(version,
         [new RouteConfig { RouteId = "route", ClusterId = "cluster", Match = new RouteMatch { Path = "/test/{**catch-all}" } }],
         [new ClusterConfig { ClusterId = "cluster", Destinations = new Dictionary<string, DestinationConfig> { ["one"] = new() { Address = "http://127.0.0.1:1/" } } }]);
+
+    /// <summary>
+    /// Handles cancelled configuration change.
+    /// </summary>
+    /// <param name="action">The action used for configuration change.</param>
     private static async Task Cancelled(Func<Task> action)
     {
-        try { await action(); throw new Exception("Cancellation ignored."); } catch (OperationCanceledException) { }
+        try
+        {
+            await action();
+            throw new Exception("Cancellation ignored.");
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
-    private static void Require(bool value, string message) { if (!value) throw new Exception(message); }
+
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="value">The value used for configuration change.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
+    private static void Require(bool value, string message)
+    {
+        if (!value)
+        {
+            throw new Exception(message);
+        }
+    }
 }

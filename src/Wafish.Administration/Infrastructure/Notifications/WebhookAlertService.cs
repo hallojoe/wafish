@@ -15,12 +15,18 @@ public sealed class WebhookAlertService : IGatewayAlertService
     private readonly NotificationDispatcher _dispatcher;
     private readonly ILogger<WebhookAlertService> _logger;
 
+    /// <summary>
+    /// Creates an instance of <see cref="WebhookAlertService"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="dispatcher">The dispatcher used for webhook alert.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public WebhookAlertService(NotificationDispatcher dispatcher, ILogger<WebhookAlertService> logger)
     {
         _dispatcher = dispatcher;
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public void AlertCircuitBreakerOpen(string clusterId, string? destinationId = null)
     {
         _logger.LogWarning("Circuit breaker opened: cluster={Cluster}, destination={Destination}", clusterId, destinationId);
@@ -32,6 +38,7 @@ public sealed class WebhookAlertService : IGatewayAlertService
             "Error");
     }
 
+    /// <inheritdoc/>
     public void AlertRetryExhausted(string clusterId, string routeId, int attempts, int statusCode)
     {
         _logger.LogWarning("Retries exhausted: cluster={Cluster}, route={Route}, attempts={Attempts}, status={Status}",
@@ -43,6 +50,7 @@ public sealed class WebhookAlertService : IGatewayAlertService
             "Warning");
     }
 
+    /// <inheritdoc/>
     public void AlertWafBlock(string clientIp, string blockReason, string? uri = null)
     {
         _logger.LogWarning("WAF blocked request: ip={Ip}, reason={Reason}, uri={Uri}", clientIp, blockReason, uri);
@@ -54,6 +62,7 @@ public sealed class WebhookAlertService : IGatewayAlertService
             "Warning");
     }
 
+    /// <inheritdoc/>
     public void AlertProxyError(string clusterId, string? destinationId, string errorMessage, string? stackTrace = null)
     {
         _logger.LogWarning("Proxy error: cluster={Cluster}, destination={Destination}, error={Error}",
@@ -65,6 +74,7 @@ public sealed class WebhookAlertService : IGatewayAlertService
             "Error");
     }
 
+    /// <inheritdoc/>
     public void AlertRateLimitExceeded(string clientIp, string? routeId = null)
     {
         _logger.LogWarning("Rate limit exceeded: ip={Ip}, route={Route}", clientIp, routeId);
@@ -76,9 +86,10 @@ public sealed class WebhookAlertService : IGatewayAlertService
             "Warning");
     }
 
+    /// <inheritdoc/>
     public void AlertCustom(string alertType, string title, string message, string severity = "Info")
     {
-        if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+        if (_logger.IsEnabled(LogLevel.Information))
         {
             _logger.LogInformation("Custom alert {Type}: {Title}", alertType, title);
         }

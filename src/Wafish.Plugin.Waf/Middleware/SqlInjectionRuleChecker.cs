@@ -18,20 +18,25 @@ public sealed class SqlInjectionRuleChecker : IWafRuleChecker
 
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(50);
 
-    /// <summary>SQL keyword + comment injection detection.</summary>
+    /// <summary>
+    /// SQL keyword + comment injection detection.
+    /// </summary>
     private static readonly Regex KeywordPattern = new(
         @"(?i)(?>\b(?:(?:SELECT|INSERT|UPDATE|DELETE|DROP|UNION|EXEC|EXECUTE)\b|XP_|SP_))" +
         @"|(?>\B--|\B/\*|\*/)",
         RegexOptions.Compiled,
         RegexTimeout);
 
-    /// <summary>SQL injection value pattern: <c>' OR '1'='1</c> and <c>; DROP TABLE</c>.</summary>
+    /// <summary>
+    /// SQL injection value pattern: <c>' OR '1'='1</c> and <c>; DROP TABLE</c>.
+    /// </summary>
     private static readonly Regex ValuePattern = new(
         @"(?i)'(?>\s*(?:OR|AND)\s*)['""]?\w+['""]?(?>\s*)(?:=|LIKE|<|>)" +
         @"|;(?>\s*)(?:DROP|DELETE|INSERT|UPDATE)(?:\b|$)",
         RegexOptions.Compiled,
         RegexTimeout);
 
+    /// <inheritdoc/>
     public WafCheckResult Check(WafCheckContext context)
     {
         if (!context.Options.EnableSqlInjectionDetection)
@@ -62,6 +67,10 @@ public sealed class SqlInjectionRuleChecker : IWafRuleChecker
         return WafCheckResult.Passed;
     }
 
+    /// <summary>
+    /// Tests whether the supplied value matches text.
+    /// </summary>
+    /// <param name="text">The input text to inspect or convert.</param>
     private static WafCheckResult MatchText(string text)
     {
         if (KeywordPattern.IsMatch(text))
@@ -77,6 +86,11 @@ public sealed class SqlInjectionRuleChecker : IWafRuleChecker
         return WafCheckResult.Passed;
     }
 
+    /// <summary>
+    /// Limits SQL injection rule checker to the allowed length.
+    /// </summary>
+    /// <param name="value">The value used for SQL injection rule checker.</param>
+    /// <param name="maxLength">The max length used for SQL injection rule checker.</param>
     private static string Truncate(string value, int maxLength = 200) =>
         value.Length <= maxLength ? value : value[..maxLength] + "...";
 }

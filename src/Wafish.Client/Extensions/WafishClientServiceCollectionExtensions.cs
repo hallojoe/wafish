@@ -48,6 +48,7 @@ public static class WafishClientServiceCollectionExtensions
     /// <summary>
     /// Register client services without the hosted service (used by gateway to support upstream registration).
     /// </summary>
+    /// <param name="services">The host service collection that receives the registrations.</param>
     public static IServiceCollection AddWafishClientInternal(
         this IServiceCollection services)
     {
@@ -57,6 +58,11 @@ public static class WafishClientServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>
+    /// Configures client infrastructure for the host.
+    /// </summary>
+    /// <param name="services">The host service collection that receives the registrations.</param>
+    /// <param name="configureOptions">The configure options used for Wafish client.</param>
     private static void ConfigureClientInfrastructure(
         IServiceCollection services,
         Action<GatewayRegistrationOptions>? configureOptions)
@@ -96,6 +102,11 @@ public static class WafishClientServiceCollectionExtensions
         services.AddSingleton<KestrelAutoConfigService>();
     }
 
+    /// <summary>
+    /// Configures registration options for the host.
+    /// </summary>
+    /// <param name="services">The host service collection that receives the registrations.</param>
+    /// <param name="configureOptions">The configure options used for Wafish client.</param>
     internal static void ConfigureRegistrationOptions(
         IServiceCollection services,
         Action<GatewayRegistrationOptions>? configureOptions)
@@ -113,9 +124,12 @@ public static class WafishClientServiceCollectionExtensions
         services.AddSingleton<IValidateOptions<GatewayRegistrationOptions>, SkipValidation>();
     }
 
-    /// <summary>Skips options validation (all config is optional).</summary>
+    /// <summary>
+    /// Skips options validation (all config is optional).
+    /// </summary>
     internal sealed class SkipValidation : IValidateOptions<GatewayRegistrationOptions>
     {
+        /// <inheritdoc/>
         public ValidateOptionsResult Validate(string? name, GatewayRegistrationOptions options)
             => GatewayAutoRegistrationClient.ValidateEndpoints(options) is { } error ? ValidateOptionsResult.Fail(error)
                 : !string.IsNullOrWhiteSpace(options.InstanceId) && options.UseGrpcRegistration != true

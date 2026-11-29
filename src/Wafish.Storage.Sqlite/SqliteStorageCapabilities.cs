@@ -5,6 +5,7 @@ namespace Wafish.Storage.Sqlite;
 
 public sealed partial class SqliteConnectionFactory : IStorageCapabilitiesProvider, IStorageBackupProvider
 {
+    /// <inheritdoc/>
     public ValueTask<StorageCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -13,13 +14,22 @@ public sealed partial class SqliteConnectionFactory : IStorageCapabilitiesProvid
             !string.IsNullOrEmpty(new SqliteConnectionStringBuilder(_connectionString).Password)));
     }
 
+    /// <inheritdoc/>
     public async Task<StorageBackup> CreateBackupAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var directory = Path.Combine(Path.GetTempPath(), "wafish-backup-" + Guid.NewGuid().ToString("N"));
-        if (OperatingSystem.IsWindows()) Directory.CreateDirectory(directory);
-        else Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(directory);
+        }
+        else
+        {
+            Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
         var path = Path.Combine(directory, "backup.db");
+
         try
         {
             await using var connection = await CreateConnectionAsync(cancellationToken);
@@ -31,8 +41,16 @@ public sealed partial class SqliteConnectionFactory : IStorageCapabilitiesProvid
             cancellationToken.ThrowIfCancellationRequested();
             var encrypted = (await GetCapabilitiesAsync(cancellationToken)).EncryptionEnabled;
             return new StorageBackup(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous),
-                "gateway-store-backup.db", encrypted, () => { Directory.Delete(directory, true); return ValueTask.CompletedTask; });
+                "gateway-store-backup.db", encrypted, () =>
+{
+    Directory.Delete(directory, true);
+    return ValueTask.CompletedTask;
+});
         }
-        catch { Directory.Delete(directory, true); throw; }
+        catch
+        {
+            Directory.Delete(directory, true);
+            throw;
+        }
     }
 }

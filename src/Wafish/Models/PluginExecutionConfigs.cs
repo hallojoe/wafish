@@ -4,10 +4,17 @@ namespace Wafish.Models;
 
 // ──────────────── Route-scoped plugin binding configs ────────────────
 
-/// <summary>A route binding excludes one parsed field from one named rule. JSON fields use JSON Pointer syntax.</summary>
+/// <summary>
+/// A route binding excludes one parsed field from one named rule. JSON fields use JSON Pointer syntax.
+/// </summary>
+/// <param name="RuleId">The rule ID included in this WAF rule exclusion.</param>
+/// <param name="Target">The target included in this WAF rule exclusion.</param>
+/// <param name="Field">The field included in this WAF rule exclusion.</param>
 public sealed record WafRuleExclusion(string RuleId, string Target, string Field);
 
-/// <summary>Route-scoped WAF configuration stored in a plugin binding.</summary>
+/// <summary>
+/// Route-scoped WAF configuration stored in a plugin binding.
+/// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class WafBindingOptions
 {
@@ -26,7 +33,9 @@ public sealed class WafBindingOptions
     public bool EnableRequestSizeValidation { get; set; } = true;
 }
 
-/// <summary>Route-scoped request retry configuration stored in a plugin binding.</summary>
+/// <summary>
+/// Route-scoped request retry configuration stored in a plugin binding.
+/// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class RequestRetryBindingOptions
 {
@@ -45,9 +54,14 @@ public sealed class RequestRetryBindingOptions
 
 // ──────────────── Compiled execution configs ────────────────
 
+/// <summary>
+/// Holds the validated request quota and partition settings for a route or cluster.
+/// </summary>
 public sealed record RateLimitExecutionConfig
 {
-    /// <summary>Trusted route cost per request. Unit cost preserves existing behavior.</summary>
+    /// <summary>
+    /// Trusted route cost per request. Unit cost preserves existing behavior.
+    /// </summary>
     public int RequestCost { get; init; } = 1;
     public bool Enabled { get; init; }
     public RateLimitAlgorithm Algorithm { get; init; } = RateLimitAlgorithm.FixedWindow;
@@ -61,11 +75,15 @@ public sealed record RateLimitExecutionConfig
     public string ReplenishmentPeriod { get; init; } = "1s";
     public string RouteUid { get; init; } = string.Empty;
     public string? QuotaGroup { get; init; }
-    /// <summary>Derived during compilation. User-supplied values are ignored.</summary>
+    /// <summary>
+    /// Derived during compilation. User-supplied values are ignored.
+    /// </summary>
     public string? QuotaGroupPolicy { get; init; }
 }
 
-/// <summary>Compiled route-scoped configuration for the Redis distributed rate-limit plugin.</summary>
+/// <summary>
+/// Compiled route-scoped configuration for the Redis distributed rate-limit plugin.
+/// </summary>
 public sealed record RedisRateLimitExecutionConfig
 {
     public string FailureMode { get; init; } = "FailClosed";
@@ -78,13 +96,20 @@ public sealed record RedisRateLimitExecutionConfig
     public int BurstBalance { get; init; }
     public int? BurstLimit { get; init; }
     public int? BurstWindowSeconds { get; init; }
-    /// <summary>Optional authenticated tenant partition. Omission preserves client-IP quotas.</summary>
+    /// <summary>
+    /// Optional authenticated tenant partition. Omission preserves client-IP quotas.
+    /// </summary>
     public RedisTenantPartitionOptions? TenantPartition { get; init; }
-    /// <summary>Derived during compilation. Serialized input cannot provide trusted keys.</summary>
-    [System.Text.Json.Serialization.JsonIgnore]
+    /// <summary>
+    /// Derived during compilation. Serialized input cannot provide trusted keys.
+    /// </summary>
+    [JsonIgnore]
     public RedisTenantPartitionPolicy? CompiledTenantPartition { get; init; }
 }
 
+/// <summary>
+/// Holds the effective logging settings for the bound route or cluster.
+/// </summary>
 public sealed record ProxyLogBindingExecutionConfig
 {
     public string[] RedactHeaders { get; init; } = [];
@@ -110,6 +135,9 @@ public sealed record ProxyLogBindingExecutionConfig
     public double? LogSamplingRate { get; init; }
 }
 
+/// <summary>
+/// Holds the effective cache eligibility, freshness, and memory limits for a route.
+/// </summary>
 public sealed record ResponseCacheExecutionConfig
 {
     public int FillWaitMilliseconds { get; init; } = 1000;
@@ -122,6 +150,9 @@ public sealed record ResponseCacheExecutionConfig
     public int[] CacheStatusCodes { get; init; } = [200];
 }
 
+/// <summary>
+/// Selects which request metrics a route or cluster collects.
+/// </summary>
 public sealed record MetricsExecutionConfig
 {
     public bool Enabled { get; init; } = true;
@@ -130,12 +161,16 @@ public sealed record MetricsExecutionConfig
     public bool IncludeDestination { get; init; } = true;
 }
 
-/// <summary>Route-scoped response compression configuration stored in a plugin binding.</summary>
+/// <summary>
+/// Route-scoped response compression configuration stored in a plugin binding.
+/// </summary>
 public sealed record CompressionExecutionConfig
 {
     public bool Enabled { get; init; } = true;
     public int MinResponseSize { get; init; } = 1024;
-    /// <summary>Flush each compressed write for incremental delivery. Requires a zero minimum response size.</summary>
+    /// <summary>
+    /// Flush each compressed write for incremental delivery. Requires a zero minimum response size.
+    /// </summary>
     public bool FlushAfterWrite { get; init; }
     public string CompressionLevel { get; init; } = "Optimal";
     public string[]? AllowedEncodings { get; init; }
@@ -154,6 +189,9 @@ public sealed record CompressionExecutionConfig
     ];
 }
 
+/// <summary>
+/// Holds the provider settings and refresh policy for a configured cluster.
+/// </summary>
 public sealed record ServiceDiscoveryExecutionConfig
 {
     public bool Enabled { get; init; } = true;

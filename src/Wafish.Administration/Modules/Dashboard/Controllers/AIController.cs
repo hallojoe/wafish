@@ -20,6 +20,14 @@ public class AIController : Controller
     private readonly AIFunctionService _functionService;
     private readonly AdministrationFeatures _features;
 
+    /// <summary>
+    /// Creates an instance of <see cref="AIController"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="aiService">The AI service used for AI.</param>
+    /// <param name="configStore">The config store used for AI.</param>
+    /// <param name="conversationRepo">The conversation repo used for AI.</param>
+    /// <param name="functionService">The function service used for AI.</param>
+    /// <param name="features">The features used for AI.</param>
     public AIController(
         AIService aiService,
         AIConfigStore configStore,
@@ -33,7 +41,9 @@ public class AIController : Controller
         _features = features;
     }
 
-    /// <summary>Get AI configuration (API key masked).</summary>
+    /// <summary>
+    /// Get AI configuration (API key masked).
+    /// </summary>
     [HttpGet("api/ai/config")]
     public IActionResult GetConfig()
     {
@@ -71,7 +81,10 @@ public class AIController : Controller
         });
     }
 
-    /// <summary>Save AI configuration.</summary>
+    /// <summary>
+    /// Save AI configuration.
+    /// </summary>
+    /// <param name="request">The request to persist.</param>
     [HttpPost("api/ai/config")]
     public IActionResult SaveConfig([FromBody] AIConfigSaveRequest request)
     {
@@ -112,7 +125,9 @@ public class AIController : Controller
         return Json(new { code = 200, message = "AI configuration saved" });
     }
 
-    /// <summary>Test the LLM API connection.</summary>
+    /// <summary>
+    /// Test the LLM API connection.
+    /// </summary>
     [HttpPost("api/ai/test")]
     public async Task<IActionResult> TestConnection()
     {
@@ -125,7 +140,10 @@ public class AIController : Controller
         return Json(new { ok, message });
     }
 
-    /// <summary>Stream a chat completion via SSE.</summary>
+    /// <summary>
+    /// Stream a chat completion via SSE.
+    /// </summary>
+    /// <param name="request">The request used for AI.</param>
     [HttpPost("api/ai/chat")]
     public async Task Chat([FromBody] AIChatRequest request)
     {
@@ -155,7 +173,8 @@ public class AIController : Controller
                 await WriteSSEAsync(evt);
             }
         }
-        catch (OperationCanceledException) { /* client disconnected */ }
+        catch (OperationCanceledException)
+        { /* client disconnected */ }
         catch (Exception ex)
         {
             await WriteSSEAsync(new { type = "error", error = ex.Message });
@@ -164,7 +183,9 @@ public class AIController : Controller
         await WriteSSEAsync(new { type = "done", sessionId });
     }
 
-    /// <summary>List all AI chat sessions.</summary>
+    /// <summary>
+    /// List all AI chat sessions.
+    /// </summary>
     [HttpGet("api/ai/sessions")]
     public async Task<IActionResult> ListSessions()
     {
@@ -172,7 +193,10 @@ public class AIController : Controller
         return Json(sessions);
     }
 
-    /// <summary>Delete a chat session and all its messages.</summary>
+    /// <summary>
+    /// Delete a chat session and all its messages.
+    /// </summary>
+    /// <param name="sessionId">The session ID used for AI.</param>
     [HttpDelete("api/ai/sessions/{sessionId}")]
     public async Task<IActionResult> DeleteSession(string sessionId)
     {
@@ -180,7 +204,10 @@ public class AIController : Controller
         return Json(new { code = 200, message = "Session deleted" });
     }
 
-    /// <summary>Execute a confirmed write tool (toggle/create/delete route or cluster).</summary>
+    /// <summary>
+    /// Execute a confirmed write tool (toggle/create/delete route or cluster).
+    /// </summary>
+    /// <param name="request">The request used for AI.</param>
     [HttpPost("api/ai/tool/execute")]
     public async Task<IActionResult> ExecuteTool([FromBody] AIExecuteToolRequest request)
     {
@@ -192,7 +219,10 @@ public class AIController : Controller
         return Json(new { ok = !result.Contains("\"error\""), result });
     }
 
-    /// <summary>Get messages from a specific chat session.</summary>
+    /// <summary>
+    /// Get messages from a specific chat session.
+    /// </summary>
+    /// <param name="sessionId">The session ID used for AI.</param>
     [HttpGet("api/ai/sessions/{sessionId}/messages")]
     public async Task<IActionResult> GetSessionMessages(string sessionId)
     {
@@ -206,6 +236,10 @@ public class AIController : Controller
         DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
     };
 
+    /// <summary>
+    /// Writes sse to the supplied destination.
+    /// </summary>
+    /// <param name="data">The data used for AI.</param>
     private async Task WriteSSEAsync(object data)
     {
         var json = JsonSerializer.Serialize(data, SSEJsonOptions);
@@ -214,21 +248,27 @@ public class AIController : Controller
     }
 }
 
-/// <summary>Chat request from the frontend.</summary>
+/// <summary>
+/// Chat request from the frontend.
+/// </summary>
 public class AIChatRequest
 {
     public string? SessionId { get; set; }
     public string? Message { get; set; }
 }
 
-/// <summary>Write-tool execution request (sent after user confirmation).</summary>
+/// <summary>
+/// Write-tool execution request (sent after user confirmation).
+/// </summary>
 public class AIExecuteToolRequest
 {
     public string? ToolName { get; set; }
     public string? Arguments { get; set; }
 }
 
-/// <summary>Config save request (all fields optional, null = keep current).</summary>
+/// <summary>
+/// Config save request (all fields optional, null = keep current).
+/// </summary>
 public class AIConfigSaveRequest
 {
     public bool? Enabled { get; set; }
@@ -246,6 +286,9 @@ public class AIConfigSaveRequest
     public McpServerSaveRequest? McpServer { get; set; }
 }
 
+/// <summary>
+/// Carries the input for the AI fallback save request.
+/// </summary>
 public class AIFallbackSaveRequest
 {
     public bool Enabled { get; set; } = false;
@@ -255,6 +298,9 @@ public class AIFallbackSaveRequest
     public string? Model { get; set; }
 }
 
+/// <summary>
+/// Carries the input for the MCP server save request.
+/// </summary>
 public class McpServerSaveRequest
 {
     public bool Enabled { get; set; } = false;

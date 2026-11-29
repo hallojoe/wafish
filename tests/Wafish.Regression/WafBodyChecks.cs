@@ -13,8 +13,15 @@ using Yarp.ReverseProxy.Configuration;
 using Yarp.ReverseProxy.Forwarder;
 using Yarp.ReverseProxy.Model;
 
+/// <summary>
+/// Verifies WAF body behavior in the regression runner.
+/// </summary>
 internal static class WafBodyChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for WAF body.
+    /// </summary>
+    /// <param name="run">The run used for WAF body.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
         await run("WAF: rejection logs contain rule, route, and trace without request secrets", async () =>
@@ -50,11 +57,32 @@ internal static class WafBodyChecks
         {
             Check((await Invoke([0xff, 0xfe], 100)).Status == 400, "Invalid UTF-8 was accepted.");
             Check((await Invoke([1, 2, 3], 100, failRead: true)).Status == 503, "Read failure reached upstream.");
-            try { await Invoke([1, 2, 3], 100, cancel: true); throw new Exception("Cancellation was ignored."); }
-            catch (OperationCanceledException) { }
+
+            try
+            {
+                await Invoke([1, 2, 3], 100, cancel: true);
+                throw new Exception("Cancellation was ignored.");
+            }
+            catch (OperationCanceledException)
+            {
+            }
         });
     }
 
+    /// <summary>
+    /// Handles the current operation for WAF body.
+    /// </summary>
+    /// <param name="body">The body used for WAF body.</param>
+    /// <param name="limit">The maximum value the operation allows.</param>
+    /// <param name="inspect">The inspect used for WAF body.</param>
+    /// <param name="failRead">The fail read used for WAF body.</param>
+    /// <param name="cancel">The cancel used for WAF body.</param>
+    /// <param name="path">The path used for WAF body.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
+    /// <param name="query">The optional query for this operation.</param>
+    /// <param name="contentType">The content type used for WAF body.</param>
+    /// <param name="chunkSize">The chunk size used for WAF body.</param>
+    /// <param name="binding">The optional binding for this operation.</param>
     internal static async Task<(int Status, byte[]? Forwarded)> Invoke(byte[] body, long limit,
         bool inspect = true, bool failRead = false, bool cancel = false, string path = "/waf-test", ILogger<WafMiddleware>? logger = null, string? query = null, string contentType = "text/plain; charset=utf-8", int chunkSize = 7, object? binding = null)
     {
@@ -62,7 +90,8 @@ internal static class WafBodyChecks
         var publisher = new GatewaySnapshotPublisher();
         publisher.Publish(GatewaySnapshot.Empty with
         {
-            Version = 1, Routes = [route],
+            Version = 1,
+            Routes = [route],
             RoutePlugins = ImmutableDictionary<string, ImmutableArray<PluginBindingSnapshot>>.Empty.Add("waf-test",
                 [new("waf-binding", "waf", PluginBindingScope.Route, "waf-test",
                     JsonSerializer.Serialize(binding ?? new { enabled = true, enableIpCheck = false, enableSqlInjectionDetection = inspect,
@@ -91,26 +120,52 @@ internal static class WafBodyChecks
         }
 
         context.Features.Set<IReverseProxyFeature>(new ReverseProxyFeature { Route = new RouteModel(route, null!, HttpTransformer.Default) });
+
         try
         {
             await middleware.InvokeAsync(context);
             return (context.Response.StatusCode, forwarded);
         }
-        finally { await context.Request.Body.DisposeAsync(); await context.Response.Body.DisposeAsync(); }
+        finally
+        {
+            await context.Request.Body.DisposeAsync();
+            await context.Response.Body.DisposeAsync();
+        }
     }
 
+    /// <summary>
+    /// Coordinates capture logger operations for the test host.
+    /// </summary>
     private sealed class CaptureLogger : ILogger<WafMiddleware>
     {
         public List<string> Messages { get; } = [];
+
+        /// <inheritdoc/>
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        /// <inheritdoc/>
         public bool IsEnabled(LogLevel logLevel) => true;
+
+        /// <inheritdoc/>
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
             => Messages.Add(formatter(state, exception));
     }
 
+    /// <summary>
+    /// Adapts stream operations for short.
+    /// </summary>
+    /// <param name="bytes">The bytes included in this short stream.</param>
+    /// <param name="fail">The fail included in this short stream.</param>
+    /// <param name="chunkSize">The chunk size included in this short stream.</param>
     private sealed class ShortStream(byte[] bytes, bool fail, int chunkSize) : MemoryStream(bytes)
     {
         public override bool CanSeek => false;
+
+        /// <summary>
+        /// Reads bytes from the short stream stream into the supplied buffer.
+        /// </summary>
+        /// <param name="buffer">The buffer that receives the bytes read.</param>
+        /// <param name="cancellationToken">A token that cancels the read.</param>
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -121,10 +176,26 @@ internal static class WafBodyChecks
 
             return base.ReadAsync(buffer[..Math.Min(buffer.Length, chunkSize)], cancellationToken);
         }
+
+        /// <summary>
+        /// Reads bytes from the short stream stream into the supplied buffer.
+        /// </summary>
+        /// <param name="buffer">The buffer that receives the bytes read.</param>
+        /// <param name="offset">The zero-based index where the first byte is stored.</param>
+        /// <param name="count">The maximum number of bytes to read.</param>
+        /// <param name="cancellationToken">A token that cancels the read.</param>
         public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
             => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
     }
-    private static void Check(bool value, string message) { if (!value)
+
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="value">The value used for WAF body.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
+    private static void Check(bool value, string message)
+    {
+        if (!value)
         {
             throw new Exception(message);
         }

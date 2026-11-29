@@ -14,6 +14,7 @@ public static class ClientIpResolver
     /// Raw forwarding headers are deliberately ignored here because they are attacker-controlled
     /// unless the application has validated the immediate proxy against KnownProxies/KnownNetworks.
     /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
     public static string? GetClientIp(HttpContext context)
     {
         return context.Connection.RemoteIpAddress?.ToString();
@@ -24,6 +25,7 @@ public static class ClientIpResolver
     /// This is intended for load-balancing scenarios (e.g. sticky sessions) where the
     /// actual network peer is more relevant than a potentially spoofed forwarded header.
     /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
     public static string? GetConnectionIp(HttpContext context)
         => context.Connection.RemoteIpAddress?.ToString();
 }

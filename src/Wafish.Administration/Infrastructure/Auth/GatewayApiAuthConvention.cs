@@ -4,9 +4,12 @@ using Microsoft.AspNetCore.Mvc.ApplicationModels;
 
 namespace Wafish.Dashboard.Infrastructure.Auth;
 
-/// <summary>Applies GatewayApiAuthFilter to GatewayConfigController only.</summary>
+/// <summary>
+/// Applies GatewayApiAuthFilter to GatewayConfigController only.
+/// </summary>
 internal sealed class GatewayApiAuthConvention : IApplicationModelConvention
 {
+    /// <inheritdoc/>
     public void Apply(ApplicationModel application)
     {
         var ctrl = application.Controllers.FirstOrDefault(c => c.ControllerType == typeof(GatewayConfigController));

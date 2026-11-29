@@ -9,8 +9,15 @@ using Microsoft.AspNetCore.Mvc.Razor;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+/// <summary>
+/// Verifies dashboard contract behavior in the regression runner.
+/// </summary>
 internal static class DashboardContractChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for dashboard contract.
+    /// </summary>
+    /// <param name="run">The run used for dashboard contract.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
         await run("Administration: API contracts remain unchanged after removing Razor pages", async () =>
@@ -50,6 +57,9 @@ internal static class DashboardContractChecks
         });
     }
 
+    /// <summary>
+    /// Returns routes for the current operation.
+    /// </summary>
     public static async Task<string[]> GetRoutesAsync()
     {
         var builder = WebApplication.CreateBuilder();

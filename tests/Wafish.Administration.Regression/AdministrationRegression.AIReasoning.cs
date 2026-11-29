@@ -15,6 +15,9 @@ internal sealed partial class AdministrationRegressionSuite
         {"error":{"message":"Function tools with reasoning_effort are not supported for gpt-6.1-terra in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'.","type":"invalid_request_error","param":"reasoning_effort","code":null}}
         """;
 
+    /// <summary>
+    /// Checks the required conditions for AI reasoning compatibility.
+    /// </summary>
     private async Task CheckAIReasoningCompatibilityAsync()
     {
         foreach (var (effort, writeOnly, reject) in new[] { ("high", false, true), ("auto", false, true), ("high", true, true), ("high", false, false) })
@@ -38,12 +41,22 @@ internal sealed partial class AdministrationRegressionSuite
                     {
                         Require(body.GetProperty("reasoning_effort").GetString() == (reject ? "none" : effort), "Unexpected reasoning on the tool request.");
                         var calls = new List<object>();
-                        if (!writeOnly) calls.Add(new { index = 0, id = "read-1", type = "function", function = new { name = "list_routes", arguments = "{}" } });
-                        calls.Add(new { index = 1, id = "write-1", type = "function", function = new
+                        if (!writeOnly)
                         {
-                            name = "create_route",
-                            arguments = "{\"routeId\":\"unconfirmed-ai-route\",\"path\":\"/unconfirmed\",\"clusterId\":\"unconfirmed-ai-cluster\",\"destination\":\"http://127.0.0.1:9/\"}"
-                        } });
+                            calls.Add(new { index = 0, id = "read-1", type = "function", function = new { name = "list_routes", arguments = "{}" } });
+                        }
+
+                        calls.Add(new
+                        {
+                            index = 1,
+                            id = "write-1",
+                            type = "function",
+                            function = new
+                            {
+                                name = "create_route",
+                                arguments = "{\"routeId\":\"unconfirmed-ai-route\",\"path\":\"/unconfirmed\",\"clusterId\":\"unconfirmed-ai-cluster\",\"destination\":\"http://127.0.0.1:9/\"}"
+                            }
+                        });
                         context.Response.ContentType = "text/event-stream";
                         await context.Response.WriteAsync("data: " + JsonSerializer.Serialize(new
                         {
@@ -78,8 +91,13 @@ internal sealed partial class AdministrationRegressionSuite
                     Require(effort == "auto" ? !sent[0].TryGetProperty("reasoning_effort", out _) : sent[0].GetProperty("reasoning_effort").GetString() == effort,
                         "Initial request ignored configured reasoning.");
                     if (reject)
+                    {
                         foreach (var property in sent[0].EnumerateObject().Where(p => p.Name != "reasoning_effort"))
+                        {
                             Require(property.Value.GetRawText() == sent[1].GetProperty(property.Name).GetRawText(), "Retry changed " + property.Name);
+                        }
+                    }
+
                     Require(host.Services.GetRequiredService<AIConfigStore>().Current.ReasoningEffort == effort, "Saved reasoning was changed.");
                     var config = JsonSerializer.Serialize(await host.Services.GetRequiredService<ConfigPersistenceService>().ExportFullConfigAsync());
                     Require(!config.Contains("unconfirmed-ai-route"), "Write tool bypassed user confirmation.");
@@ -121,6 +139,13 @@ internal sealed partial class AdministrationRegressionSuite
         }
     }
 
+    /// <summary>
+    /// Handles with AI endpoint.
+    /// </summary>
+    /// <param name="provider">The provider used for administration regression suite.</param>
+    /// <param name="effort">The effort used for administration regression suite.</param>
+    /// <param name="respond">The next component in the HTTP request pipeline.</param>
+    /// <param name="verify">The verify used for administration regression suite.</param>
     private async Task WithAIEndpointAsync(string provider, string effort, RequestDelegate respond, Func<AIService, WebApplication, Task> verify)
     {
         var builder = WebApplication.CreateBuilder();
@@ -145,11 +170,20 @@ internal sealed partial class AdministrationRegressionSuite
         await api.StopAsync();
     }
 
+    /// <summary>
+    /// Handles collect AI stream.
+    /// </summary>
+    /// <param name="service">The service used for administration regression suite.</param>
     private static async Task<List<AIStreamEvent>> CollectAIStreamAsync(AIService service)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var events = new List<AIStreamEvent>();
-        await foreach (var item in service.StreamChatAsync(Guid.NewGuid().ToString("N"), "List routes and propose a new route.", timeout.Token)) events.Add(item);
+
+        await foreach (var item in service.StreamChatAsync(Guid.NewGuid().ToString("N"), "List routes and propose a new route.", timeout.Token))
+        {
+            events.Add(item);
+        }
+
         return events;
     }
 }

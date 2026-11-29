@@ -3,16 +3,23 @@ using Wafish.Storage.Entities;
 
 namespace Wafish.Storage.Sqlite;
 
-/// <summary>SQLite storage for versioned plugin schemas and route/cluster bindings.</summary>
+/// <summary>
+/// SQLite storage for versioned plugin schemas and route/cluster bindings.
+/// </summary>
 public sealed class SqlitePluginConfigurationRepository : IPluginConfigurationRepository
 {
     private readonly SqliteConnectionFactory _connections;
 
+    /// <summary>
+    /// Creates an instance of <see cref="SqlitePluginConfigurationRepository"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="connections">The connections used for SQLite plugin configuration.</param>
     public SqlitePluginConfigurationRepository(SqliteConnectionFactory connections)
         => _connections = connections;
 
     private const string BindingColumns = "id, plugin_id, plugin_version, scope, scope_id, route_uid, cluster_uid, enabled, config_json, schema_version, config_version, sort_order, created_at, updated_at";
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<PluginBindingEntity>> GetBindingsAsync(CancellationToken ct = default)
     {
         await using var conn = await _connections.CreateConnectionAsync(ct);
@@ -21,6 +28,7 @@ public sealed class SqlitePluginConfigurationRepository : IPluginConfigurationRe
         cmd.CommandText = $"SELECT {BindingColumns} FROM plugin_bindings ORDER BY scope, scope_id, sort_order, plugin_id";
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         var result = new List<PluginBindingEntity>();
+
         while (await reader.ReadAsync(ct))
         {
             result.Add(ReadBinding(reader));
@@ -29,6 +37,7 @@ public sealed class SqlitePluginConfigurationRepository : IPluginConfigurationRe
         return result;
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<PluginBindingEntity>> GetBindingsAsync(PluginBindingScope scope, string scopeId, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(scopeId);
@@ -42,6 +51,7 @@ public sealed class SqlitePluginConfigurationRepository : IPluginConfigurationRe
         cmd.Parameters.AddWithValue("@scopeId", scopeId);
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         var result = new List<PluginBindingEntity>();
+
         while (await reader.ReadAsync(ct))
         {
             result.Add(ReadBinding(reader));
@@ -50,6 +60,7 @@ public sealed class SqlitePluginConfigurationRepository : IPluginConfigurationRe
         return result;
     }
 
+    /// <inheritdoc/>
     public async Task<PluginBindingEntity?> GetBindingAsync(string id, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
@@ -62,6 +73,7 @@ public sealed class SqlitePluginConfigurationRepository : IPluginConfigurationRe
         return await reader.ReadAsync(ct) ? ReadBinding(reader) : null;
     }
 
+    /// <inheritdoc/>
     public async Task UpsertBindingAsync(PluginBindingEntity binding, CancellationToken ct = default)
     {
         await using var conn = await _connections.CreateConnectionAsync(ct);
@@ -71,6 +83,13 @@ public sealed class SqlitePluginConfigurationRepository : IPluginConfigurationRe
         await transaction.CommitAsync(ct);
     }
 
+    /// <summary>
+    /// Inserts or updates SQLite plugin configuration using the supplied values.
+    /// </summary>
+    /// <param name="conn">The conn to persist.</param>
+    /// <param name="transaction">The transaction to persist.</param>
+    /// <param name="binding">The stored plugin configuration and its target.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     internal static async Task UpsertAsync(Microsoft.Data.Sqlite.SqliteConnection conn,
         Microsoft.Data.Sqlite.SqliteTransaction transaction, PluginBindingEntity binding, CancellationToken ct)
     {
@@ -131,6 +150,7 @@ public sealed class SqlitePluginConfigurationRepository : IPluginConfigurationRe
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    /// <inheritdoc/>
     public async Task<bool> DeleteBindingAsync(string id, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
@@ -142,6 +162,7 @@ public sealed class SqlitePluginConfigurationRepository : IPluginConfigurationRe
         return await cmd.ExecuteNonQueryAsync(ct) > 0;
     }
 
+    /// <inheritdoc/>
     public async Task<PluginBindingsSnapshot> GetBindingsSnapshotAsync(CancellationToken ct = default)
     {
         await using var conn = await _connections.CreateConnectionAsync(ct);
@@ -165,6 +186,7 @@ public sealed class SqlitePluginConfigurationRepository : IPluginConfigurationRe
         return new(revision, bindings);
     }
 
+    /// <inheritdoc/>
     public async Task<long> CommitBindingsAsync(long expectedRevision, IReadOnlyList<PluginBindingEntity> upserts,
         IReadOnlyList<string> deletes, CancellationToken ct = default)
     {
@@ -187,6 +209,7 @@ public sealed class SqlitePluginConfigurationRepository : IPluginConfigurationRe
             cmd.Parameters.AddWithValue("@id", id);
             await cmd.ExecuteNonQueryAsync(ct);
         }
+
         foreach (var binding in upserts)
         {
             await UpsertAsync(conn, transaction, binding, ct);
@@ -199,6 +222,7 @@ public sealed class SqlitePluginConfigurationRepository : IPluginConfigurationRe
         return revision;
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<PluginSchemaEntity>> GetSchemasAsync(CancellationToken ct = default)
     {
         await using var conn = await _connections.CreateConnectionAsync(ct);
@@ -207,6 +231,7 @@ public sealed class SqlitePluginConfigurationRepository : IPluginConfigurationRe
         cmd.CommandText = "SELECT plugin_id, schema_version, schema_json, created_at, updated_at FROM plugin_schemas ORDER BY plugin_id, schema_version";
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         var result = new List<PluginSchemaEntity>();
+
         while (await reader.ReadAsync(ct))
         {
             result.Add(ReadSchema(reader));
@@ -215,6 +240,7 @@ public sealed class SqlitePluginConfigurationRepository : IPluginConfigurationRe
         return result;
     }
 
+    /// <inheritdoc/>
     public async Task<PluginSchemaEntity?> GetSchemaAsync(string pluginId, int schemaVersion, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pluginId);
@@ -228,6 +254,7 @@ public sealed class SqlitePluginConfigurationRepository : IPluginConfigurationRe
         return await reader.ReadAsync(ct) ? ReadSchema(reader) : null;
     }
 
+    /// <inheritdoc/>
     public async Task UpsertSchemaAsync(PluginSchemaEntity schema, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(schema);
@@ -254,14 +281,24 @@ public sealed class SqlitePluginConfigurationRepository : IPluginConfigurationRe
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    /// <summary>
+    /// Reads binding for the current operation.
+    /// </summary>
+    /// <param name="reader">The reader used for SQLite plugin configuration.</param>
     private static PluginBindingEntity ReadBinding(Microsoft.Data.Sqlite.SqliteDataReader reader) => new()
     {
-        Id = reader.GetString(0), PluginId = reader.GetString(1), PluginVersion = reader.GetString(2),
-        Scope = (PluginBindingScope)reader.GetInt32(3), ScopeId = reader.GetString(4),
+        Id = reader.GetString(0),
+        PluginId = reader.GetString(1),
+        PluginVersion = reader.GetString(2),
+        Scope = (PluginBindingScope)reader.GetInt32(3),
+        ScopeId = reader.GetString(4),
         RouteUid = reader.IsDBNull(5) ? null : reader.GetString(5),
         ClusterUid = reader.IsDBNull(6) ? null : reader.GetString(6),
-        Enabled = reader.GetBoolean(7), ConfigJson = reader.GetString(8),
-        SchemaVersion = reader.GetInt32(9), ConfigVersion = reader.GetInt64(10), Order = reader.GetInt32(11),
+        Enabled = reader.GetBoolean(7),
+        ConfigJson = reader.GetString(8),
+        SchemaVersion = reader.GetInt32(9),
+        ConfigVersion = reader.GetInt64(10),
+        Order = reader.GetInt32(11),
         CreatedAt = DateTime.Parse(reader.GetString(12), null, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal),
         UpdatedAt = DateTime.Parse(reader.GetString(13), null, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal)
     };
@@ -270,6 +307,7 @@ public sealed class SqlitePluginConfigurationRepository : IPluginConfigurationRe
 
     private const string PresetColumns = "id, name, description, plugin_id, config_json, schema_version, created_at, updated_at";
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<PluginConfigPresetEntity>> GetPresetsAsync(CancellationToken ct = default)
     {
         await using var conn = await _connections.CreateConnectionAsync(ct);
@@ -278,6 +316,7 @@ public sealed class SqlitePluginConfigurationRepository : IPluginConfigurationRe
         cmd.CommandText = $"SELECT {PresetColumns} FROM plugin_config_presets ORDER BY plugin_id, name";
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         var result = new List<PluginConfigPresetEntity>();
+
         while (await reader.ReadAsync(ct))
         {
             result.Add(ReadPreset(reader));
@@ -286,6 +325,7 @@ public sealed class SqlitePluginConfigurationRepository : IPluginConfigurationRe
         return result;
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<PluginConfigPresetEntity>> GetPresetsByPluginAsync(string pluginId, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pluginId);
@@ -296,6 +336,7 @@ public sealed class SqlitePluginConfigurationRepository : IPluginConfigurationRe
         cmd.Parameters.AddWithValue("@pluginId", pluginId);
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         var result = new List<PluginConfigPresetEntity>();
+
         while (await reader.ReadAsync(ct))
         {
             result.Add(ReadPreset(reader));
@@ -304,6 +345,7 @@ public sealed class SqlitePluginConfigurationRepository : IPluginConfigurationRe
         return result;
     }
 
+    /// <inheritdoc/>
     public async Task<PluginConfigPresetEntity?> GetPresetAsync(string id, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
@@ -316,6 +358,7 @@ public sealed class SqlitePluginConfigurationRepository : IPluginConfigurationRe
         return await reader.ReadAsync(ct) ? ReadPreset(reader) : null;
     }
 
+    /// <inheritdoc/>
     public async Task UpsertPresetAsync(PluginConfigPresetEntity preset, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(preset);
@@ -343,6 +386,7 @@ public sealed class SqlitePluginConfigurationRepository : IPluginConfigurationRe
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    /// <inheritdoc/>
     public async Task<bool> DeletePresetAsync(string id, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
@@ -354,6 +398,10 @@ public sealed class SqlitePluginConfigurationRepository : IPluginConfigurationRe
         return await cmd.ExecuteNonQueryAsync(ct) > 0;
     }
 
+    /// <summary>
+    /// Reads preset for the current operation.
+    /// </summary>
+    /// <param name="reader">The reader used for SQLite plugin configuration.</param>
     private static PluginConfigPresetEntity ReadPreset(Microsoft.Data.Sqlite.SqliteDataReader reader) => new()
     {
         Id = reader.GetString(0),
@@ -366,9 +414,15 @@ public sealed class SqlitePluginConfigurationRepository : IPluginConfigurationRe
         UpdatedAt = DateTime.Parse(reader.GetString(7), null, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal)
     };
 
+    /// <summary>
+    /// Reads schema for the current operation.
+    /// </summary>
+    /// <param name="reader">The reader used for SQLite plugin configuration.</param>
     private static PluginSchemaEntity ReadSchema(Microsoft.Data.Sqlite.SqliteDataReader reader) => new()
     {
-        PluginId = reader.GetString(0), SchemaVersion = reader.GetInt32(1), SchemaJson = reader.GetString(2),
+        PluginId = reader.GetString(0),
+        SchemaVersion = reader.GetInt32(1),
+        SchemaJson = reader.GetString(2),
         CreatedAt = DateTime.Parse(reader.GetString(3), null, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal),
         UpdatedAt = DateTime.Parse(reader.GetString(4), null, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal)
     };

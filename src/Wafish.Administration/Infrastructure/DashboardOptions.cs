@@ -3,22 +3,34 @@ using Wafish.Models;
 
 namespace Wafish.Dashboard.Infrastructure;
 
-/// <summary>Dashboard authorization mode.</summary>
+/// <summary>
+/// Dashboard authorization mode.
+/// </summary>
 public enum DashboardAuthMode
 {
-    /// <summary>No authorization.</summary>
+    /// <summary>
+    /// No authorization.
+    /// </summary>
     None,
 
-    /// <summary>API key via header or query.</summary>
+    /// <summary>
+    /// API key via header or query.
+    /// </summary>
     ApiKey,
 
-    /// <summary>JWT with custom username + password.</summary>
+    /// <summary>
+    /// JWT with custom username + password.
+    /// </summary>
     CustomJwt,
 
-    /// <summary>JWT with fixed username "admin" + password.</summary>
+    /// <summary>
+    /// JWT with fixed username "admin" + password.
+    /// </summary>
     DefaultJwt,
 
-    /// <summary>HTTP Basic authentication.</summary>
+    /// <summary>
+    /// HTTP Basic authentication.
+    /// </summary>
     BasicAuth
 }
 
@@ -43,15 +55,21 @@ public enum DashboardAuthMode
 /// </example>
 public class DashboardOptions
 {
-    /// <summary>Config section name.</summary>
+    /// <summary>
+    /// Config section name.
+    /// </summary>
     public const string SectionName = "Gateway:Dashboard";
 
     // ──────────────── Sub-option objects ────────────────
 
-    /// <summary>Authentication configuration.</summary>
+    /// <summary>
+    /// Authentication configuration.
+    /// </summary>
     public DashboardAuthOptions Auth { get; set; } = new();
 
-    /// <summary>Proxy logging configuration.</summary>
+    /// <summary>
+    /// Proxy logging configuration.
+    /// </summary>
     public ProxyLogOptions ProxyLog { get; set; } = new();
 
     // ──────────────── Core properties ────────────────
@@ -65,7 +83,6 @@ public class DashboardOptions
     /// Dashboard UI locale. Normalized to the supported value "en-US" during option configuration.
     /// </summary>
     public string Locale { get; set; } = "en-US";
-
 }
 
 /// <summary>
@@ -73,13 +90,21 @@ public class DashboardOptions
 /// </summary>
 public enum RateLimitAlgorithm
 {
-    /// <summary>Fixed window counter algorithm.</summary>
+    /// <summary>
+    /// Fixed window counter algorithm.
+    /// </summary>
     FixedWindow,
-    /// <summary>Sliding window log algorithm.</summary>
+    /// <summary>
+    /// Sliding window log algorithm.
+    /// </summary>
     SlidingWindow,
-    /// <summary>Token bucket algorithm.</summary>
+    /// <summary>
+    /// Token bucket algorithm.
+    /// </summary>
     TokenBucket,
-    /// <summary>Concurrency limit (max parallel requests).</summary>
+    /// <summary>
+    /// Concurrency limit (max parallel requests).
+    /// </summary>
     Concurrency
 }
 

@@ -8,7 +8,11 @@ if (args is not ["inspect" or "verify", _])
     return 2;
 }
 using var cancellation = new CancellationTokenSource();
-Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancellation.Cancel(); };
+Console.CancelKeyPress += (_, e) =>
+{
+    e.Cancel = true;
+    cancellation.Cancel();
+};
 try
 {
     var password = Environment.GetEnvironmentVariable("WAFISH_BACKUP_PASSWORD");
@@ -18,4 +22,8 @@ try
     Console.WriteLine(JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
     return report.Valid ? 0 : 1;
 }
-catch (OperationCanceledException) { Console.Error.WriteLine("Inspection cancelled."); return 130; }
+catch (OperationCanceledException)
+{
+    Console.Error.WriteLine("Inspection cancelled.");
+    return 130;
+}

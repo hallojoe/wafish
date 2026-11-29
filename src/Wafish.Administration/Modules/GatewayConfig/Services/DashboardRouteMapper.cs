@@ -14,6 +14,12 @@ internal static class DashboardRouteMapper
     /// Maps a route configuration to dashboard response.
     /// Uses strong-typed DestinationInfoEntry to eliminate reflection overhead.
     /// </summary>
+    /// <param name="route">The YARP route configuration used for this operation.</param>
+    /// <param name="clusterDestinations">The cluster destinations used for dashboard route mapper.</param>
+    /// <param name="configTransforms">The config transforms used for dashboard route mapper.</param>
+    /// <param name="routeSources">The route sources used for dashboard route mapper.</param>
+    /// <param name="dynamicRoutes">The optional dynamic routes for this operation.</param>
+    /// <param name="dynamicClusters">The optional dynamic clusters for this operation.</param>
     public static DashboardRouteResponse MapToResponse(
         RouteConfig route,
         IReadOnlyDictionary<string, List<DestinationInfoEntry>> clusterDestinations,
@@ -29,6 +35,7 @@ internal static class DashboardRouteMapper
         if (route.ClusterId != null && clusterDestinations.TryGetValue(route.ClusterId, out var dests))
         {
             destinations = new List<RouteDestinationInfo>(dests.Count);
+
             foreach (var d in dests)
             {
                 destinations.Add(new RouteDestinationInfo
@@ -44,6 +51,7 @@ internal static class DashboardRouteMapper
         if (route.Transforms?.Count > 0)
         {
             transforms = new List<Dictionary<string, string>>(route.Transforms.Count);
+
             foreach (var t in route.Transforms)
             {
                 transforms.Add(new Dictionary<string, string>(t));
@@ -68,6 +76,7 @@ internal static class DashboardRouteMapper
         if (route.Metadata?.Count > 0)
         {
             metadataDict = new Dictionary<string, string>(route.Metadata.Count);
+
             foreach (var kv in route.Metadata)
             {
                 metadataDict[kv.Key] = kv.Value;
@@ -111,6 +120,7 @@ internal static class DashboardRouteMapper
     /// <summary>
     /// Maps header matches with pre-allocated list capacity for efficiency.
     /// </summary>
+    /// <param name="headers">The HTTP headers used for this operation.</param>
     private static List<RouteHeaderInfo>? MapHeaders(IReadOnlyList<RouteHeader>? headers)
     {
         if (headers == null || headers.Count == 0)
@@ -119,6 +129,7 @@ internal static class DashboardRouteMapper
         }
 
         var result = new List<RouteHeaderInfo>(headers.Count);
+
         foreach (var h in headers)
         {
             result.Add(new RouteHeaderInfo
@@ -129,12 +140,14 @@ internal static class DashboardRouteMapper
                 IsCaseSensitive = h.IsCaseSensitive
             });
         }
+
         return result;
     }
 
     /// <summary>
     /// Maps query parameter matches with pre-allocated list capacity for efficiency.
     /// </summary>
+    /// <param name="parameters">The parameters used for dashboard route mapper.</param>
     private static List<RouteQueryParameterInfo>? MapQueryParameters(IReadOnlyList<RouteQueryParameter>? parameters)
     {
         if (parameters == null || parameters.Count == 0)
@@ -143,6 +156,7 @@ internal static class DashboardRouteMapper
         }
 
         var result = new List<RouteQueryParameterInfo>(parameters.Count);
+
         foreach (var q in parameters)
         {
             result.Add(new RouteQueryParameterInfo
@@ -153,6 +167,7 @@ internal static class DashboardRouteMapper
                 IsCaseSensitive = q.IsCaseSensitive
             });
         }
+
         return result;
     }
 
@@ -160,6 +175,8 @@ internal static class DashboardRouteMapper
     /// Determines editability and source for a route.
     /// All routes are editable. Source is preserved for display purposes only.
     /// </summary>
+    /// <param name="routeId">The configured ID of the gateway route.</param>
+    /// <param name="routeSources">The route sources used for dashboard route mapper.</param>
     private static (bool isEditable, string source) GetRouteEditability(string routeId, IReadOnlyDictionary<string, string>? routeSources)
     {
         if (routeSources != null && routeSources.TryGetValue(routeId, out var source))

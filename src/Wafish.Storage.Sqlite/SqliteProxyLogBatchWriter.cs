@@ -36,12 +36,21 @@ internal sealed class SqliteProxyLogBatchWriter
         ("@du",  "DownstreamUrl",      m => m.DownstreamUrl != null),
     ];
 
+    /// <summary>
+    /// Creates an instance of <see cref="SqliteProxyLogBatchWriter"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="connections">The connections used for SQLite proxy log batch writer.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public SqliteProxyLogBatchWriter(SqliteConnectionFactory connections, ILogger logger)
     {
         _connections = connections;
         _logger = logger;
     }
 
+    /// <summary>
+    /// Initializes the component on first use.
+    /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     public async ValueTask EnsureInitializedAsync(CancellationToken ct)
     {
         if (_initialized)
@@ -50,6 +59,7 @@ internal sealed class SqliteProxyLogBatchWriter
         }
 
         await _initLock.WaitAsync(ct);
+
         try
         {
             if (_initialized)
@@ -61,17 +71,31 @@ internal sealed class SqliteProxyLogBatchWriter
             await DiscoverMetaColumnsAsync(ct);
             _initialized = true;
         }
-        finally { _initLock.Release(); }
+        finally
+        {
+            _initLock.Release();
+        }
     }
 
     public HashSet<string> MetaColumns => _metaColumns;
 
+    /// <summary>
+    /// Writes batch to the supplied destination.
+    /// </summary>
+    /// <param name="metaEntries">The meta entries used for SQLite proxy log batch writer.</param>
+    /// <param name="bodyEntries">The body entries used for SQLite proxy log batch writer.</param>
+    /// <param name="ct">A token that cancels the write.</param>
+    /// <param name="quota">The optional quota for this operation.</param>
     public async Task<ProxyLogQuotaResult> WriteBatchAsync(
         IReadOnlyList<ProxyLogMetaEntity> metaEntries,
         IReadOnlyList<ProxyLogBodyEntity?> bodyEntries,
         CancellationToken ct, ProxyLogQuota? quota = null)
     {
-        if (quota is { MetadataBytes: < 0 } or { BodyBytes: < 0 }) throw new ArgumentOutOfRangeException(nameof(quota));
+        if (quota is { MetadataBytes: < 0 } or { BodyBytes: < 0 })
+        {
+            throw new ArgumentOutOfRangeException(nameof(quota));
+        }
+
         if (metaEntries.Count != bodyEntries.Count)
         {
             throw new ArgumentException("Meta and body entry counts must match.");
@@ -85,6 +109,7 @@ internal sealed class SqliteProxyLogBatchWriter
         await using var conn = await _connections.CreateConnectionAsync(ct);
         await conn.OpenAsync(ct);
         await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct);
+
         try
         {
             await using var metaCmd = CreateMetaCommand(conn, tx);
@@ -119,6 +144,10 @@ internal sealed class SqliteProxyLogBatchWriter
         }
     }
 
+    /// <summary>
+    /// Handles discover meta columns.
+    /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async Task DiscoverMetaColumnsAsync(CancellationToken ct)
     {
         await using var conn = await _connections.CreateConnectionAsync(ct);
@@ -128,6 +157,7 @@ internal sealed class SqliteProxyLogBatchWriter
         await using var pragmaCmd = conn.CreateCommand();
         pragmaCmd.CommandText = "SELECT name FROM pragma_table_info('proxy_logs_meta')";
         await using var reader = await pragmaCmd.ExecuteReaderAsync(ct);
+
         while (await reader.ReadAsync(ct))
         {
             columns.Add(reader.GetString(0));
@@ -137,6 +167,7 @@ internal sealed class SqliteProxyLogBatchWriter
 
         var insertColumns = new List<string>();
         var insertValues = new List<string>();
+
         foreach (var (param, sqlName, _) in AllMetaColumns)
         {
             if (columns.Contains(sqlName))
@@ -156,6 +187,11 @@ internal sealed class SqliteProxyLogBatchWriter
         }
     }
 
+    /// <summary>
+    /// Creates meta command from the supplied inputs.
+    /// </summary>
+    /// <param name="conn">The open database connection used for this operation.</param>
+    /// <param name="tx">The transaction that owns the database changes.</param>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "S2077",
         Justification = "Column names and placeholders come exclusively from the fixed AllMetaColumns list. Every log value is bound as a parameter.")]
     private SqliteCommand CreateMetaCommand(SqliteConnection conn, SqliteTransaction tx)
@@ -164,6 +200,7 @@ internal sealed class SqliteProxyLogBatchWriter
         cmd.Transaction = tx;
         cmd.CommandTimeout = 30;
         cmd.CommandText = $"INSERT INTO proxy_logs_meta ({_insertMetaColumns}) VALUES ({_insertMetaValues}) RETURNING Id";
+
         foreach (var (param, sqlName, _) in AllMetaColumns)
         {
             if (_metaColumns.Contains(sqlName))
@@ -171,9 +208,15 @@ internal sealed class SqliteProxyLogBatchWriter
                 cmd.Parameters.AddWithValue(param, DBNull.Value);
             }
         }
+
         return cmd;
     }
 
+    /// <summary>
+    /// Creates body command from the supplied inputs.
+    /// </summary>
+    /// <param name="conn">The open database connection used for this operation.</param>
+    /// <param name="tx">The transaction that owns the database changes.</param>
     private static SqliteCommand CreateBodyCommand(SqliteConnection conn, SqliteTransaction tx)
     {
         var cmd = conn.CreateCommand();
@@ -183,6 +226,7 @@ internal sealed class SqliteProxyLogBatchWriter
             INSERT INTO proxy_logs_body (MetaId, Message, RequestBody, ResponseBody, RequestHeaders, ResponseHeaders, DownstreamBody, Exception)
             VALUES (@mid, @msg, @rb, @rsb, @rh, @rsh, @db, @exc)
             """;
+
         foreach (var name in new[] { "@mid", "@msg", "@rb", "@rsb", "@rh", "@rsh", "@db", "@exc" })
         {
             cmd.Parameters.AddWithValue(name, DBNull.Value);
@@ -191,6 +235,11 @@ internal sealed class SqliteProxyLogBatchWriter
         return cmd;
     }
 
+    /// <summary>
+    /// Sets meta params for subsequent operations.
+    /// </summary>
+    /// <param name="cmd">The cmd used for SQLite proxy log batch writer.</param>
+    /// <param name="meta">The meta used for SQLite proxy log batch writer.</param>
     private void SetMetaParams(SqliteCommand cmd, ProxyLogMetaEntity meta)
     {
         SetParamIfColumn(cmd, "@ts", "Timestamp", StorageTimestamp.Normalize(meta.Timestamp ?? ""));
@@ -208,6 +257,13 @@ internal sealed class SqliteProxyLogBatchWriter
         SetParamIfColumn(cmd, "@du", "DownstreamUrl", meta.DownstreamUrl);
     }
 
+    /// <summary>
+    /// Sets param if column for subsequent operations.
+    /// </summary>
+    /// <param name="cmd">The cmd used for SQLite proxy log batch writer.</param>
+    /// <param name="paramName">The param name used for SQLite proxy log batch writer.</param>
+    /// <param name="sqlName">The SQL name used for SQLite proxy log batch writer.</param>
+    /// <param name="value">The value used for SQLite proxy log batch writer.</param>
     private void SetParamIfColumn(SqliteCommand cmd, string paramName, string sqlName, object? value)
     {
         if (_metaColumns.Contains(sqlName))
@@ -216,6 +272,11 @@ internal sealed class SqliteProxyLogBatchWriter
         }
     }
 
+    /// <summary>
+    /// Sets body params for subsequent operations.
+    /// </summary>
+    /// <param name="cmd">The cmd used for SQLite proxy log batch writer.</param>
+    /// <param name="body">The body used for SQLite proxy log batch writer.</param>
     private static void SetBodyParams(SqliteCommand cmd, ProxyLogBodyEntity body)
     {
         cmd.Parameters["@mid"].Value = body.MetaId;

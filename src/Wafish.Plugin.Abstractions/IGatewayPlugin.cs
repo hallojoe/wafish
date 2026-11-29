@@ -4,8 +4,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Wafish.Plugins;
 
 /// <summary>
-/// Defines a gateway plugin that can extend the Wafish functionality.
-/// Plugins can add middleware, services, and configuration.
+/// Indicates whether a plugin is ready to serve requests.
+/// The host uses this status to report health and assess readiness.
 /// </summary>
 public enum PluginHealthStatus
 {
@@ -15,25 +15,47 @@ public enum PluginHealthStatus
     Disabled
 }
 
+/// <summary>
+/// Reports the observed health and check time for a plugin.
+/// </summary>
+/// <param name="Status">The health classification returned by the check.</param>
+/// <param name="Message">The optional explanation that accompanies the health status.</param>
+/// <param name="CheckedAt">The time when the probe observed the reported state.</param>
 public sealed record PluginHealthProbeResult(
     PluginHealthStatus Status,
     string? Message,
     DateTimeOffset CheckedAt);
 
+/// <summary>
+/// Lets the host check plugin health before deciding whether the plugin is ready.
+/// </summary>
 public interface IPluginHealthProbe
 {
+    /// <summary>
+    /// Checks whether the plugin can serve its configured role.
+    /// </summary>
+    /// <param name="cancellationToken">A token that cancels the health check.</param>
     ValueTask<PluginHealthProbeResult> CheckHealthAsync(CancellationToken cancellationToken = default);
 }
 
+/// <summary>
+/// Defines how a plugin registers services and extends the gateway request pipelines and dashboard.
+/// </summary>
 public interface IGatewayPlugin
 {
-    /// <summary>Unique identifier for this plugin.</summary>
+    /// <summary>
+    /// Unique identifier for this plugin.
+    /// </summary>
     string PluginId { get; }
 
-    /// <summary>Display name of this plugin.</summary>
+    /// <summary>
+    /// Display name of this plugin.
+    /// </summary>
     string DisplayName { get; }
 
-    /// <summary>Version of this plugin.</summary>
+    /// <summary>
+    /// Version of this plugin.
+    /// </summary>
     string Version { get; }
 
     /// <summary>
@@ -77,5 +99,7 @@ public interface IGatewayPlugin
     /// Default implementation does nothing, keeping existing plugins compatible.
     /// </summary>
     /// <param name="builder">The dashboard builder to add items to.</param>
-    void ConfigureDashboard(IPluginDashboardBuilder builder) { }
+    void ConfigureDashboard(IPluginDashboardBuilder builder)
+    {
+    }
 }

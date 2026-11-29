@@ -13,6 +13,7 @@ internal sealed class Migration014_PluginConfigPresets : ISchemaMigration
     public string Id => "014_plugin_config_presets";
     public string Description => "Create plugin_config_presets table for strategy presets";
 
+    /// <inheritdoc/>
     public async Task UpAsync(SqliteConnection conn, SqliteTransaction transaction, CancellationToken ct)
     {
         await ExecuteAsync(conn, transaction, """

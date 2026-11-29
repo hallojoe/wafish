@@ -5,14 +5,29 @@ using Yarp.ReverseProxy.Transforms.Builder;
 
 namespace Wafish.Runtime.InternalExecution;
 
+/// <summary>
+/// Supplies internal forwarder transform data to callers.
+/// </summary>
 internal sealed class InternalForwarderTransformProvider : ITransformProvider
 {
-    public void ValidateRoute(TransformRouteValidationContext context) { }
-    public void ValidateCluster(TransformClusterValidationContext context) { }
-    public void Apply(TransformBuilderContext context) => context.AddRequestTransform(request=>
+    /// <inheritdoc/>
+    public void ValidateRoute(TransformRouteValidationContext context)
     {
-        if(request.HttpContext.Features.Get<InternalRouteExecutor.PinnedProxyFeature>()!=null)
+    }
+
+    /// <inheritdoc/>
+    public void ValidateCluster(TransformClusterValidationContext context)
+    {
+    }
+
+    /// <inheritdoc/>
+    public void Apply(TransformBuilderContext context) => context.AddRequestTransform(request =>
+    {
+        if (request.HttpContext.Features.Get<InternalRouteExecutor.PinnedProxyFeature>() != null)
+        {
             request.HttpContext.Features.Set<IForwarderErrorFeature>(null);
+        }
+
         return ValueTask.CompletedTask;
     });
 }

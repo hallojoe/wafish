@@ -3,9 +3,13 @@ using Wafish.Performance;
 
 internal static partial class BenchmarkReliabilityChecks
 {
+    /// <summary>
+    /// Handles scheduled arrivals.
+    /// </summary>
     private static async Task ScheduledArrivalsAsync()
     {
-        var active = 0; var maximum = 0;
+        var active = 0;
+        var maximum = 0;
         var overloaded = await BenchmarkArrivalSchedule.RunAsync(1, TimeSpan.FromSeconds(1), 100, 2, async (_, token) =>
         {
             maximum = Math.Max(maximum, Interlocked.Increment(ref active));
@@ -21,14 +25,23 @@ internal static partial class BenchmarkReliabilityChecks
         using var cancel = new CancellationTokenSource();
         var stopped = await BenchmarkArrivalSchedule.RunAsync(1, TimeSpan.FromSeconds(1), 100, 2, async (_, token) =>
         {
-            await Task.Delay(30, token); cancel.Cancel();
+            await Task.Delay(30, token);
+            cancel.Cancel();
         }, cancel.Token);
         Check(stopped.Started == 1 && stopped.Started + stopped.Dropped + stopped.CancelledBeforeStart == stopped.Offered, "Cancelled queue did not drain or lost accounting.");
+
         foreach (var (rate, capacity) in new[] { (-1, 1), (100001, 1), (1, 0), (1, 65537) })
         {
-            try { await BenchmarkArrivalSchedule.RunAsync(1, TimeSpan.Zero, rate, capacity, (_, _) => Task.CompletedTask); throw new Exception("Invalid schedule accepted."); }
-            catch (ArgumentOutOfRangeException) { }
+            try
+            {
+                await BenchmarkArrivalSchedule.RunAsync(1, TimeSpan.Zero, rate, capacity, (_, _) => Task.CompletedTask);
+                throw new Exception("Invalid schedule accepted.");
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+            }
         }
+
         await using var backend = await BenchmarkProcess.StartAsync("Backend", ["--listen-url=" + FreeAddress()]);
         await using var runner = await BenchmarkProcess.StartAsync("Runner", ["--external-url=" + backend.Address,
             "--path=/api/perf/delay/100", "--arrival-rate=100", "--arrival-queue=2", "--duration=1", "--warmup=0",
@@ -37,7 +50,8 @@ internal static partial class BenchmarkReliabilityChecks
         Check(result.ExitCode == 0, "Scheduled external run failed: " + result.Output);
         var reportPath = Directory.GetFiles(Path.Combine(runner.DirectoryPath, "results"), "*.json").Single();
         using var report = JsonDocument.Parse(await File.ReadAllTextAsync(reportPath));
-        var row = report.RootElement.GetProperty("results")[0]; var arrival = row.GetProperty("arrivals");
+        var row = report.RootElement.GetProperty("results")[0];
+        var arrival = row.GetProperty("arrivals");
         Check(arrival.GetProperty("offered").GetInt64() == 100 && arrival.GetProperty("dropped").GetInt64() > 0, "Report concealed overload.");
         Check(row.GetProperty("completedResponses").GetInt64() == arrival.GetProperty("started").GetInt64() && row.GetProperty("failures").GetInt64() == 0, "Completed responses differ from successful dispatches.");
         Check(row.GetProperty("scheduledP95Ms").GetDouble() >= row.GetProperty("p95Ms").GetDouble(), "Scheduled latency omitted queue delay.");

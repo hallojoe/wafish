@@ -2,11 +2,16 @@ using Microsoft.Data.Sqlite;
 using static Wafish.Storage.Sqlite.Migrations.MigrationHelper;
 namespace Wafish.Storage.Sqlite.Migrations;
 
+/// <summary>
+/// Adds the database schema changes for configuration receipts.
+/// </summary>
 internal sealed class Migration022_ConfigurationReceipts : ISchemaMigration
 {
     public int Version => 22;
     public string Id => "022_configuration_receipts";
     public string Description => "Atomic configuration idempotency receipts";
+
+    /// <inheritdoc/>
     public Task UpAsync(SqliteConnection conn, SqliteTransaction transaction, CancellationToken ct) => ExecuteAsync(conn, transaction,
         """
         CREATE TABLE configuration_receipts (

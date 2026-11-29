@@ -3,13 +3,16 @@ using static Wafish.Storage.Sqlite.Migrations.MigrationHelper;
 
 namespace Wafish.Storage.Sqlite.Migrations;
 
-/// <summary>Core YARP tables: clusters, routes, destinations.</summary>
+/// <summary>
+/// Core YARP tables: clusters, routes, destinations.
+/// </summary>
 internal sealed class Migration001_CoreTables : ISchemaMigration
 {
     public int Version => 1;
     public string Id => "001_core_tables";
     public string Description => "Create core YARP tables (clusters, routes, destinations)";
 
+    /// <inheritdoc/>
     public Task UpAsync(SqliteConnection conn, SqliteTransaction transaction, CancellationToken ct)
         => ExecuteAsync(conn, transaction, """
             CREATE TABLE IF NOT EXISTS yarp_clusters (

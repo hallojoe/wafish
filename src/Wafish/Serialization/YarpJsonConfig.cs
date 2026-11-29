@@ -19,7 +19,9 @@ public static class YarpJsonConfig
     /// </summary>
     public static JsonSerializerOptions Options { get; } = BuildOptions(writeIndented: false);
 
-    /// <summary>Same as <see cref="Options"/> but with indentation for human-friendly output.</summary>
+    /// <summary>
+    /// Same as <see cref="Options"/> but with indentation for human-friendly output.
+    /// </summary>
     public static JsonSerializerOptions IndentedOptions { get; } = BuildOptions(writeIndented: true);
 
     /// <summary>
@@ -45,27 +47,47 @@ public static class YarpJsonConfig
         return options;
     }
 
-    /// <summary>Serialize a route to a PascalCase JSON string.</summary>
+    /// <summary>
+    /// Serialize a route to a PascalCase JSON string.
+    /// </summary>
+    /// <param name="route">The YARP route configuration used for this operation.</param>
+    /// <param name="indented">The indented used for YARP JSON config.</param>
     public static string SerializeRoute(RouteConfig route, bool indented = false)
         => JsonSerializer.Serialize(route, indented ? IndentedOptions : Options);
 
-    /// <summary>Serialize a cluster to a PascalCase JSON string.</summary>
+    /// <summary>
+    /// Serialize a cluster to a PascalCase JSON string.
+    /// </summary>
+    /// <param name="cluster">The YARP cluster configuration used for this operation.</param>
+    /// <param name="indented">The indented used for YARP JSON config.</param>
     public static string SerializeCluster(ClusterConfig cluster, bool indented = false)
         => JsonSerializer.Serialize(cluster, indented ? IndentedOptions : Options);
 
-    /// <summary>Deserialize a route from a JSON string (comments and trailing commas allowed).</summary>
+    /// <summary>
+    /// Deserialize a route from a JSON string (comments and trailing commas allowed).
+    /// </summary>
+    /// <param name="json">The JSON used for YARP JSON config.</param>
     public static RouteConfig? DeserializeRoute(string? json)
         => string.IsNullOrWhiteSpace(json) ? null : JsonSerializer.Deserialize<RouteConfig>(json, Options);
 
-    /// <summary>Deserialize a cluster from a JSON string (comments and trailing commas allowed).</summary>
+    /// <summary>
+    /// Deserialize a cluster from a JSON string (comments and trailing commas allowed).
+    /// </summary>
+    /// <param name="json">The JSON used for YARP JSON config.</param>
     public static ClusterConfig? DeserializeCluster(string? json)
         => string.IsNullOrWhiteSpace(json) ? null : JsonSerializer.Deserialize<ClusterConfig>(json, Options);
 
-    /// <summary>Deserialize a route from a parsed JSON element.</summary>
+    /// <summary>
+    /// Deserialize a route from a parsed JSON element.
+    /// </summary>
+    /// <param name="element">The element used for YARP JSON config.</param>
     public static RouteConfig? DeserializeRoute(JsonElement element)
         => element.ValueKind == JsonValueKind.Undefined ? null : element.Deserialize<RouteConfig>(Options);
 
-    /// <summary>Deserialize a cluster from a parsed JSON element.</summary>
+    /// <summary>
+    /// Deserialize a cluster from a parsed JSON element.
+    /// </summary>
+    /// <param name="element">The element used for YARP JSON config.</param>
     public static ClusterConfig? DeserializeCluster(JsonElement element)
         => element.ValueKind == JsonValueKind.Undefined ? null : element.Deserialize<ClusterConfig>(Options);
 

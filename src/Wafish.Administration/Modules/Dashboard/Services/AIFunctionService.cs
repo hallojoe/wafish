@@ -27,15 +27,27 @@ public class AIFunctionService
         "reset_circuit_breaker", "update_waf_config", "toggle_plugin"
     };
 
+    /// <summary>
+    /// Creates an instance of <see cref="AIFunctionService"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="services">The service provider used to resolve dependencies.</param>
+    /// <param name="options">The options that supply settings for AI function.</param>
     public AIFunctionService(IServiceProvider services, IOptions<AIOptions> options)
     {
         _services = services;
         _options = options;
     }
 
+    /// <summary>
+    /// Tests for the write tool condition.
+    /// </summary>
+    /// <param name="toolName">The tool name used for AI function.</param>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822", Justification = "Keep the public instance API compatible with existing consumers.")]
     public bool IsWriteTool(string toolName) => WriteTools.Contains(toolName);
 
+    /// <summary>
+    /// Returns tool definitions for the current operation.
+    /// </summary>
     public static List<object> GetToolDefinitions() =>
     [
         MakeTool("list_routes", "List all YARP routes with RouteId, cluster, match path, and enabled status."),
@@ -66,6 +78,12 @@ public class AIFunctionService
         ]),
     ];
 
+    /// <summary>
+    /// Handles make tool.
+    /// </summary>
+    /// <param name="name">The name used for AI function.</param>
+    /// <param name="desc">The desc used for AI function.</param>
+    /// <param name="props">The optional props for this operation.</param>
     private static object MakeTool(string name, string desc, List<(string, string, string)>? props = null)
     {
         var required = props?.Where(p => p.Item1.Length > 0).Select(p => p.Item1).ToArray() ?? [];
@@ -90,10 +108,17 @@ public class AIFunctionService
     }
 
     // Overload with required flag
+    /// <summary>
+    /// Handles make tool.
+    /// </summary>
+    /// <param name="name">The name used for AI function.</param>
+    /// <param name="desc">The desc used for AI function.</param>
+    /// <param name="props">The props used for AI function.</param>
     private static object MakeTool(string name, string desc, List<(string Name, string Type, string Desc, bool Required)> props)
     {
         var required = props.Where(p => p.Required).Select(p => p.Name).ToArray();
         var properties = new Dictionary<string, object>();
+
         foreach (var p in props)
         {
             properties[p.Name] = new { type = p.Type, description = p.Desc };
@@ -106,10 +131,18 @@ public class AIFunctionService
         };
     }
 
-    /// <summary>Execute a read tool and return the result as a JSON string.</summary>
+    /// <summary>
+    /// Execute a read tool and return the result as a JSON string.
+    /// </summary>
+    /// <param name="toolName">The tool name used for AI function.</param>
+    /// <param name="arguments">The arguments used for AI function.</param>
     public async Task<string> ExecuteReadToolAsync(string toolName, JsonElement? arguments)
     {
-        if (!await AllowToolAsync(DashboardPermission.Read, toolName)) return "{\"code\":403,\"error\":\"Operation permission denied.\"}";
+        if (!await AllowToolAsync(DashboardPermission.Read, toolName))
+        {
+            return "{\"code\":403,\"error\":\"Operation permission denied.\"}";
+        }
+
         try
         {
             return toolName switch
@@ -129,11 +162,19 @@ public class AIFunctionService
         }
     }
 
-    /// <summary>Execute a write tool after user confirmation and return the result as a JSON string.</summary>
+    /// <summary>
+    /// Execute a write tool after user confirmation and return the result as a JSON string.
+    /// </summary>
+    /// <param name="toolName">The tool name used for AI function.</param>
+    /// <param name="arguments">The arguments used for AI function.</param>
     public async Task<string> ExecuteWriteToolAsync(string toolName, JsonElement? arguments)
     {
         var permission = toolName == "toggle_plugin" ? DashboardPermission.PluginManagement : DashboardPermission.ConfigurationWrite;
-        if (!await AllowToolAsync(permission, toolName)) return "{\"code\":403,\"error\":\"Operation permission denied.\"}";
+        if (!await AllowToolAsync(permission, toolName))
+        {
+            return "{\"code\":403,\"error\":\"Operation permission denied.\"}";
+        }
+
         try
         {
             var dynamicConfig = _services.GetRequiredService<IDynamicYarpConfigService>();
@@ -152,16 +193,30 @@ public class AIFunctionService
         }
     }
 
+    /// <summary>
+    /// Checks the conditions for allow tool.
+    /// </summary>
+    /// <param name="permission">The permission used for AI function.</param>
+    /// <param name="toolName">The tool name used for AI function.</param>
     private async ValueTask<bool> AllowToolAsync(DashboardPermission permission, string toolName)
     {
         var context = _services.GetService<IHttpContextAccessor>()?.HttpContext;
         // Direct in-process callers are trusted. Network callers retain their request context.
-        if (context is null) return true;
+        if (context is null)
+        {
+            return true;
+        }
+
         return await _services.GetRequiredService<IDashboardAuthorizationService>().IsAuthorizedAsync(context)
-            && await _services.GetRequiredService<IDashboardPermissionService>().IsAllowedAsync(context, permission,
-                "Tool." + toolName, context.RequestAborted);
+               && await _services.GetRequiredService<IDashboardPermissionService>().IsAllowedAsync(context, permission,
+                   "Tool." + toolName, context.RequestAborted);
     }
 
+    /// <summary>
+    /// Changes whether route is enabled.
+    /// </summary>
+    /// <param name="cfg">The cfg used for AI function.</param>
+    /// <param name="args">The args used for AI function.</param>
     private static async Task<string> ToggleRouteAsync(IDynamicYarpConfigService cfg, JsonElement? args)
     {
         var routeId = GetArg(args, "routeId");
@@ -175,6 +230,11 @@ public class AIFunctionService
         return JsonSerializer.Serialize(new { routeId, enabled, success = result.Success, message = result.Message });
     }
 
+    /// <summary>
+    /// Creates route from the supplied inputs.
+    /// </summary>
+    /// <param name="cfg">The cfg used for AI function.</param>
+    /// <param name="args">The args used for AI function.</param>
     private static async Task<string> CreateRouteAsync(IDynamicYarpConfigService cfg, JsonElement? args)
     {
         var routeId = GetArg(args, "routeId");
@@ -220,6 +280,11 @@ public class AIFunctionService
         return JsonSerializer.Serialize(new { routeId, path, clusterId, success = result.Success, message = result.Message });
     }
 
+    /// <summary>
+    /// Removes route from the current data.
+    /// </summary>
+    /// <param name="cfg">The cfg used for AI function.</param>
+    /// <param name="args">The args used for AI function.</param>
     private static async Task<string> DeleteRouteAsync(IDynamicYarpConfigService cfg, JsonElement? args)
     {
         var routeId = GetArg(args, "routeId");
@@ -232,6 +297,11 @@ public class AIFunctionService
         return JsonSerializer.Serialize(new { routeId, success = result.Success, message = result.Message });
     }
 
+    /// <summary>
+    /// Removes cluster from the current data.
+    /// </summary>
+    /// <param name="cfg">The cfg used for AI function.</param>
+    /// <param name="args">The args used for AI function.</param>
     private static async Task<string> DeleteClusterAsync(IDynamicYarpConfigService cfg, JsonElement? args)
     {
         var clusterId = GetArg(args, "clusterId");
@@ -244,6 +314,11 @@ public class AIFunctionService
         return JsonSerializer.Serialize(new { clusterId, success = result.Success, message = result.Message });
     }
 
+    /// <summary>
+    /// Returns arg for the current operation.
+    /// </summary>
+    /// <param name="args">The args used for AI function.</param>
+    /// <param name="name">The name used for AI function.</param>
     private static string? GetArg(JsonElement? args, string name)
     {
         if (args == null || args.Value.ValueKind != JsonValueKind.Object)
@@ -259,6 +334,11 @@ public class AIFunctionService
         return null;
     }
 
+    /// <summary>
+    /// Returns bool arg for the current operation.
+    /// </summary>
+    /// <param name="args">The args used for AI function.</param>
+    /// <param name="name">The name used for AI function.</param>
     private static bool GetBoolArg(JsonElement? args, string name)
     {
         if (args == null || args.Value.ValueKind != JsonValueKind.Object)
@@ -280,9 +360,14 @@ public class AIFunctionService
 
             return string.Equals(el.GetString(), "true", StringComparison.OrdinalIgnoreCase);
         }
+
         return false;
     }
 
+    /// <summary>
+    /// Returns config section for the current operation.
+    /// </summary>
+    /// <param name="section">The section used for AI function.</param>
     private async Task<string> GetConfigSectionAsync(string section)
     {
         var configService = _services.GetRequiredService<ConfigPersistenceService>();
@@ -294,6 +379,9 @@ public class AIFunctionService
                ?? "{\"error\":\"No " + section + " found\"}";
     }
 
+    /// <summary>
+    /// Returns traffic stats for the current operation.
+    /// </summary>
     private async Task<string> GetTrafficStatsAsync()
     {
         var configService = _services.GetRequiredService<ConfigPersistenceService>();
@@ -310,13 +398,18 @@ public class AIFunctionService
         });
     }
 
+    /// <summary>
+    /// Returns plugins for the current operation.
+    /// </summary>
     private Task<string> GetPluginsAsync()
     {
-        var manager = _services.GetRequiredService<Wafish.Plugins.IGatewayPluginManager>();
+        var manager = _services.GetRequiredService<IGatewayPluginManager>();
         return Task.FromResult(JsonSerializer.Serialize(manager.GetAllManifests()));
     }
 
-    /// <summary>Build the system prompt with current gateway context.</summary>
+    /// <summary>
+    /// Build the system prompt with current gateway context.
+    /// </summary>
     public async Task<string> BuildSystemPromptAsync()
     {
         var configService = _services.GetRequiredService<ConfigPersistenceService>();

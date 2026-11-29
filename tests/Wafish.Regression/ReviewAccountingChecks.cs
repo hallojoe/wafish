@@ -28,8 +28,15 @@ using Yarp.ReverseProxy.Forwarder;
 using Yarp.ReverseProxy.Model;
 using Fixture = ConfigurationTransactionChecks.Fixture;
 
+/// <summary>
+/// Verifies review accounting behavior in the regression runner.
+/// </summary>
 internal static class ReviewAccountingChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for review accounting.
+    /// </summary>
+    /// <param name="run">The run used for review accounting.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
         foreach (var mode in new[] { "cancel-write", "cancel-fill", "exhaust-retries", "transient", "cancel-drain" })
@@ -63,6 +70,7 @@ internal static class ReviewAccountingChecks
                     new SqliteProxyLogWriter(repo, NullLogger<SqliteProxyLogWriter>.Instance),
                     new ProxyLogRuntimeSettings(Options.Create(new ProxyLogPluginOptions())), null!, NullLogger<AsyncLogPersistenceService>.Instance);
                 var count = mode == "cancel-fill" ? 1 : 100;
+
                 for (var i = 0; i < count; i++)
                 {
                     store.Add(new() { Timestamp = DateTime.UtcNow, EventType = LogEventType.ProxyResponse, StatusCode = 200 });
@@ -84,8 +92,13 @@ internal static class ReviewAccountingChecks
 
                 if (mode == "cancel-drain")
                 {
-                    try { await service.StopResourceAsync(new CancellationToken(true)); }
-                    catch (OperationCanceledException) { }
+                    try
+                    {
+                        await service.StopResourceAsync(new CancellationToken(true));
+                    }
+                    catch (OperationCanceledException)
+                    {
+                    }
                 }
                 await service.StopResourceAsync(default);
                 var stored = (await inner.SearchAsync(1, 200)).TotalCount;
@@ -121,8 +134,13 @@ internal static class ReviewAccountingChecks
 
         await run("Accounting: notifications classify delivery, suppression, failure, and cancellation", async () =>
         {
-            var settings = new WebhookSettingsData { Platforms = new() { ["generic"] = [new() { Url = "https://example.test/hooks" }] },
-                EnabledEvents = ["test"], RetryCount = 0, CooldownSeconds = 0 };
+            var settings = new WebhookSettingsData
+            {
+                Platforms = new() { ["generic"] = [new() { Url = "https://example.test/hooks" }] },
+                EnabledEvents = ["test"],
+                RetryCount = 0,
+                CooldownSeconds = 0
+            };
             var repository = new NotificationSettings(settings);
             using var handler = new NotificationHandler();
             var services = new ServiceCollection().AddLogging();
@@ -177,6 +195,7 @@ internal static class ReviewAccountingChecks
             await using (var reader = await command.ExecuteReaderAsync())
             {
                 var details = new List<string>();
+
                 while (await reader.ReadAsync())
                 {
                     details.Add(reader.GetString(3));
@@ -190,6 +209,7 @@ internal static class ReviewAccountingChecks
             await host.Sql("DROP INDEX ix_proxy_logs_meta_utc; DELETE FROM schema_migrations WHERE id = '020_proxy_log_utc_index';");
             await ActivatorUtilities.CreateInstance<SqliteSchemaMigrator>(host.App.Services).StartAsync(default);
             Check(await repo.GetRecent5xxCountAsync(5) == 2, "Migration changed existing-row time semantics.");
+
             foreach (var instant in new[] { new DateTimeOffset(2026, 1, 1, 0, 1, 0, TimeSpan.Zero), new DateTimeOffset(2026, 10, 25, 1, 30, 0, TimeSpan.Zero) })
             {
                 var before = instant.AddMinutes(-6).ToOffset(TimeSpan.FromHours(2)).ToString("O");
@@ -221,15 +241,23 @@ internal static class ReviewAccountingChecks
         {
             var route = new RouteConfig { RouteId = "metrics", Match = new() { Path = "/metrics" } };
             var publisher = new GatewaySnapshotPublisher();
-            publisher.Publish(GatewaySnapshot.Empty with { Version = 1, Routes = [route], RoutePlugins = ImmutableDictionary<string, ImmutableArray<PluginBindingSnapshot>>.Empty.Add("metrics",
-                [new("metrics", "traffic-metrics", PluginBindingScope.Route, "metrics", "{\"enabled\":true}", 1, 1, 0)]) });
+            publisher.Publish(GatewaySnapshot.Empty with
+            {
+                Version = 1,
+                Routes = [route],
+                RoutePlugins = ImmutableDictionary<string, ImmutableArray<PluginBindingSnapshot>>.Empty.Add("metrics",
+                [new("metrics", "traffic-metrics", PluginBindingScope.Route, "metrics", "{\"enabled\":true}", 1, 1, 0)])
+            });
             var plans = new GatewayPluginExecutionPlanProvider(publisher, NullLogger<GatewayPluginExecutionPlanProvider>.Instance);
-            var metrics = new PluginMetricStore(); var statistics = new LockFreeStatistics();
+            var metrics = new PluginMetricStore();
+            var statistics = new LockFreeStatistics();
+
             foreach (var mode in new[] { "success", "status", "exception", "cancellation", "aborted" })
             {
                 var context = new DefaultHttpContext();
                 context.Features.Set<IReverseProxyFeature>(new ReverseProxyFeature { Route = new RouteModel(route, null!, HttpTransformer.Default) });
-                context.Request.ContentLength = 7; context.Response.ContentLength = 11;
+                context.Request.ContentLength = 7;
+                context.Response.ContentLength = 11;
                 var middleware = new PluginMetricsMiddleware(c =>
                 {
                     if (mode == "exception")
@@ -250,11 +278,21 @@ internal static class ReviewAccountingChecks
                     c.Response.StatusCode = mode == "status" ? 503 : 200;
                     return Task.CompletedTask;
                 }, plans, statistics, metrics);
-                try { await middleware.InvokeAsync(context); }
-                catch (IOException) when (mode == "exception") { }
-                catch (OperationCanceledException) when (mode == "cancellation") { }
+
+                try
+                {
+                    await middleware.InvokeAsync(context);
+                }
+                catch (IOException) when (mode == "exception")
+                {
+                }
+                catch (OperationCanceledException) when (mode == "cancellation")
+                {
+                }
+
                 Check(context.Response.StatusCode == (mode == "status" ? 503 : 200), "Measurement changed the response.");
             }
+
             var snapshot = metrics.GetRoutes()["metrics"];
             Check(snapshot.Requests == 5 && snapshot.Errors == 2 && snapshot.Exceptions == 1 && snapshot.Cancellations == 2,
                 "Attempt outcomes were missing or duplicated.");
@@ -263,10 +301,15 @@ internal static class ReviewAccountingChecks
         });
     }
 
+    /// <summary>
+    /// Checks the required conditions for live metrics.
+    /// </summary>
     private static async Task CheckLiveMetricsAsync()
     {
-        var builder = WebApplication.CreateBuilder(); builder.Logging.ClearProviders();
-        await using var upstream = builder.Build(); upstream.Urls.Add("http://127.0.0.1:0");
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        await using var upstream = builder.Build();
+        upstream.Urls.Add("http://127.0.0.1:0");
         var calls = 0;
         upstream.MapGet("/metrics", (HttpContext c) => { c.Response.StatusCode = Interlocked.Increment(ref calls) <= 2 ? 503 : 200; });
         await upstream.StartAsync();
@@ -276,14 +319,18 @@ internal static class ReviewAccountingChecks
             [new RouteConfig { RouteId = "metrics", ClusterId = "shared", Match = new() { Path = "/metrics" } }]);
         var state = host.Config.GetDynamicConfig()!;
         var mutations = host.App.Services.GetRequiredService<IPluginBindingMutationService>();
+
         foreach (var (id, json) in new[] { ("request-retry", "{\"enabled\":true,\"maxRetries\":2,\"backoffBaseMs\":1,\"backoffJitterMs\":0}"), ("traffic-metrics", "{\"enabled\":true}") })
         {
             await mutations.UpsertAsync(new() { Id = id, PluginId = id, PluginVersion = "1.0", Scope = PluginBindingScope.Route, ScopeId = "metrics", RouteUid = state.Routes.Single().RouteUid, ConfigJson = json });
         }
 
         await mutations.UpsertAsync(new() { Id = "cluster-metrics", PluginId = "cluster-metrics", PluginVersion = "1.0", Scope = PluginBindingScope.Cluster, ScopeId = "shared", ClusterUid = state.Clusters.Single().ClusterUid, ConfigJson = "{\"enabled\":true}" });
-        host.App.Urls.Add("http://127.0.0.1:0"); host.App.UseRouting(); host.App.MapWafishProxy();
+        host.App.Urls.Add("http://127.0.0.1:0");
+        host.App.UseRouting();
+        host.App.MapWafishProxy();
         await host.App.StartAsync();
+
         try
         {
             using var client = new HttpClient { BaseAddress = new Uri(host.App.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single()) };
@@ -299,13 +346,26 @@ internal static class ReviewAccountingChecks
             Check(clusterOnly.IsSuccessStatusCode && store.GetClusters()["shared"].Requests == 4 && store.GetRoutes()["metrics"].Requests == 3,
                 "Cluster-only metrics required the traffic plugin.");
         }
-        finally { await host.App.StopAsync(); await upstream.StopAsync(); }
+        finally
+        {
+            await host.App.StopAsync();
+            await upstream.StopAsync();
+        }
     }
 
+    /// <summary>
+    /// Coordinates log repository proxy operations for the test host.
+    /// </summary>
     public class LogRepositoryProxy : DispatchProxy
     {
         public IProxyLogRepository Inner { get; set; } = null!;
         public Func<CancellationToken, Task> BeforeWrite { get; set; } = _ => Task.CompletedTask;
+
+        /// <summary>
+        /// Handles the current operation for log repository proxy.
+        /// </summary>
+        /// <param name="method">The method used for log repository proxy.</param>
+        /// <param name="args">The args used for log repository proxy.</param>
         protected override object? Invoke(MethodInfo? method, object?[]? args)
         {
             if (method!.Name != nameof(IProxyLogRepository.WriteBatchAsync))
@@ -315,6 +375,11 @@ internal static class ReviewAccountingChecks
 
             return WriteAsync(args!);
         }
+
+        /// <summary>
+        /// Writes log repository proxy to the supplied destination.
+        /// </summary>
+        /// <param name="args">The args used for log repository proxy.</param>
         private async Task WriteAsync(object?[] args)
         {
             var ct = (CancellationToken)args[2]!;
@@ -322,34 +387,80 @@ internal static class ReviewAccountingChecks
             await Inner.WriteBatchAsync((IReadOnlyList<ProxyLogMetaEntity>)args[0]!, (IReadOnlyList<ProxyLogBodyEntity?>)args[1]!, ct);
         }
     }
+
+    /// <summary>
+    /// Holds the settings that control notification.
+    /// </summary>
+    /// <param name="data">The data included in this notification settings.</param>
     private sealed class NotificationSettings(WebhookSettingsData data) : IWebhookSettingsRepository
     {
         public bool Fail { get; set; }
+
+        /// <inheritdoc/>
         public Task<WebhookSettingsData> LoadAsync(CancellationToken ct = default) => Fail ? throw new IOException("Injected settings failure") : Task.FromResult(data);
+
+        /// <inheritdoc/>
         public Task SaveAsync(WebhookSettingsData settings, CancellationToken ct = default) => Task.CompletedTask;
     }
+
+    /// <summary>
+    /// Creates test HTTP instances for callers.
+    /// </summary>
+    /// <param name="handler">The handler included in this test HTTP factory.</param>
     private sealed class TestHttpFactory(HttpMessageHandler handler) : IHttpClientFactory
-    { public HttpClient CreateClient(string name) => new(handler, disposeHandler: false); }
+    {
+        /// <inheritdoc/>
+        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+    }
+
+    /// <summary>
+    /// Controls HTTP responses used by the notification handler checks.
+    /// </summary>
     private sealed class NotificationHandler : HttpMessageHandler
     {
         public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
         public bool Block { get; set; }
         public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>
+        /// Sends notification handler to its target.
+        /// </summary>
+        /// <param name="request">The outgoing HTTP request and its headers.</param>
+        /// <param name="cancellationToken">A token that cancels the operation.</param>
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            if (Block) { Entered.TrySetResult(); await Task.Delay(Timeout.Infinite, cancellationToken); }
+            if (Block)
+            {
+                Entered.TrySetResult();
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+
             return new(Status) { Content = new StringContent("ok") };
         }
     }
+
+    /// <summary>
+    /// Waits for the expected review accounting state.
+    /// </summary>
+    /// <param name="ready">The ready used for review accounting.</param>
     private static async Task Until(Func<bool> ready)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+
         while (!ready())
         {
             await Task.Delay(10, timeout.Token);
         }
     }
-    private static void Check(bool condition, string message) { if (!condition)
+
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="condition">The condition that must be true for the check to pass.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
+    private static void Check(bool condition, string message)
+    {
+        if (!condition)
         {
             throw new Exception(message);
         }

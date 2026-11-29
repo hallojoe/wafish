@@ -6,14 +6,20 @@ namespace Wafish.Storage;
 /// </summary>
 public class StorageOptions
 {
-    /// <summary>Config section name.</summary>
+    /// <summary>
+    /// Config section name.
+    /// </summary>
     public const string SectionName = "Gateway:Storage";
 
-    /// <summary>SQLite storage options.</summary>
+    /// <summary>
+    /// SQLite storage options.
+    /// </summary>
     public SqliteStorageOptions Sqlite { get; set; } = new();
 }
 
-/// <summary>SQLite storage options.</summary>
+/// <summary>
+/// SQLite storage options.
+/// </summary>
 public class SqliteStorageOptions
 {
     /// <summary>

@@ -122,6 +122,8 @@ public static class WafishServiceCollectionExtensions
     /// Enable authorization for the gateway config API (register-route, delete-route, etc.).
     /// Supports BasicAuth and ApiKey modes.
     /// </summary>
+    /// <param name="services">The host service collection that receives the registrations.</param>
+    /// <param name="configureOptions">The optional configure options for this operation.</param>
     public static IServiceCollection AddGatewayApiAuth(
         this IServiceCollection services,
         Action<GatewayApiAuthOptions>? configureOptions = null)
@@ -194,6 +196,10 @@ public static class WafishServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>
+    /// Reads the supplied input as auth mode.
+    /// </summary>
+    /// <param name="value">The value to parse.</param>
     private static GatewayApiAuthMode ParseAuthMode(string value)
     {
         if (string.Equals(value, "DefaultJwt", StringComparison.OrdinalIgnoreCase) ||
@@ -210,5 +216,4 @@ public static class WafishServiceCollectionExtensions
         throw new OptionsValidationException(nameof(GatewayApiAuthOptions), typeof(GatewayApiAuthOptions),
             ["Unsupported gateway authentication mode."]);
     }
-
 }

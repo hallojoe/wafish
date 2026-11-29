@@ -5,13 +5,16 @@ using static Wafish.Storage.Sqlite.Migrations.MigrationHelper;
 
 namespace Wafish.Storage.Sqlite.Migrations;
 
-/// <summary>Backfill missing UIDs and snapshot columns (best-effort, time-boxed).</summary>
+/// <summary>
+/// Backfill missing UIDs and snapshot columns (best-effort, time-boxed).
+/// </summary>
 internal sealed class Migration006_DataBackfill : ISchemaMigration
 {
     public int Version => 6;
     public string Id => "006_data_backfill";
     public string Description => "Backfill missing UIDs and snapshot columns";
 
+    /// <inheritdoc/>
     public async Task UpAsync(SqliteConnection conn, SqliteTransaction transaction, CancellationToken ct)
     {
         await BackfillAsync(conn, "yarp_clusters",
@@ -53,6 +56,14 @@ internal sealed class Migration006_DataBackfill : ISchemaMigration
         await MigrateAppliedTargetsAsync(conn, transaction, ct);
     }
 
+    /// <summary>
+    /// Handles backfill migration006 data backfill.
+    /// </summary>
+    /// <param name="conn">The open database connection used for this operation.</param>
+    /// <param name="table">The table used for migration006 data backfill.</param>
+    /// <param name="setClause">The set clause used for migration006 data backfill.</param>
+    /// <param name="whereClause">The where clause used for migration006 data backfill.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "S2077",
         Justification = "This private migration helper receives only SQL literals from ApplyAsync. No external values enter table, setClause, or whereClause.")]
     private static async Task BackfillAsync(SqliteConnection conn, string table, string setClause, string whereClause, CancellationToken ct)
@@ -67,10 +78,12 @@ internal sealed class Migration006_DataBackfill : ISchemaMigration
         }
 
         const int BatchSize = 1000;
+
         while (!ct.IsCancellationRequested)
         {
             await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct);
             int affected;
+
             try
             {
                 affected = await ExecuteAsync(conn, tx, $"""
@@ -79,7 +92,19 @@ internal sealed class Migration006_DataBackfill : ISchemaMigration
                     """, ct);
                 await tx.CommitAsync(ct);
             }
-            catch { try { await tx.RollbackAsync(CancellationToken.None); } catch { } throw; }
+            catch
+            {
+                try
+                {
+                    await tx.RollbackAsync(CancellationToken.None);
+                }
+                catch
+                {
+                }
+
+                throw;
+            }
+
             if (affected <= 0)
             {
                 break;
@@ -87,6 +112,12 @@ internal sealed class Migration006_DataBackfill : ISchemaMigration
         }
     }
 
+    /// <summary>
+    /// Updates applied targets to the current representation.
+    /// </summary>
+    /// <param name="conn">The open database connection used for this operation.</param>
+    /// <param name="transaction">The transaction that owns the database changes.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     private static async Task MigrateAppliedTargetsAsync(SqliteConnection conn, SqliteTransaction transaction, CancellationToken ct)
     {
         await using var countCmd = conn.CreateCommand();
@@ -106,6 +137,7 @@ internal sealed class Migration006_DataBackfill : ISchemaMigration
                 FROM gateway_policies WHERE applied_targets IS NOT NULL AND applied_targets <> ''
                 """;
             await using var reader = await cmd.ExecuteReaderAsync(ct);
+
             while (await reader.ReadAsync(ct))
             {
                 policies.Add((
@@ -120,7 +152,16 @@ internal sealed class Migration006_DataBackfill : ISchemaMigration
         foreach (var p in policies)
         {
             List<string>? targets;
-            try { targets = JsonSerializer.Deserialize<List<string>>(p.Applied ?? "[]"); } catch { continue; }
+
+            try
+            {
+                targets = JsonSerializer.Deserialize<List<string>>(p.Applied ?? "[]");
+            }
+            catch
+            {
+                continue;
+            }
+
             if (targets == null)
             {
                 continue;

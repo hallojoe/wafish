@@ -16,12 +16,22 @@ namespace Wafish.Dashboard.Modules.GatewayConfig.Controllers;
 /// </summary>
 [Route("api/config")]
 [ApiController]
-[Wafish.Filters.ConfigurationMutation]
+[Filters.ConfigurationMutation]
 public class RouteConfigController : ConfigControllerBase
 {
     private readonly ILogger<RouteConfigController> _logger;
     private readonly IGatewayIdentityService _identityService;
 
+    /// <summary>
+    /// Creates an instance of <see cref="RouteConfigController"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="persistenceService">The persistence service used for route config.</param>
+    /// <param name="dynamicConfig">The dynamic config used for route config.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
+    /// <param name="memoryCache">The memory cache used for route config.</param>
+    /// <param name="identityService">The identity service used for route config.</param>
+    /// <param name="snapshotScheduler">The snapshot scheduler used for route config.</param>
+    /// <param name="configHistoryOptions">The options that supply settings for route config.</param>
     public RouteConfigController(
         IConfigPersistenceService persistenceService,
         IDynamicYarpConfigService dynamicConfig,
@@ -39,20 +49,23 @@ public class RouteConfigController : ConfigControllerBase
     /// <summary>
     /// Save or update a single route from a full native YARP route config.
     /// </summary>
+    /// <param name="routeId">The configured ID of the gateway route.</param>
+    /// <param name="config">The config to persist.</param>
     [HttpPut("routes/{routeId}")]
     public async Task<IActionResult> SaveRoute(string routeId, [FromBody] JsonElement config)
     {
         try
         {
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("Save route requested: {RouteId}", routeId);
             }
 
             RouteConfig? route;
+
             try
             {
-                route = Wafish.Serialization.YarpJsonConfig.DeserializeRoute(config);
+                route = Serialization.YarpJsonConfig.DeserializeRoute(config);
             }
             catch (Exception parseEx)
             {
@@ -98,6 +111,8 @@ public class RouteConfigController : ConfigControllerBase
     /// <summary>
     /// Enable or disable a route. Disabled routes are retained but excluded from forwarding.
     /// </summary>
+    /// <param name="routeId">The configured ID of the gateway route.</param>
+    /// <param name="body">The body used for route config.</param>
     [HttpPut("routes/{routeId}/enabled")]
     public async Task<IActionResult> SetRouteEnabled(string routeId, [FromBody] JsonElement body)
     {
@@ -109,7 +124,7 @@ public class RouteConfigController : ConfigControllerBase
             }
 
             var enabled = enabledProp.GetBoolean();
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("Set route {RouteId} enabled={Enabled}", routeId, enabled);
             }
@@ -137,12 +152,14 @@ public class RouteConfigController : ConfigControllerBase
     /// <summary>
     /// Delete a route.
     /// </summary>
+    /// <param name="routeId">The configured ID of the gateway route.</param>
+    /// <param name="removeOrphanedCluster">The remove orphaned cluster used for route config.</param>
     [HttpDelete("routes/{routeId}")]
     public async Task<IActionResult> DeleteRoute(string routeId, [FromQuery] bool removeOrphanedCluster = false)
     {
         try
         {
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("Delete route requested: {RouteId}", routeId);
             }
@@ -170,12 +187,14 @@ public class RouteConfigController : ConfigControllerBase
     /// <summary>
     /// Rename a route atomically.
     /// </summary>
+    /// <param name="routeId">The configured ID of the gateway route.</param>
+    /// <param name="config">The config used for route config.</param>
     [HttpPut("routes/{routeId}/rename")]
     public async Task<IActionResult> RenameRoute(string routeId, [FromBody] JsonElement config)
     {
         try
         {
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("Rename route requested: {OldRouteId}", routeId);
             }
@@ -259,6 +278,7 @@ public class RouteConfigController : ConfigControllerBase
     /// Batch delete routes in one atomic operation. Optionally removes clusters
     /// left orphaned by the deletion.
     /// </summary>
+    /// <param name="request">The request used for route config.</param>
     [HttpPost("routes/batch-delete")]
     public async Task<IActionResult> BatchDeleteRoutes([FromBody] BatchDeleteRoutesRequest request)
     {
@@ -269,7 +289,7 @@ public class RouteConfigController : ConfigControllerBase
 
         try
         {
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("Batch delete {Count} route(s) requested", request.RouteIds.Count);
             }
@@ -284,7 +304,9 @@ public class RouteConfigController : ConfigControllerBase
             return StatusCode(ConfigurationUpdateHttp.StatusCode(result.Status), new
             {
                 code = ConfigurationUpdateHttp.StatusCode(result.Status),
-                status = result.Status, activeVersion = result.ActiveVersion, persistedVersion = result.PersistedVersion,
+                status = result.Status,
+                activeVersion = result.ActiveVersion,
+                persistedVersion = result.PersistedVersion,
                 message = result.Message,
                 data = new
                 {
@@ -305,6 +327,7 @@ public class RouteConfigController : ConfigControllerBase
     /// <summary>
     /// Batch enable or disable routes in one atomic operation.
     /// </summary>
+    /// <param name="request">The request used for route config.</param>
     [HttpPost("routes/batch-enabled")]
     public async Task<IActionResult> BatchSetRoutesEnabled([FromBody] BatchSetRoutesEnabledRequest request)
     {
@@ -315,7 +338,7 @@ public class RouteConfigController : ConfigControllerBase
 
         try
         {
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("Batch {Action} {Count} route(s) requested", request.Enabled ? "enable" : "disable", request.RouteIds.Count);
             }
@@ -330,7 +353,9 @@ public class RouteConfigController : ConfigControllerBase
             return StatusCode(ConfigurationUpdateHttp.StatusCode(result.Status), new
             {
                 code = ConfigurationUpdateHttp.StatusCode(result.Status),
-                status = result.Status, activeVersion = result.ActiveVersion, persistedVersion = result.PersistedVersion,
+                status = result.Status,
+                activeVersion = result.ActiveVersion,
+                persistedVersion = result.PersistedVersion,
                 message = result.Message,
                 data = new
                 {
@@ -349,21 +374,33 @@ public class RouteConfigController : ConfigControllerBase
     }
 }
 
-/// <summary>Request body for batch deleting routes.</summary>
+/// <summary>
+/// Request body for batch deleting routes.
+/// </summary>
 public sealed class BatchDeleteRoutesRequest
 {
-    /// <summary>Route ids to delete.</summary>
+    /// <summary>
+    /// Route ids to delete.
+    /// </summary>
     public List<string> RouteIds { get; set; } = new();
-    /// <summary>Whether to also delete clusters left orphaned by the removed routes.</summary>
+    /// <summary>
+    /// Whether to also delete clusters left orphaned by the removed routes.
+    /// </summary>
     public bool RemoveOrphanedClusters { get; set; } = false;
 }
 
-/// <summary>Request body for batch enabling/disabling routes.</summary>
+/// <summary>
+/// Request body for batch enabling/disabling routes.
+/// </summary>
 public sealed class BatchSetRoutesEnabledRequest
 {
-    /// <summary>Route ids to update.</summary>
+    /// <summary>
+    /// Route ids to update.
+    /// </summary>
     public List<string> RouteIds { get; set; } = new();
-    /// <summary>True to enable, false to disable.</summary>
+    /// <summary>
+    /// True to enable, false to disable.
+    /// </summary>
     [System.Text.Json.Serialization.JsonRequired]
     public bool Enabled { get; set; }
 }

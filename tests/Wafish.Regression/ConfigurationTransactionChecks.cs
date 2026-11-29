@@ -11,8 +11,15 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Yarp.ReverseProxy.Configuration;
 
+/// <summary>
+/// Verifies configuration transaction behavior in the regression runner.
+/// </summary>
 internal static class ConfigurationTransactionChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for configuration transaction.
+    /// </summary>
+    /// <param name="run">The run used for configuration transaction.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
         await run("Configuration: cluster APIs preserve updates, reject duplicates, and record enabled logs", async () =>
@@ -39,6 +46,7 @@ internal static class ConfigurationTransactionChecks
             var config = host.Config;
             var results = await Task.WhenAll(config.RegisterInstanceAsync("service", "one", Cluster("shared"), [Route("service", "shared")]),
                 config.RegisterInstanceAsync("service", "two", Cluster("shared"), [Route("service", "shared")]));
+
             foreach (var result in results)
             {
                 Applied(result);
@@ -75,12 +83,17 @@ internal static class ConfigurationTransactionChecks
             var batch = await config.BatchSetRoutesEnabledAsync(["one"], false);
             Assert(batch.Succeeded == 0 && batch.Status == ConfigurationUpdateStatus.StorageFailed, "Batch reported uncommitted success.");
             Failed(await config.ImportBatchAsync([Cluster("two")], [Route("two", "two")]), ConfigurationUpdateStatus.StorageFailed, active, active);
+
             try
             {
                 await config.ReplaceAllConfig([Route("three", "three")], [Cluster("three")]);
                 throw new Exception("Replacement accepted a failed write.");
             }
-            catch (ConfigurationUpdateException ex) { Assert(ex.Result.Status == ConfigurationUpdateStatus.StorageFailed, "Wrong replacement failure."); }
+            catch (ConfigurationUpdateException ex)
+            {
+                Assert(ex.Result.Status == ConfigurationUpdateStatus.StorageFailed, "Wrong replacement failure.");
+            }
+
             var grpc = new GatewayRegistryGrpcService(config, Microsoft.Extensions.Logging.Abstractions.NullLogger<GatewayRegistryGrpcService>.Instance);
             var registration = new Wafish.GatewayRegistry.RegisterServiceRequest { ServiceId = "grpc-write", ServiceName = "grpc-cluster" };
             registration.Paths.AddRange(["/first", "/second"]);
@@ -106,8 +119,12 @@ internal static class ConfigurationTransactionChecks
             var uid = host.Config.GetDynamicConfig()!.Clusters.Single().ClusterUid;
             await plugins.UpsertBindingAsync(new Wafish.Storage.Entities.PluginBindingEntity
             {
-                PluginId = "test-identity", PluginVersion = "1.0", Scope = Wafish.Storage.Entities.PluginBindingScope.Cluster,
-                ScopeId = "one", ClusterUid = uid, ConfigJson = "{}"
+                PluginId = "test-identity",
+                PluginVersion = "1.0",
+                Scope = Wafish.Storage.Entities.PluginBindingScope.Cluster,
+                ScopeId = "one",
+                ClusterUid = uid,
+                ConfigJson = "{}"
             });
             Applied(await host.Config.TryRenameCluster("one", "renamed", new() { ["destination"] = "http://127.0.0.1:12345/" }));
             var stored = await host.Store.LoadAsync();
@@ -155,9 +172,14 @@ internal static class ConfigurationTransactionChecks
             Applied(await host.Config.ImportBatchAsync([Cluster("one")], [Route("one", "one")]));
             var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            host.Store.BeforeSave = async () => { entered.SetResult(); await release.Task; };
+            host.Store.BeforeSave = async () =>
+{
+    entered.SetResult();
+    await release.Task;
+};
             var mutation = host.Config.TrySetRouteEnabled("one", false);
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
             try
             {
                 var read = host.Config.GetDynamicConfig()!;
@@ -165,7 +187,11 @@ internal static class ConfigurationTransactionChecks
                 read.Routes.Clear();
                 Assert(host.Config.GetDynamicConfig()!.Routes.Count == 1, "Reader could mutate active state.");
             }
-            finally { release.SetResult(); }
+            finally
+            {
+                release.SetResult();
+            }
+
             Applied(await mutation);
             Assert(!host.Config.GetDynamicConfig()!.Routes.Single().Enabled, "Committed candidate did not activate.");
         });
@@ -183,34 +209,98 @@ internal static class ConfigurationTransactionChecks
         });
     }
 
+    /// <summary>
+    /// Handles cluster configuration transaction.
+    /// </summary>
+    /// <param name="id">The ID used for configuration transaction.</param>
     private static ClusterConfig Cluster(string id) => new()
     {
-        ClusterId = id, Destinations = new Dictionary<string, DestinationConfig>
+        ClusterId = id,
+        Destinations = new Dictionary<string, DestinationConfig>
         { ["destination"] = new() { Address = "http://127.0.0.1:12345/", Health = "http://127.0.0.1:12345/health" } }
     };
+
+    /// <summary>
+    /// Handles route configuration transaction.
+    /// </summary>
+    /// <param name="id">The ID used for configuration transaction.</param>
+    /// <param name="cluster">The cluster used for configuration transaction.</param>
     private static RouteConfig Route(string id, string cluster) => new() { RouteId = id, ClusterId = cluster, Match = new() { Path = "/" + id } };
-    private static void Assert(bool condition, string message) { if (!condition)
+
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="condition">The condition that must be true for the check to pass.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
+    private static void Assert(bool condition, string message)
+    {
+        if (!condition)
         {
             throw new Exception(message);
         }
     }
+
+    /// <summary>
+    /// Handles applied configuration transaction.
+    /// </summary>
+    /// <param name="result">The result used for configuration transaction.</param>
     private static void Applied(RouteOperationResult result) => Assert(result.Success && result.Status == ConfigurationUpdateStatus.Applied, result.Message);
+
+    /// <summary>
+    /// Handles failed configuration transaction.
+    /// </summary>
+    /// <param name="result">The result used for configuration transaction.</param>
+    /// <param name="status">The status used for configuration transaction.</param>
+    /// <param name="active">The active used for configuration transaction.</param>
+    /// <param name="stored">The stored used for configuration transaction.</param>
     private static void Failed(RouteOperationResult result, ConfigurationUpdateStatus status, long active, long stored)
         => Assert(!result.Success && result.Status == status && result.ActiveVersion == active && result.PersistedVersion == stored, $"Unexpected result: {result}");
 
+    /// <summary>
+    /// Coordinates capturing logs operations for the test host.
+    /// </summary>
     private sealed class CapturingLogs : ILoggerProvider
     {
         public System.Collections.Concurrent.ConcurrentBag<string> Messages { get; } = [];
+
+        /// <inheritdoc/>
         public ILogger CreateLogger(string categoryName) => new Capture(Messages);
-        public void Dispose() { }
+
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+        }
+
+        /// <summary>
+        /// Coordinates capture operations for the test host.
+        /// </summary>
+        /// <param name="messages">The messages included in this capture.</param>
         private sealed class Capture(System.Collections.Concurrent.ConcurrentBag<string> messages) : ILogger
         {
+            /// <summary>
+            /// Checks whether the current value is enabled.
+            /// </summary>
+            /// <param name="level">The level used for capture.</param>
             public bool IsEnabled(LogLevel level) => level != LogLevel.None;
+
+            /// <inheritdoc/>
             public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            /// <summary>
+            /// Records capture through the host logger.
+            /// </summary>
+            /// <param name="level">The level used for capture.</param>
+            /// <param name="id">The ID used for capture.</param>
+            /// <param name="state">The state used for capture.</param>
+            /// <param name="error">The exception associated with the error.</param>
+            /// <param name="format">The format used for capture.</param>
             public void Log<TState>(LogLevel level, EventId id, TState state, Exception? error, Func<TState, Exception?, string> format) => messages.Add(format(state, error));
         }
     }
 
+    /// <summary>
+    /// Coordinates fixture operations for the test host.
+    /// </summary>
     internal sealed class Fixture : IAsyncDisposable
     {
         public required WebApplication App { get; init; }
@@ -219,6 +309,14 @@ internal static class ConfigurationTransactionChecks
         public required BlockingStore Store { get; init; }
         public required FailingPublisher Publisher { get; init; }
         public DynamicYarpConfigService Config => App.Services.GetRequiredService<DynamicYarpConfigService>();
+
+        /// <summary>
+        /// Creates fixture from the supplied inputs.
+        /// </summary>
+        /// <param name="directory">The optional directory for this operation.</param>
+        /// <param name="logs">The logger used to record events and failures.</param>
+        /// <param name="configure">The optional configure for this operation.</param>
+        /// <param name="start">The start used for fixture.</param>
         public static async Task<Fixture> Create(string? directory = null, ILoggerProvider? logs = null, Action<IServiceCollection>? configure = null, bool start = true)
         {
             var path = directory ?? Path.Combine(Path.GetTempPath(), "wafish-transaction-" + Guid.NewGuid().ToString("N"));
@@ -241,17 +339,35 @@ internal static class ConfigurationTransactionChecks
             builder.Services.AddSingleton<IGatewaySnapshotPublisher>(publisher);
             configure?.Invoke(builder.Services);
             var app = builder.Build();
-            var fixture = new Fixture { App = app, Directory = path, OwnsDirectory = directory is null,
-                Store = app.Services.GetRequiredService<BlockingStore>(), Publisher = publisher };
-            if (start) { await ((IHostedService)fixture.Config).StartAsync(default); }
+            var fixture = new Fixture
+            {
+                App = app,
+                Directory = path,
+                OwnsDirectory = directory is null,
+                Store = app.Services.GetRequiredService<BlockingStore>(),
+                Publisher = publisher
+            };
+            if (start)
+            {
+                await ((IHostedService)fixture.Config).StartAsync(default);
+            }
             return fixture;
         }
+
+        /// <summary>
+        /// Handles SQL fixture.
+        /// </summary>
+        /// <param name="text">The input text to inspect or convert.</param>
         public async Task Sql(string text)
         {
             await using var conn = App.Services.GetRequiredService<SqliteConnectionFactory>().CreateConnection();
             await conn.OpenAsync();
-            await using var cmd = conn.CreateCommand(); cmd.CommandText = text; await cmd.ExecuteNonQueryAsync();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = text;
+            await cmd.ExecuteNonQueryAsync();
         }
+
+        /// <inheritdoc/>
         public async ValueTask DisposeAsync()
         {
             await App.StopAsync();
@@ -263,27 +379,51 @@ internal static class ConfigurationTransactionChecks
             }
         }
     }
+
+    /// <summary>
+    /// Maintains blocking state for callers.
+    /// </summary>
+    /// <param name="inner">The repository used to access SQLite configuration snapshot data.</param>
     internal sealed class BlockingStore(SqliteConfigurationSnapshotRepository inner) : IConfigurationSnapshotRepository
     {
         public Func<Task>? BeforeSave { get; set; }
         public Func<CancellationToken, Task>? BeforeLoad { get; set; }
+
+        /// <inheritdoc/>
         public async Task<ConfigurationSnapshot> LoadAsync(CancellationToken ct = default)
         {
-            if (BeforeLoad is { } before) { BeforeLoad = null; await before(ct); }
+            if (BeforeLoad is { } before)
+            {
+                BeforeLoad = null;
+                await before(ct);
+            }
+
             return await inner.LoadAsync(ct);
         }
+
+        /// <inheritdoc/>
         public async Task SaveAsync(ConfigurationSnapshot snapshot, long expectedVersion, CancellationToken ct = default)
         {
-            if (BeforeSave is { } before) { BeforeSave = null; await before(); }
+            if (BeforeSave is { } before)
+            {
+                BeforeSave = null;
+                await before();
+            }
             await inner.SaveAsync(snapshot, expectedVersion, ct);
         }
     }
+
+    /// <summary>
+    /// Coordinates failing publisher operations for the test host.
+    /// </summary>
     internal sealed class FailingPublisher : IGatewaySnapshotPublisher
     {
         private readonly GatewaySnapshotPublisher _inner = new();
         public bool Fail { get; set; }
         public Action? BeforePublish { get; set; }
         public GatewaySnapshot Current => _inner.Current;
+
+        /// <inheritdoc/>
         public GatewaySnapshot Publish(GatewaySnapshot snapshot)
         {
             BeforePublish?.Invoke();

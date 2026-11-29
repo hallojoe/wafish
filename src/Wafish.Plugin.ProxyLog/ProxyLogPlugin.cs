@@ -4,6 +4,9 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Wafish.Plugin.ProxyLog;
 
+/// <summary>
+/// Registers the services and pipeline hooks for the proxy log plugin.
+/// </summary>
 public sealed class ProxyLogPlugin : IGatewayPlugin
 {
     public string PluginId => "proxy-log";
@@ -20,10 +23,21 @@ public sealed class ProxyLogPlugin : IGatewayPlugin
             """)],
         "Route-scoped proxy metadata and optional body capture with background persistence.");
 
-    public void ConfigureServices(IServiceCollection services, object? pluginOptions = null) { }
-    public void ConfigureMiddleware(IApplicationBuilder app) { }
+    /// <inheritdoc/>
+    public void ConfigureServices(IServiceCollection services, object? pluginOptions = null)
+    {
+    }
+
+    /// <inheritdoc/>
+    public void ConfigureMiddleware(IApplicationBuilder app)
+    {
+    }
+
+    /// <inheritdoc/>
     public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline) => proxyPipeline.UseMiddleware<YarpRequestCaptureMiddleware>();
 
-    public void ConfigureDashboard(IPluginDashboardBuilder builder) { }
-
+    /// <inheritdoc/>
+    public void ConfigureDashboard(IPluginDashboardBuilder builder)
+    {
+    }
 }

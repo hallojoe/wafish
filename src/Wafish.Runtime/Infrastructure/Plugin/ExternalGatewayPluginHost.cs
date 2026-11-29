@@ -10,7 +10,15 @@ using Wafish.Plugins;
 
 namespace Wafish.Dashboard.Infrastructure.Plugin;
 
-/// <summary>External plugin discovery and load result. Discovery never loads the entry assembly.</summary>
+/// <summary>
+/// External plugin discovery and load result. Discovery never loads the entry assembly.
+/// </summary>
+/// <param name="Manifest">The manifest included in this external plugin registration.</param>
+/// <param name="ManifestPath">The manifest path included in this external plugin registration.</param>
+/// <param name="Status">The status included in this external plugin registration.</param>
+/// <param name="Error">The optional error for this operation.</param>
+/// <param name="IsCollectible">The is collectible included in this external plugin registration.</param>
+/// <param name="IsLoadContextAlive">The optional is load context alive for this operation.</param>
 public sealed record ExternalPluginRegistration(
     PluginManifest Manifest,
     string ManifestPath,
@@ -19,7 +27,9 @@ public sealed record ExternalPluginRegistration(
     bool IsCollectible = false,
     bool? IsLoadContextAlive = null);
 
-/// <summary>Discovers plugin.json files without loading plugin assemblies and activates enabled plugins in collectible contexts.</summary>
+/// <summary>
+/// Discovers plugin.json files without loading plugin assemblies and activates enabled plugins in collectible contexts.
+/// </summary>
 public sealed class ExternalGatewayPluginHost : IDisposable, IAsyncDisposable
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -36,6 +46,12 @@ public sealed class ExternalGatewayPluginHost : IDisposable, IAsyncDisposable
     private readonly object _shutdownGate = new();
     private Task? _shutdownTask;
 
+    /// <summary>
+    /// Creates an instance of <see cref="ExternalGatewayPluginHost"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="environment">The environment used for external gateway plugin host.</param>
+    /// <param name="configuration">The configuration source to read for this operation.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public ExternalGatewayPluginHost(
         IHostEnvironment environment,
         IConfiguration configuration,
@@ -63,6 +79,11 @@ public sealed class ExternalGatewayPluginHost : IDisposable, IAsyncDisposable
 
     public IReadOnlyList<IGatewayPlugin> LoadedPlugins => _loaded.Values.Select(x => x.CurrentPlugin).OfType<IGatewayPlugin>().ToList();
 
+    /// <summary>
+    /// Handles activate enabled.
+    /// </summary>
+    /// <param name="isEnabled">The is enabled used for external gateway plugin host.</param>
+    /// <param name="availableManifests">The available manifests used for external gateway plugin host.</param>
     public void ActivateEnabled(
         Func<string, bool> isEnabled,
         IReadOnlyDictionary<string, PluginManifest> availableManifests)
@@ -92,6 +113,12 @@ public sealed class ExternalGatewayPluginHost : IDisposable, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Attempts to activate and reports whether it succeeds.
+    /// </summary>
+    /// <param name="pluginId">The unique ID of the gateway plugin.</param>
+    /// <param name="availableManifests">The available manifests used for external gateway plugin host.</param>
+    /// <param name="error">Receives the reason the operation failed.</param>
     public bool TryActivate(
         string pluginId,
         IReadOnlyDictionary<string, PluginManifest> availableManifests,
@@ -100,8 +127,13 @@ public sealed class ExternalGatewayPluginHost : IDisposable, IAsyncDisposable
         error = null;
         lock (_shutdownGate)
         {
-            if (_shutdownTask != null) { error = "External plugin host is stopping."; return false; }
+            if (_shutdownTask != null)
+            {
+                error = "External plugin host is stopping.";
+                return false;
+            }
         }
+
         if (!_registrations.TryGetValue(pluginId, out var registration))
         {
             error = $"External plugin '{pluginId}' was not discovered.";
@@ -124,16 +156,33 @@ public sealed class ExternalGatewayPluginHost : IDisposable, IAsyncDisposable
         return Load(registration, out error);
     }
 
+    /// <summary>
+    /// Takes external gateway plugin host out of active use.
+    /// </summary>
+    /// <param name="pluginId">The unique ID of the gateway plugin.</param>
     public void Deactivate(string pluginId) => DeactivateAsync(pluginId).AsTask().GetAwaiter().GetResult();
 
+    /// <summary>
+    /// Takes external gateway plugin host out of active use.
+    /// </summary>
+    /// <param name="pluginId">The unique ID of the gateway plugin.</param>
     public async ValueTask DeactivateAsync(string pluginId)
     {
         ExternalPluginRuntimeLoad? loaded;
-        lock (_shutdownGate) _loaded.TryGetValue(pluginId, out loaded);
+        lock (_shutdownGate)
+            _loaded.TryGetValue(pluginId, out loaded);
+
         if (loaded != null)
         {
-            try { await loaded.DisposeAsync().ConfigureAwait(false); }
-            finally { lock (_shutdownGate) _loaded.TryRemove(new KeyValuePair<string, ExternalPluginRuntimeLoad>(pluginId, loaded)); }
+            try
+            {
+                await loaded.DisposeAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                lock (_shutdownGate)
+                    _loaded.TryRemove(new KeyValuePair<string, ExternalPluginRuntimeLoad>(pluginId, loaded));
+            }
         }
         else if (_registrations.ContainsKey(pluginId))
         {
@@ -141,6 +190,9 @@ public sealed class ExternalGatewayPluginHost : IDisposable, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Handles discover external gateway plugin host.
+    /// </summary>
     private void Discover()
     {
         if (!Directory.Exists(_pluginRoot))
@@ -184,18 +236,29 @@ public sealed class ExternalGatewayPluginHost : IDisposable, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Checks for the presence of manifest.
+    /// </summary>
+    /// <param name="pluginId">The unique ID of the gateway plugin.</param>
     public bool HasManifest(string pluginId) =>
         _registrations.ContainsKey(pluginId);
 
+    /// <summary>
+    /// Loads runtime for the current operation.
+    /// </summary>
+    /// <param name="pluginId">The unique ID of the gateway plugin.</param>
     public ExternalPluginRuntimeLoad LoadRuntime(string pluginId)
     {
-        lock (_shutdownGate) ObjectDisposedException.ThrowIf(_shutdownTask != null, this);
+        lock (_shutdownGate)
+            ObjectDisposedException.ThrowIf(_shutdownTask != null, this);
+
         if (!_registrations.TryGetValue(pluginId, out var registration))
         {
             throw new KeyNotFoundException($"External plugin manifest '{pluginId}' was not discovered.");
         }
 
         CollectiblePluginLoadContext? context = null;
+
         try
         {
             var manifest = registration.Manifest;
@@ -227,7 +290,7 @@ public sealed class ExternalGatewayPluginHost : IDisposable, IAsyncDisposable
             }
 
             UpdateStatus(manifest.Id, ExternalPluginRegistrationStatus.Loaded, isCollectible: true, isLoadContextAlive: true);
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("External plugin {PluginId} v{Version} loaded into a candidate runtime domain from {AssemblyPath}", manifest.Id, manifest.Version, assemblyPath);
             }
@@ -242,14 +305,28 @@ public sealed class ExternalGatewayPluginHost : IDisposable, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Tracks runtime unload until the operation completes.
+    /// </summary>
+    /// <param name="pluginId">The unique ID of the gateway plugin.</param>
+    /// <param name="contextReference">The context reference used for external gateway plugin host.</param>
     private void TrackRuntimeUnload(string pluginId, WeakReference contextReference)
     {
         _unloadingContexts[pluginId] = contextReference;
         UpdateStatus(pluginId, ExternalPluginRegistrationStatus.UnloadPending, isCollectible: true, isLoadContextAlive: true);
     }
 
+    /// <summary>
+    /// Loads external gateway plugin host for the current operation.
+    /// </summary>
+    /// <param name="registration">The registration used for external gateway plugin host.</param>
     private bool Load(ExternalPluginRegistration registration) => Load(registration, out _);
 
+    /// <summary>
+    /// Loads external gateway plugin host for the current operation.
+    /// </summary>
+    /// <param name="registration">The registration used for external gateway plugin host.</param>
+    /// <param name="error">Receives the reason the operation failed.</param>
     private bool Load(ExternalPluginRegistration registration, out string? error)
     {
         lock (_shutdownGate)
@@ -274,6 +351,11 @@ public sealed class ExternalGatewayPluginHost : IDisposable, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Validates manifest before it is used.
+    /// </summary>
+    /// <param name="manifest">The manifest to check before use.</param>
+    /// <param name="manifestPath">The manifest path to check before use.</param>
     private static void ValidateManifest(PluginManifest manifest, string manifestPath)
     {
         if (string.IsNullOrWhiteSpace(manifest.Id))
@@ -309,6 +391,14 @@ public sealed class ExternalGatewayPluginHost : IDisposable, IAsyncDisposable
         _ = manifestPath;
     }
 
+    /// <summary>
+    /// Updates status with the supplied values.
+    /// </summary>
+    /// <param name="pluginId">The unique ID of the gateway plugin.</param>
+    /// <param name="status">The status used for external gateway plugin host.</param>
+    /// <param name="error">The optional error for this operation.</param>
+    /// <param name="isCollectible">The is collectible used for external gateway plugin host.</param>
+    /// <param name="isLoadContextAlive">The optional is load context alive for this operation.</param>
     private void UpdateStatus(
         string pluginId,
         ExternalPluginRegistrationStatus status,
@@ -316,7 +406,11 @@ public sealed class ExternalGatewayPluginHost : IDisposable, IAsyncDisposable
         bool isCollectible = false,
         bool? isLoadContextAlive = null)
     {
-        if (!_registrations.TryGetValue(pluginId, out var current)) return;
+        if (!_registrations.TryGetValue(pluginId, out var current))
+        {
+            return;
+        }
+
         _registrations[pluginId] = current with
         {
             Status = status,
@@ -326,6 +420,9 @@ public sealed class ExternalGatewayPluginHost : IDisposable, IAsyncDisposable
         };
     }
 
+    /// <summary>
+    /// Refreshes unload statuses from its source.
+    /// </summary>
     private void RefreshUnloadStatuses()
     {
         foreach (var (pluginId, contextReference) in _unloadingContexts.ToArray())
@@ -341,10 +438,15 @@ public sealed class ExternalGatewayPluginHost : IDisposable, IAsyncDisposable
         }
     }
 
-    /// <summary>Install a plugin from a source directory by copying it into the plugin root and re-discovering.</summary>
+    /// <summary>
+    /// Install a plugin from a source directory by copying it into the plugin root and re-discovering.
+    /// </summary>
+    /// <param name="sourceDirectory">The source directory used for external gateway plugin host.</param>
+    /// <param name="error">Receives the reason the operation failed.</param>
     public bool TryInstall(string sourceDirectory, out string? error)
     {
         error = null;
+
         try
         {
             if (!Directory.Exists(sourceDirectory))
@@ -386,7 +488,7 @@ public sealed class ExternalGatewayPluginHost : IDisposable, IAsyncDisposable
             _registrations[manifest.Id] = new ExternalPluginRegistration(
                 manifest, newManifestPath, ExternalPluginRegistrationStatus.Discovered);
 
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("External plugin {PluginId} v{Version} installed from {Source}", manifest.Id, manifest.Version, sourceDirectory);
             }
@@ -400,7 +502,11 @@ public sealed class ExternalGatewayPluginHost : IDisposable, IAsyncDisposable
         }
     }
 
-    /// <summary>Uninstall an external plugin: deactivate, delete directory, remove registration.</summary>
+    /// <summary>
+    /// Uninstall an external plugin: deactivate, delete directory, remove registration.
+    /// </summary>
+    /// <param name="pluginId">The unique ID of the gateway plugin.</param>
+    /// <param name="error">Receives the reason the operation failed.</param>
     public bool TryUninstall(string pluginId, out string? error)
     {
         error = null;
@@ -432,7 +538,7 @@ public sealed class ExternalGatewayPluginHost : IDisposable, IAsyncDisposable
 
             _registrations.TryRemove(pluginId, out _);
             _unloadingContexts.TryRemove(pluginId, out _);
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("External plugin {PluginId} uninstalled", pluginId);
             }
@@ -446,7 +552,12 @@ public sealed class ExternalGatewayPluginHost : IDisposable, IAsyncDisposable
         }
     }
 
-    /// <summary>Upgrade an external plugin: deactivate, replace files, re-discover.</summary>
+    /// <summary>
+    /// Upgrade an external plugin: deactivate, replace files, re-discover.
+    /// </summary>
+    /// <param name="pluginId">The unique ID of the gateway plugin.</param>
+    /// <param name="sourceDirectory">The source directory used for external gateway plugin host.</param>
+    /// <param name="error">Receives the reason the operation failed.</param>
     public bool TryUpgrade(string pluginId, string sourceDirectory, out string? error)
     {
         error = null;
@@ -493,7 +604,7 @@ public sealed class ExternalGatewayPluginHost : IDisposable, IAsyncDisposable
             _registrations[pluginId] = new ExternalPluginRegistration(
                 newManifest, upgradedManifestPath, ExternalPluginRegistrationStatus.Discovered);
 
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("External plugin {PluginId} upgraded to v{Version}", pluginId, newManifest.Version);
             }
@@ -507,9 +618,15 @@ public sealed class ExternalGatewayPluginHost : IDisposable, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Copies directory to the supplied destination.
+    /// </summary>
+    /// <param name="source">The source used for external gateway plugin host.</param>
+    /// <param name="target">The target used for external gateway plugin host.</param>
     private static void CopyDirectory(string source, string target)
     {
         Directory.CreateDirectory(target);
+
         foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
         {
             var relative = Path.GetRelativePath(source, file);
@@ -519,40 +636,68 @@ public sealed class ExternalGatewayPluginHost : IDisposable, IAsyncDisposable
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
 
+    /// <inheritdoc/>
     public ValueTask DisposeAsync()
     {
-        lock (_shutdownGate) return new ValueTask(_shutdownTask ??= DisposeOwnedAsync());
+        lock (_shutdownGate)
+            return new ValueTask(_shutdownTask ??= DisposeOwnedAsync());
     }
 
+    /// <summary>
+    /// Releases resources held by owned.
+    /// </summary>
     private async Task DisposeOwnedAsync()
     {
         await Task.Yield();
         var failures = new List<Exception>();
         string[] pluginIds;
-        lock (_shutdownGate) pluginIds = _loaded.Keys.ToArray();
+        lock (_shutdownGate)
+            pluginIds = _loaded.Keys.ToArray();
+
         foreach (var pluginId in pluginIds)
         {
-            try { await DeactivateAsync(pluginId).ConfigureAwait(false); }
-            catch (Exception ex) { failures.Add(ex); }
+            try
+            {
+                await DeactivateAsync(pluginId).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                failures.Add(ex);
+            }
         }
 
         _loaded.Clear();
-        if (failures.Count > 0) throw new AggregateException("External plugin host shutdown failed.", failures);
+        if (failures.Count > 0)
+        {
+            throw new AggregateException("External plugin host shutdown failed.", failures);
+        }
     }
 
+    /// <summary>
+    /// Loads plugin dependencies into a context that the runtime can unload.
+    /// </summary>
     private sealed class CollectiblePluginLoadContext : AssemblyLoadContext
     {
         private readonly AssemblyDependencyResolver _resolver;
         private readonly string _contractAssemblyName = typeof(IGatewayPlugin).Assembly.GetName().Name!;
 
+        /// <summary>
+        /// Creates an instance of <see cref="CollectiblePluginLoadContext"/> with the supplied inputs.
+        /// </summary>
+        /// <param name="entryAssemblyPath">The entry assembly path used for collectible plugin load context.</param>
         public CollectiblePluginLoadContext(string entryAssemblyPath)
             : base($"GatewayPlugin:{Path.GetFileNameWithoutExtension(entryAssemblyPath)}", isCollectible: true)
         {
             _resolver = new AssemblyDependencyResolver(entryAssemblyPath);
         }
 
+        /// <summary>
+        /// Loads collectible plugin load context for the current operation.
+        /// </summary>
+        /// <param name="assemblyName">The assembly name used for collectible plugin load context.</param>
         protected override Assembly? Load(AssemblyName assemblyName)
         {
             if (string.Equals(assemblyName.Name, _contractAssemblyName, StringComparison.OrdinalIgnoreCase))
@@ -564,6 +709,10 @@ public sealed class ExternalGatewayPluginHost : IDisposable, IAsyncDisposable
             return path == null ? null : LoadFromAssemblyPath(path);
         }
 
+        /// <summary>
+        /// Loads unmanaged dll for the current operation.
+        /// </summary>
+        /// <param name="unmanagedDllName">The unmanaged dll name used for collectible plugin load context.</param>
         protected override nint LoadUnmanagedDll(string unmanagedDllName)
         {
             var path = _resolver.ResolveUnmanagedDllToPath(unmanagedDllName);
@@ -572,6 +721,9 @@ public sealed class ExternalGatewayPluginHost : IDisposable, IAsyncDisposable
     }
 }
 
+/// <summary>
+/// Owns a loaded external plugin and releases its resources when the generation retires.
+/// </summary>
 public sealed class ExternalPluginRuntimeLoad : IAsyncDisposable
 {
     private AssemblyLoadContext? _context;
@@ -580,6 +732,12 @@ public sealed class ExternalPluginRuntimeLoad : IAsyncDisposable
     private readonly object _disposeGate = new();
     private Task? _disposeTask;
 
+    /// <summary>
+    /// Creates an instance of <see cref="ExternalPluginRuntimeLoad"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="plugin">The plugin used for external plugin runtime load.</param>
+    /// <param name="context">The context used for external plugin runtime load.</param>
+    /// <param name="onUnload">The on unload used for external plugin runtime load.</param>
     internal ExternalPluginRuntimeLoad(IGatewayPlugin plugin, AssemblyLoadContext context, Action<WeakReference> onUnload)
     {
         _plugin = plugin;
@@ -590,34 +748,61 @@ public sealed class ExternalPluginRuntimeLoad : IAsyncDisposable
     internal IGatewayPlugin? CurrentPlugin => Volatile.Read(ref _plugin);
     public IGatewayPlugin Plugin => CurrentPlugin ?? throw new ObjectDisposedException(nameof(ExternalPluginRuntimeLoad));
 
+    /// <inheritdoc/>
     public ValueTask DisposeAsync()
     {
-        lock (_disposeGate) return new ValueTask(_disposeTask ??= DisposeOwnedAsync());
+        lock (_disposeGate)
+            return new ValueTask(_disposeTask ??= DisposeOwnedAsync());
     }
 
+    /// <summary>
+    /// Releases resources held by owned.
+    /// </summary>
     private async Task DisposeOwnedAsync()
     {
         var plugin = Interlocked.Exchange(ref _plugin, null);
         var context = Interlocked.Exchange(ref _context, null);
         var failures = new List<Exception>();
+
         try
         {
             if (plugin is IPluginRuntimeResource resource)
             {
-                try { await resource.StopResourceAsync(CancellationToken.None).ConfigureAwait(false); }
-                catch (Exception ex) { failures.Add(DetachedFailure(ex)); }
-                finally { resource = null!; }
+                try
+                {
+                    await resource.StopResourceAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    failures.Add(DetachedFailure(ex));
+                }
+                finally
+                {
+                    resource = null!;
+                }
             }
             try
             {
                 if (plugin is IAsyncDisposable asynchronous)
                 {
-                    try { await asynchronous.DisposeAsync().ConfigureAwait(false); }
-                    finally { asynchronous = null!; }
+                    try
+                    {
+                        await asynchronous.DisposeAsync().ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        asynchronous = null!;
+                    }
                 }
-                else if (plugin is IDisposable disposable) disposable.Dispose();
+                else if (plugin is IDisposable disposable)
+                {
+                    disposable.Dispose();
+                }
             }
-            catch (Exception ex) { failures.Add(DetachedFailure(ex)); }
+            catch (Exception ex)
+            {
+                failures.Add(DetachedFailure(ex));
+            }
         }
         finally
         {
@@ -630,19 +815,35 @@ public sealed class ExternalPluginRuntimeLoad : IAsyncDisposable
                 _onUnload(reference);
             }
         }
-        if (failures.Count > 0) throw new AggregateException("External plugin shutdown failed.", failures);
+
+        if (failures.Count > 0)
+        {
+            throw new AggregateException("External plugin shutdown failed.", failures);
+        }
     }
 
     // Retained failure tasks must not keep collectible exception types or stack frames alive.
+    /// <summary>
+    /// Handles detached failure.
+    /// </summary>
+    /// <param name="failure">The exception associated with the failure.</param>
     private static Exception DetachedFailure(Exception failure) => new InvalidOperationException($"{failure.GetType().FullName}: {failure.Message}");
 }
 
-/// <summary>Semantic-version dependency validation used before an external assembly is loaded.</summary>
+/// <summary>
+/// Semantic-version dependency validation used before an external assembly is loaded.
+/// </summary>
 public static class PluginDependencyValidator
 {
+    /// <summary>
+    /// Checks the supplied manifest before it is used by plugin dependency validator.
+    /// </summary>
+    /// <param name="manifest">The manifest to check before use.</param>
+    /// <param name="available">The available to check before use.</param>
     public static IReadOnlyList<string> Validate(PluginManifest manifest, IReadOnlyDictionary<string, PluginManifest> available)
     {
         var errors = new List<string>();
+
         foreach (var dependency in manifest.Dependencies ?? [])
         {
             if (!available.TryGetValue(dependency.PluginId, out var dependencyManifest))
@@ -662,12 +863,25 @@ public static class PluginDependencyValidator
                 errors.Add($"Dependency '{dependency.PluginId}' version {dependencyManifest.Version} does not satisfy '{dependency.MinimumVersion}': {constraintError}");
             }
         }
+
         return errors;
     }
 }
 
+/// <summary>
+/// Represents a plugin version and compares its numeric and prerelease parts.
+/// </summary>
+/// <param name="Major">The major included in this semantic version.</param>
+/// <param name="Minor">The minor included in this semantic version.</param>
+/// <param name="Patch">The patch included in this semantic version.</param>
+/// <param name="PreRelease">The pre release included in this semantic version.</param>
 internal readonly record struct SemanticVersion(int Major, int Minor, int Patch, string? PreRelease) : IComparable<SemanticVersion>
 {
+    /// <summary>
+    /// Attempts to read semantic version from the supplied input.
+    /// </summary>
+    /// <param name="value">The value to parse.</param>
+    /// <param name="version">Receives the version when the operation succeeds.</param>
     public static bool TryParse(string? value, out SemanticVersion version)
     {
         version = default;
@@ -706,15 +920,25 @@ internal readonly record struct SemanticVersion(int Major, int Minor, int Patch,
         return true;
     }
 
+    /// <summary>
+    /// Attempts to parse core number and reports whether it succeeds.
+    /// </summary>
+    /// <param name="value">The value to parse.</param>
+    /// <param name="number">Receives the number when the operation succeeds.</param>
     private static bool TryParseCoreNumber(string value, out int number) =>
         int.TryParse(value, out number) && number >= 0 && (value.Length == 1 || value[0] != '0');
 
+    /// <summary>
+    /// Tests for the valid pre release condition.
+    /// </summary>
+    /// <param name="value">The value used for semantic version.</param>
     private static bool IsValidPreRelease(string value) =>
         value.Length > 0 && value.Split('.').All(identifier =>
             identifier.Length > 0
             && identifier.All(character => char.IsAsciiLetterOrDigit(character) || character == '-')
             && (!identifier.All(char.IsDigit) || identifier.Length == 1 || identifier[0] != '0'));
 
+    /// <inheritdoc/>
     public int CompareTo(SemanticVersion other)
     {
         var result = Major.CompareTo(other.Major);
@@ -752,6 +976,7 @@ internal readonly record struct SemanticVersion(int Major, int Minor, int Patch,
 
         var identifiers = PreRelease.Split('.');
         var otherIdentifiers = other.PreRelease!.Split('.');
+
         for (var index = 0; index < Math.Min(identifiers.Length, otherIdentifiers.Length); index++)
         {
             var identifier = identifiers[index];
@@ -781,8 +1006,17 @@ internal readonly record struct SemanticVersion(int Major, int Minor, int Patch,
     }
 }
 
+/// <summary>
+/// Checks whether a plugin version satisfies a configured dependency range.
+/// </summary>
 internal static class SemanticVersionConstraint
 {
+    /// <summary>
+    /// Tests for the satisfied condition.
+    /// </summary>
+    /// <param name="actual">The actual used for semantic version constraint.</param>
+    /// <param name="constraint">The constraint used for semantic version constraint.</param>
+    /// <param name="error">Receives the reason the operation failed.</param>
     public static bool IsSatisfied(SemanticVersion actual, string? constraint, out string? error)
     {
         error = null;
@@ -792,6 +1026,7 @@ internal static class SemanticVersionConstraint
         }
 
         var comparators = constraint.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
         foreach (var comparator in comparators)
         {
             var op = comparator.StartsWith(">=", StringComparison.Ordinal) ? ">="

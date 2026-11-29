@@ -23,6 +23,14 @@ public class KestrelEndpointChangeDetector : IHostedService, IDisposable
     private string? _lastAlertSignature;
     private Timer? _checkTimer;
 
+    /// <summary>
+    /// Creates an instance of <see cref="KestrelEndpointChangeDetector"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="config">The configuration source to read for this operation.</param>
+    /// <param name="resolver">The resolver used for kestrel endpoint change detector.</param>
+    /// <param name="alertService">The alert service used for kestrel endpoint change detector.</param>
+    /// <param name="restartState">The restart state used for kestrel endpoint change detector.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public KestrelEndpointChangeDetector(
         IConfiguration config,
         EndpointRoleResolver resolver,
@@ -42,6 +50,7 @@ public class KestrelEndpointChangeDetector : IHostedService, IDisposable
         _originalRestartBoundSettings = CaptureRestartBoundSettings(config);
     }
 
+    /// <inheritdoc/>
     public Task StartAsync(CancellationToken cancellationToken)
     {
         _checkTimer = new Timer(_ => CheckForChanges(), null,
@@ -49,6 +58,9 @@ public class KestrelEndpointChangeDetector : IHostedService, IDisposable
         return Task.CompletedTask;
     }
 
+    /// <summary>
+    /// Checks the required conditions for for changes.
+    /// </summary>
     private void CheckForChanges()
     {
         var currentSection = _config.GetSection("Kestrel:Endpoints");
@@ -102,10 +114,14 @@ public class KestrelEndpointChangeDetector : IHostedService, IDisposable
         }
     }
 
+    /// <summary>
+    /// Checks the conditions for detect restart bound setting changes.
+    /// </summary>
     private bool DetectRestartBoundSettingChanges()
     {
         var current = CaptureRestartBoundSettings(_config);
         var changed = false;
+
         foreach (var original in _originalRestartBoundSettings)
         {
             current.TryGetValue(original.Key, out var value);
@@ -125,6 +141,10 @@ public class KestrelEndpointChangeDetector : IHostedService, IDisposable
         return changed;
     }
 
+    /// <summary>
+    /// Captures restart bound settings for later use.
+    /// </summary>
+    /// <param name="config">The configuration source to read for this operation.</param>
     private static Dictionary<string, string?> CaptureRestartBoundSettings(IConfiguration config)
     {
         return new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
@@ -137,6 +157,10 @@ public class KestrelEndpointChangeDetector : IHostedService, IDisposable
         };
     }
 
+    /// <summary>
+    /// Combines nested section values into one sequence.
+    /// </summary>
+    /// <param name="section">The configuration source to read for this operation.</param>
     private static string FlattenSection(IConfiguration section)
     {
         return string.Join(";", section.AsEnumerable()
@@ -145,6 +169,10 @@ public class KestrelEndpointChangeDetector : IHostedService, IDisposable
             .Select(kvp => $"{kvp.Key}={kvp.Value}"));
     }
 
+    /// <summary>
+    /// Converts endpoint to the expected form.
+    /// </summary>
+    /// <param name="url">The URL used for kestrel endpoint change detector.</param>
     private static string? NormalizeEndpoint(string? url)
     {
         if (string.IsNullOrWhiteSpace(url))
@@ -160,6 +188,10 @@ public class KestrelEndpointChangeDetector : IHostedService, IDisposable
         return $"{uri.Scheme.ToLowerInvariant()}://{NormalizeHost(uri.Host)}:{uri.Port}";
     }
 
+    /// <summary>
+    /// Converts host to the expected form.
+    /// </summary>
+    /// <param name="host">The host used for kestrel endpoint change detector.</param>
     private static string NormalizeHost(string host) => host switch
     {
         "0.0.0.0" or "*" or "+" or "::" or "[::]" => "*",
@@ -167,6 +199,7 @@ public class KestrelEndpointChangeDetector : IHostedService, IDisposable
         _ => host.ToLowerInvariant()
     };
 
+    /// <inheritdoc/>
     public Task StopAsync(CancellationToken cancellationToken)
     {
         _checkTimer?.Change(Timeout.Infinite, Timeout.Infinite);
@@ -175,6 +208,7 @@ public class KestrelEndpointChangeDetector : IHostedService, IDisposable
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         _checkTimer?.Change(Timeout.Infinite, Timeout.Infinite);

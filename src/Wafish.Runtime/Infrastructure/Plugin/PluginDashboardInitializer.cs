@@ -9,6 +9,11 @@ namespace Wafish.Dashboard.Infrastructure.Plugin;
 /// </summary>
 public sealed class PluginDashboardInitializer
 {
+    /// <summary>
+    /// Creates an instance of <see cref="PluginDashboardInitializer"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="plugins">The plugins used for plugin dashboard initializer.</param>
+    /// <param name="builder">The builder used for plugin dashboard initializer.</param>
     public PluginDashboardInitializer(IEnumerable<IGatewayPlugin> plugins, IPluginDashboardBuilder builder)
     {
         foreach (var plugin in plugins)
@@ -24,9 +29,13 @@ public sealed class PluginDashboardInitializer
             .ThenBy(widget => widget.Id, StringComparer.OrdinalIgnoreCase)];
     }
 
-    /// <summary>Navigation items contributed by all plugins, ordered by <see cref="PluginNavItem.SortOrder"/>.</summary>
+    /// <summary>
+    /// Navigation items contributed by all plugins, ordered by <see cref="PluginNavItem.SortOrder"/>.
+    /// </summary>
     public IReadOnlyList<PluginNavItem> NavItems { get; }
 
-    /// <summary>Dashboard widgets contributed by all plugins, ordered by <see cref="PluginDashboardWidget.SortOrder"/>.</summary>
+    /// <summary>
+    /// Dashboard widgets contributed by all plugins, ordered by <see cref="PluginDashboardWidget.SortOrder"/>.
+    /// </summary>
     public IReadOnlyList<PluginDashboardWidget> Widgets { get; }
 }

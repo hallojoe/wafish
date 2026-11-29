@@ -16,6 +16,11 @@ public sealed class ProxyConfigErrorsController : ControllerBase
     private readonly IProxyConfigErrorStore _errorStore;
     private readonly IOverviewSnapshotProvider _snapshotProvider;
 
+    /// <summary>
+    /// Creates an instance of <see cref="ProxyConfigErrorsController"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="errorStore">The error store used for proxy config errors.</param>
+    /// <param name="snapshotProvider">The snapshot provider used for proxy config errors.</param>
     public ProxyConfigErrorsController(
         IProxyConfigErrorStore errorStore,
         IOverviewSnapshotProvider snapshotProvider)
@@ -53,6 +58,7 @@ public sealed class ProxyConfigErrorsController : ControllerBase
         // Refresh health from the shared snapshot provider so the banner stays in sync
         // with the 5s SignalR push even when the realtime connection is down.
         ProxyConfigHealthSnapshot? snapshotHealth = null;
+
         try
         {
             var snapshot = await _snapshotProvider.GetSnapshotAsync(ct);

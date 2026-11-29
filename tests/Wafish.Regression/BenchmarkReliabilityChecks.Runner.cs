@@ -4,13 +4,22 @@ using Wafish.Performance;
 
 internal static partial class BenchmarkReliabilityChecks
 {
+    /// <summary>
+    /// Handles native benchmark reliability.
+    /// </summary>
     private static async Task NativeAsync()
     {
         var backendAddress = FreeAddress();
         await using (var unavailable = await BenchmarkProcess.StartAsync("NativeYarp", ["--listen-url=" + FreeAddress(), "--backend-url=" + backendAddress]))
         {
-            try { await BenchmarkPreflight.VerifyAsync(unavailable.Address, HttpMethod.Get, "/api/perf/plain"); throw new Exception("Healthy native process hid an unreachable backend."); }
-            catch (InvalidOperationException) { }
+            try
+            {
+                await BenchmarkPreflight.VerifyAsync(unavailable.Address, HttpMethod.Get, "/api/perf/plain");
+                throw new Exception("Healthy native process hid an unreachable backend.");
+            }
+            catch (InvalidOperationException)
+            {
+            }
         }
         await using var backend = await BenchmarkProcess.StartAsync("Backend", ["--listen-url=" + backendAddress]);
         await using var native = await BenchmarkProcess.StartAsync("NativeYarp", ["--listen-url=" + FreeAddress(), "--backend-url=" + backend.Address]);
@@ -27,13 +36,21 @@ internal static partial class BenchmarkReliabilityChecks
         var resources = effective.RootElement.GetProperty("resources").EnumerateArray().ToArray();
         Check(resources.Length > 0 && resources.All(resource => resource.GetProperty("running").GetBoolean()), "Benchmark readiness preceded resource startup.");
     }
+
+    /// <summary>
+    /// Handles runner benchmark reliability.
+    /// </summary>
     private static async Task RunnerAsync()
     {
         var ports = new HashSet<int>();
-        while (ports.Count < 3) ports.Add(FreeAddress().Port);
+
+        while (ports.Count < 3)
+            ports.Add(FreeAddress().Port);
+
         var addresses = ports.Select(port => "http://127.0.0.1:" + port).ToArray();
         var sentinel = Path.Combine(BenchmarkProcess.Root, "performance-sentinel-" + Guid.NewGuid().ToString("N") + ".db");
         await File.WriteAllTextAsync(sentinel, "unowned benchmark state");
+
         try
         {
             await using var runner = await BenchmarkProcess.StartAsync("Runner", ["--backend-url=" + addresses[0], "--native-url=" + addresses[1], "--enhanced-url=" + addresses[2], "--duration=1", "--warmup=0", "--concurrency=2", "--repetitions=1"], ready: false);
@@ -53,7 +70,11 @@ internal static partial class BenchmarkReliabilityChecks
             Check(rows.Select(row => row.GetProperty("gateway").GetString()).ToHashSet().SetEquals(expectedGateways), "Benchmark labels differ from the supported gateway modes.");
             Check((await File.ReadAllTextAsync(Directory.GetFiles(reports, "*.csv").Single())).Contains("ConfigurationHash"), "CSV rows cannot be attributed to configuration.");
         }
-        finally { File.Delete(sentinel); }
+        finally
+        {
+            File.Delete(sentinel);
+        }
+
         await using var backend = await BenchmarkProcess.StartAsync("Backend", ["--listen-url=" + FreeAddress()]);
         await using (var external = await BenchmarkProcess.StartAsync("Runner", ["--external-url=" + backend.Address, "--path=/api/perf/plain", "--duration=1", "--warmup=1", "--concurrency=2", "--repetitions=1"], ready: false))
         {
@@ -67,6 +88,5 @@ internal static partial class BenchmarkReliabilityChecks
             Check((await rejected.FinishAsync()).ExitCode != 0, "Failed preflight allowed measurement.");
             Check(!Directory.GetFiles(Path.Combine(rejected.DirectoryPath, "results"), "*.json").Any(), "Failed preflight emitted a measurement report.");
         }
-
     }
 }

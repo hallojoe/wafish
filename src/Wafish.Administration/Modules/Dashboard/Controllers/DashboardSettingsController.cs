@@ -9,7 +9,9 @@ using Microsoft.Extensions.Options;
 
 namespace Wafish.Dashboard.Modules.Dashboard.Controllers;
 
-/// <summary>System information and database downloads shared by administration clients.</summary>
+/// <summary>
+/// System information and database downloads shared by administration clients.
+/// </summary>
 public class DashboardSettingsController : Controller
 {
     private readonly IDashboardInfoQueryService _infoQuery;
@@ -20,6 +22,14 @@ public class DashboardSettingsController : Controller
     private readonly string _authMode;
     private readonly string RoutePrefix;
 
+    /// <summary>
+    /// Creates an instance of <see cref="DashboardSettingsController"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="infoQuery">The info query used for dashboard settings.</param>
+    /// <param name="dashboardOptions">The options that supply settings for dashboard settings.</param>
+    /// <param name="storageOptions">The options that supply settings for dashboard settings.</param>
+    /// <param name="deploymentOptions">The options that supply settings for dashboard settings.</param>
+    /// <param name="connections">The connections used for dashboard settings.</param>
     public DashboardSettingsController(IDashboardInfoQueryService infoQuery,
         IOptions<DashboardOptions> dashboardOptions, IOptions<StorageOptions> storageOptions,
         IOptions<DeploymentOptions> deploymentOptions, IDbConnectionFactory connections)
@@ -35,7 +45,9 @@ public class DashboardSettingsController : Controller
 
     #region DB Download
 
-    /// <summary>System information shown on the settings page.</summary>
+    /// <summary>
+    /// System information shown on the settings page.
+    /// </summary>
     [HttpGet("api/settings/system")]
     public IActionResult GetSystemInfo()
     {
@@ -43,8 +55,12 @@ public class DashboardSettingsController : Controller
         long dbSize = 0;
         if (!string.IsNullOrEmpty(dbPath) && System.IO.File.Exists(dbPath))
         {
-            try { dbSize = new FileInfo(dbPath).Length; }
-            catch { /* ignore */ }
+            try
+            {
+                dbSize = new FileInfo(dbPath).Length;
+            }
+            catch
+            { /* ignore */ }
         }
 
         return Json(new
@@ -86,7 +102,9 @@ public class DashboardSettingsController : Controller
         });
     }
 
-    /// <summary>Download the SQLite database file for local inspection.</summary>
+    /// <summary>
+    /// Download the SQLite database file for local inspection.
+    /// </summary>
     [HttpGet("api/settings/database")]
     public IActionResult DownloadDatabase()
     {
@@ -100,23 +118,38 @@ public class DashboardSettingsController : Controller
         return PhysicalFile(dbPath, "application/octet-stream", fileName);
     }
 
-    /// <summary>Create a consistent snapshot backup via VACUUM INTO and stream for download.</summary>
+    /// <summary>
+    /// Create a consistent snapshot backup via VACUUM INTO and stream for download.
+    /// </summary>
     [HttpGet("api/settings/database/backup")]
     public async Task<IActionResult> BackupDatabase()
     {
         var provider = HttpContext.RequestServices.GetService<IStorageBackupProvider>();
-        if (provider is null) return StatusCode(501, new { code = 501, message = "Storage backup is unsupported by this provider." });
+        if (provider is null)
+        {
+            return StatusCode(501, new { code = 501, message = "Storage backup is unsupported by this provider." });
+        }
+
         try
         {
             var backup = await provider.CreateBackupAsync(HttpContext.RequestAborted);
             Response.RegisterForDisposeAsync(backup);
             return File(backup.Content, "application/octet-stream", backup.FileName);
         }
-        catch (OperationCanceledException) when (HttpContext.RequestAborted.IsCancellationRequested) { throw; }
-        catch { return StatusCode(503, new { code = 503, message = "Database backup failed. No backup was created." }); }
+        catch (OperationCanceledException) when (HttpContext.RequestAborted.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            return StatusCode(503, new { code = 503, message = "Database backup failed. No backup was created." });
+        }
     }
 
-    /// <summary>Resolves the SQLite database file path from the connection string.</summary>
+    /// <summary>
+    /// Resolves the SQLite database file path from the connection string.
+    /// </summary>
+    /// <param name="storageOptions">The storage options used for dashboard settings.</param>
     private static string ResolveDatabasePath(StorageOptions storageOptions)
     {
         var cs = storageOptions.Sqlite.ConnectionString;

@@ -11,6 +11,9 @@ namespace Wafish.Infrastructure.Performance;
 /// </summary>
 public sealed class LockFreeStatistics
 {
+    /// <summary>
+    /// Coordinates aligned counter operations for the gateway.
+    /// </summary>
     [StructLayout(LayoutKind.Explicit, Size = 128)]
     private struct AlignedCounter
     {
@@ -31,16 +34,28 @@ public sealed class LockFreeStatistics
     private readonly ConcurrentIntDictionary _routeCounts = new();
     private readonly ConcurrentIntDictionary _clusterCounts = new();
 
+    /// <summary>
+    /// Handles generate buckets.
+    /// </summary>
     private static int[] GenerateBuckets()
     {
         var buckets = new int[LatencyBucketCount];
-        for (int i = 0; i < LatencyBucketCount; i++)
+
+        for (var i = 0; i < LatencyBucketCount; i++)
         {
             buckets[i] = i == 0 ? 1000 : (1 << i) * 1000;
         }
+
         return buckets;
     }
 
+    /// <summary>
+    /// Records request for later reporting.
+    /// </summary>
+    /// <param name="statusCode">The HTTP status code for the response.</param>
+    /// <param name="latencyMicros">The latency micros used for lock free statistics.</param>
+    /// <param name="routeIdHash">The route ID hash used for lock free statistics.</param>
+    /// <param name="clusterIdHash">The cluster ID hash used for lock free statistics.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void RecordRequest(int statusCode, long latencyMicros, int routeIdHash, int clusterIdHash)
     {
@@ -70,11 +85,16 @@ public sealed class LockFreeStatistics
         }
     }
 
+    /// <summary>
+    /// Records latency for later reporting.
+    /// </summary>
+    /// <param name="latencyMicros">The latency micros used for lock free statistics.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void RecordLatency(long latencyMicros)
     {
-        int bucket = 0;
-        long micros = latencyMicros;
+        var bucket = 0;
+        var micros = latencyMicros;
+
         while (bucket < LatencyBucketCount - 1 && micros > BucketThresholds[bucket])
         {
             bucket++;
@@ -84,6 +104,9 @@ public sealed class LockFreeStatistics
         Interlocked.Increment(ref _latencyBuckets[bucket]);
     }
 
+    /// <summary>
+    /// Returns snapshot for the current operation.
+    /// </summary>
     public StatisticsSnapshot GetSnapshot()
     {
         var total = Interlocked.Read(ref _totalRequests.Value);
@@ -106,6 +129,9 @@ public sealed class LockFreeStatistics
         };
     }
 
+    /// <summary>
+    /// Resets lock free statistics so the next operation starts with fresh state.
+    /// </summary>
     public void Reset()
     {
         Interlocked.Exchange(ref _totalRequests.Value, 0);
@@ -119,27 +145,41 @@ public sealed class LockFreeStatistics
     }
 }
 
+/// <summary>
+/// Coordinates concurrent int dictionary operations for the gateway.
+/// </summary>
 public sealed class ConcurrentIntDictionary
 {
     private const int StripeCount = 16;
     private readonly Dictionary<int, long>[] _stripes;
     private readonly SpinLock[] _locks;
 
+    /// <summary>
+    /// Creates an instance of <see cref="ConcurrentIntDictionary"/> with the supplied inputs.
+    /// </summary>
     public ConcurrentIntDictionary()
     {
         _stripes = new Dictionary<int, long>[StripeCount];
         _locks = new SpinLock[StripeCount];
 
-        for (int i = 0; i < StripeCount; i++)
+        for (var i = 0; i < StripeCount; i++)
         {
             _stripes[i] = new Dictionary<int, long>();
             _locks[i] = new SpinLock(false);
         }
     }
 
+    /// <summary>
+    /// Returns stripe index for the current operation.
+    /// </summary>
+    /// <param name="key">The key used for concurrent int dictionary.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int GetStripeIndex(int key) => (key * 31) & (StripeCount - 1);
 
+    /// <summary>
+    /// Handles increment concurrent int dictionary.
+    /// </summary>
+    /// <param name="key">The key used for concurrent int dictionary.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Increment(int key)
     {
@@ -161,6 +201,10 @@ public sealed class ConcurrentIntDictionary
         }
     }
 
+    /// <summary>
+    /// Returns concurrent int dictionary for the current operation.
+    /// </summary>
+    /// <param name="key">The key used for concurrent int dictionary.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public long Get(int key)
     {
@@ -181,13 +225,17 @@ public sealed class ConcurrentIntDictionary
         }
     }
 
+    /// <summary>
+    /// Converts the supplied data to array.
+    /// </summary>
     public KeyValuePair<int, long>[] ToArray()
     {
         var result = new List<KeyValuePair<int, long>>();
 
-        for (int i = 0; i < StripeCount; i++)
+        for (var i = 0; i < StripeCount; i++)
         {
             var lockTaken = false;
+
             try
             {
                 _locks[i].Enter(ref lockTaken);
@@ -205,17 +253,25 @@ public sealed class ConcurrentIntDictionary
         return result.ToArray();
     }
 
+    /// <summary>
+    /// Returns top n for the current operation.
+    /// </summary>
+    /// <param name="n">The n used for concurrent int dictionary.</param>
     public KeyValuePair<int, long>[] GetTopN(int n)
     {
         var all = ToArray();
         return all.OrderByDescending(x => x.Value).Take(n).ToArray();
     }
 
+    /// <summary>
+    /// Clears the current concurrent int dictionary state.
+    /// </summary>
     public void Clear()
     {
-        for (int i = 0; i < StripeCount; i++)
+        for (var i = 0; i < StripeCount; i++)
         {
             var lockTaken = false;
+
             try
             {
                 _locks[i].Enter(ref lockTaken);
@@ -232,6 +288,9 @@ public sealed class ConcurrentIntDictionary
     }
 }
 
+/// <summary>
+/// Captures statistics state at a point in time.
+/// </summary>
 public readonly struct StatisticsSnapshot
 {
     public long TotalRequests { get; init; }

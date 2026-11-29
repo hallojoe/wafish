@@ -9,6 +9,7 @@ namespace Wafish.Services;
 /// </summary>
 internal sealed class DisableRegistrationApiMvcOptionsSetup : IConfigureOptions<MvcOptions>
 {
+    /// <inheritdoc/>
     public void Configure(MvcOptions options)
     {
         options.Conventions.Add(new DisableRegistrationApiConvention());

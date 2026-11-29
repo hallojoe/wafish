@@ -31,7 +31,7 @@ public class KestrelAutoConfigService
         // Check current listening status
         if (IsListeningOnAnyAddress(port))
         {
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Debug))
+            if (_logger.IsEnabled(LogLevel.Debug))
             {
                 _logger.LogDebug("Service already listening on all interfaces (port {Port})", port);
             }
@@ -63,6 +63,7 @@ public class KestrelAutoConfigService
     /// <summary>
     /// Check if any TCP listener is on 0.0.0.0:port.
     /// </summary>
+    /// <param name="port">The port used for kestrel auto config.</param>
     public static bool IsListeningOnAnyAddress(int port)
     {
         try

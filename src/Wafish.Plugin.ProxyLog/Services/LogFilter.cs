@@ -22,6 +22,12 @@ public sealed class LogFilter : ILogFilter
         ".html", ".htm", ".xml", ".txt"
     };
 
+    /// <summary>
+    /// Creates an instance of <see cref="LogFilter"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="options">The options that supply settings for log filter.</param>
+    /// <param name="runtimeSettings">The runtime settings used for log filter.</param>
+    /// <param name="sampler">The sampler used for log filter.</param>
     public LogFilter(
         IOptions<ProxyLogPluginOptions> options,
         ProxyLogRuntimeSettings runtimeSettings,
@@ -32,6 +38,7 @@ public sealed class LogFilter : ILogFilter
         _sampler = sampler;
     }
 
+    /// <inheritdoc/>
     public bool IsSkippedRequest(HttpContext context)
     {
         var path = context.Request.Path;
@@ -59,6 +66,7 @@ public sealed class LogFilter : ILogFilter
         return false;
     }
 
+    /// <inheritdoc/>
     public bool ShouldLog(HttpContext context, string? routeId)
     {
         var settings = _runtimeSettings.Current;

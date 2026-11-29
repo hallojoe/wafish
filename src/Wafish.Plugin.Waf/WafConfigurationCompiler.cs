@@ -6,11 +6,17 @@ using Yarp.ReverseProxy.Configuration;
 
 namespace Wafish.Plugin.Waf;
 
-/// <summary>Rejects invalid address rules while preparing a snapshot, before storage or activation.</summary>
+/// <summary>
+/// Rejects invalid address rules while preparing a snapshot, before storage or activation.
+/// </summary>
 public sealed class WafConfigurationCompiler : IRoutePluginCompiler
 {
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+
+    /// <inheritdoc/>
     public bool CanCompile(string pluginId) => pluginId.Equals("waf", StringComparison.OrdinalIgnoreCase);
+
+    /// <inheritdoc/>
     public CompiledRoutePlugin Compile(PluginBindingSnapshot binding, RouteConfig route)
     {
         var config = JsonSerializer.Deserialize<WafBindingOptions>(binding.ConfigJson, Json)

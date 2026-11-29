@@ -23,7 +23,7 @@ Log.Logger = new LoggerConfiguration()
 try
 {
     Log.Information("Starting SampleGateway with Serilog...");
-    
+
     var builder = WebApplication.CreateBuilder(args);
 
     // Replace default logger with Serilog
@@ -94,6 +94,7 @@ try
     Console.WriteLine("======================================================");
     Console.WriteLine("  Internal gateway is running");
     Console.WriteLine($"  Mode:               {depOptions.Mode}");
+
     foreach (var ep in depOptions.ResolvedEndpoints)
     {
         Console.WriteLine($"  Endpoint:           {ep.EndpointName} → {ep.IpAddress}:{ep.Port} ({ep.Role})");
@@ -111,7 +112,11 @@ try
     {
         var prefix = app.Services.GetRequiredService<IOptions<ReactUiOptions>>().Value.RoutePrefix;
         var dashboardUrl = OperatorUrl.Resolve(app.Urls, depOptions.ResolvedEndpoints, prefix);
-        if (dashboardUrl is null) return;
+        if (dashboardUrl is null)
+        {
+            return;
+        }
+
         Console.WriteLine($"  Dashboard:          {dashboardUrl}");
         if (app.Environment.IsDevelopment()
             && !app.Configuration.GetValue<bool>("Sample:Orchestrated")
@@ -125,7 +130,10 @@ try
                     UseShellExecute = true
                 });
             }
-            catch (Exception error) { Log.Warning(error, "Failed to open browser at {Url}", dashboardUrl); }
+            catch (Exception error)
+            {
+                Log.Warning(error, "Failed to open browser at {Url}", dashboardUrl);
+            }
         }
     });
 

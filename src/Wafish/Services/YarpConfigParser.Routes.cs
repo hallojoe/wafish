@@ -3,13 +3,19 @@ using Yarp.ReverseProxy.Configuration;
 
 namespace Wafish.Services;
 
-/// <summary>Route parsing methods for <see cref="YarpConfigParser"/>.</summary>
+/// <summary>
+/// Route parsing methods for <see cref="YarpConfigParser"/>.
+/// </summary>
 partial class YarpConfigParser
 {
-    /// <summary>Parse routes from configuration section.</summary>
+    /// <summary>
+    /// Parse routes from configuration section.
+    /// </summary>
+    /// <param name="section">The configuration section that contains the settings.</param>
     public static List<RouteConfig> ParseRoutes(IConfigurationSection section)
     {
         var routes = new List<RouteConfig>();
+
         foreach (var child in section.GetChildren())
         {
             var transforms = ParseTransforms(child.GetSection("Transforms"));
@@ -27,9 +33,14 @@ partial class YarpConfigParser
                 Transforms = transforms
             });
         }
+
         return routes;
     }
 
+    /// <summary>
+    /// Reads the supplied input as match.
+    /// </summary>
+    /// <param name="section">The configuration section that contains the settings.</param>
     private static RouteMatch? ParseMatch(IConfigurationSection section)
     {
         if (!section.Exists())
@@ -64,6 +75,10 @@ partial class YarpConfigParser
         };
     }
 
+    /// <summary>
+    /// Reads the supplied input as route headers.
+    /// </summary>
+    /// <param name="section">The configuration section that contains the settings.</param>
     private static List<RouteHeader>? ParseRouteHeaders(IConfigurationSection section)
     {
         if (!section.Exists())
@@ -72,6 +87,7 @@ partial class YarpConfigParser
         }
 
         var list = new List<RouteHeader>();
+
         foreach (var child in section.GetChildren())
         {
             var values = child.GetSection("Values").GetChildren()
@@ -87,9 +103,14 @@ partial class YarpConfigParser
                 IsCaseSensitive = child["IsCaseSensitive"] is { Length: > 0 } cs && bool.TryParse(cs, out var b) ? b : false
             });
         }
+
         return list.Count > 0 ? list : null;
     }
 
+    /// <summary>
+    /// Reads the supplied input as route query parameters.
+    /// </summary>
+    /// <param name="section">The configuration section that contains the settings.</param>
     private static List<RouteQueryParameter>? ParseRouteQueryParameters(IConfigurationSection section)
     {
         if (!section.Exists())
@@ -98,6 +119,7 @@ partial class YarpConfigParser
         }
 
         var list = new List<RouteQueryParameter>();
+
         foreach (var child in section.GetChildren())
         {
             var values = child.GetSection("Values").GetChildren()
@@ -113,6 +135,7 @@ partial class YarpConfigParser
                 IsCaseSensitive = child["IsCaseSensitive"] is { Length: > 0 } cs && bool.TryParse(cs, out var b) ? b : false
             });
         }
+
         return list.Count > 0 ? list : null;
     }
 
@@ -124,6 +147,10 @@ partial class YarpConfigParser
         "X-Forwarded"
     };
 
+    /// <summary>
+    /// Reads the supplied input as transforms.
+    /// </summary>
+    /// <param name="section">The configuration section that contains the settings.</param>
     private static List<Dictionary<string, string>>? ParseTransforms(IConfigurationSection section)
     {
         if (!section.Exists())
@@ -132,9 +159,11 @@ partial class YarpConfigParser
         }
 
         var list = new List<Dictionary<string, string>>();
+
         foreach (var t in section.GetChildren())
         {
             var dict = new Dictionary<string, string>();
+
             foreach (var entry in t.GetChildren())
             {
                 if (entry.Value == null)
@@ -151,17 +180,21 @@ partial class YarpConfigParser
                     dict[entry.Key] = entry.Value;
                 }
             }
+
             if (dict.Count > 0)
             {
                 list.Add(dict);
             }
         }
+
         return list.Count > 0 ? list : null;
     }
 
     /// <summary>
     /// Convert appsettings.json-style descriptive transform values to the API/InMemory enum values.
     /// </summary>
+    /// <param name="key">The key used for YARP config parser.</param>
+    /// <param name="value">The value used for YARP config parser.</param>
     private static string MapTransformToApi(string key, string value)
     {
         if (string.Equals(key, "X-Forwarded", StringComparison.OrdinalIgnoreCase))

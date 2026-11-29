@@ -24,6 +24,9 @@ public class AIOptions
     public bool IsConfigured => Enabled && !string.IsNullOrWhiteSpace(ApiKey) && !string.IsNullOrWhiteSpace(ChatModel);
 }
 
+/// <summary>
+/// Holds the settings that control AI fallback.
+/// </summary>
 public class AIFallbackOptions
 {
     public bool Enabled { get; set; }
@@ -33,13 +36,18 @@ public class AIFallbackOptions
     public string Model { get; set; } = "";
 }
 
+/// <summary>
+/// Holds the settings that control MCP server.
+/// </summary>
 public class McpServerOptions
 {
     public bool Enabled { get; set; }
     public int Port { get; set; } = 8090;
 }
 
-/// <summary>Provider preset metadata for the settings UI dropdown.</summary>
+/// <summary>
+/// Provider preset metadata for the settings UI dropdown.
+/// </summary>
 public static class AIProviderPresets
 {
     public static readonly Dictionary<string, (string BaseUrl, string DefaultModel, string Label)> Presets = new()
@@ -54,6 +62,10 @@ public static class AIProviderPresets
         ["custom"] = ("", "", "Custom"),
     };
 
+    /// <summary>
+    /// Returns AI provider presets for the current operation.
+    /// </summary>
+    /// <param name="provider">The provider used for AI provider presets.</param>
     public static (string BaseUrl, string DefaultModel, string Label) Get(string provider)
         => Presets.TryGetValue(provider, out var p) ? p : Presets["custom"];
 }

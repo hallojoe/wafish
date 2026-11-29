@@ -21,6 +21,7 @@ public sealed class PathTraversalRuleChecker : IWafRuleChecker
         RegexOptions.Compiled,
         TimeSpan.FromMilliseconds(50));
 
+    /// <inheritdoc/>
     public WafCheckResult Check(WafCheckContext context)
     {
         if (!context.Options.EnablePathTraversalDetection)

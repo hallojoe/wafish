@@ -21,6 +21,12 @@ internal sealed class TrafficBroadcastService : BackgroundService
     private readonly TimeSpan _windowDuration = TimeSpan.FromSeconds(60);
     private readonly TimeSpan _broadcastInterval = TimeSpan.FromSeconds(2);
 
+    /// <summary>
+    /// Creates an instance of <see cref="TrafficBroadcastService"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="hubContext">The hub context used for traffic broadcast.</param>
+    /// <param name="logStore">The log store used for traffic broadcast.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public TrafficBroadcastService(
         IHubContext<TrafficHub> hubContext,
         IProxyLogStore logStore,
@@ -31,9 +37,13 @@ internal sealed class TrafficBroadcastService : BackgroundService
         _logger = logger;
     }
 
+    /// <summary>
+    /// Runs the pending traffic broadcast work and reports the result.
+    /// </summary>
+    /// <param name="stoppingToken">A token that cancels the operation.</param>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Debug))
+        if (_logger.IsEnabled(LogLevel.Debug))
         {
             _logger.LogDebug(
                 "TrafficBroadcastService started — broadcasting every {Interval}s",
@@ -58,6 +68,10 @@ internal sealed class TrafficBroadcastService : BackgroundService
         }
     }
 
+    /// <summary>
+    /// Handles collect and broadcast.
+    /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async Task CollectAndBroadcastAsync(CancellationToken ct)
     {
         var snapshot = _logStore.GetRecent(500);
@@ -118,7 +132,7 @@ internal sealed class TrafficBroadcastService : BackgroundService
                 double avgLatency = m.LatencyCount > 0
                     ? Math.Round(m.LatencySum / m.LatencyCount, 1)
                     : 0;
-                double rps = Math.Round(m.TotalRequests / _windowDuration.TotalSeconds, 2);
+                var rps = Math.Round(m.TotalRequests / _windowDuration.TotalSeconds, 2);
                 return new RealTimeTrafficData
                 {
                     RouteId = m.RouteId,
@@ -147,6 +161,9 @@ internal sealed class TrafficBroadcastService : BackgroundService
         }
     }
 
+    /// <summary>
+    /// Coordinates route metrics operations for gateway administration.
+    /// </summary>
     private class RouteMetrics
     {
         public string RouteId { get; init; } = "";

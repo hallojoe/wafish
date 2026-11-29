@@ -28,12 +28,14 @@ internal static class PooledStringBuilder
             _cachedInstance = null;
             return sb;
         }
+
         return new StringBuilder(InitialCapacity);
     }
 
     /// <summary>
     /// Returns a StringBuilder to the pool after extracting its string value.
     /// </summary>
+    /// <param name="sb">The sb used for pooled string builder.</param>
     public static string ToStringAndReturn(StringBuilder sb)
     {
         var result = sb.ToString();
@@ -45,6 +47,7 @@ internal static class PooledStringBuilder
     /// Returns a StringBuilder to the pool for reuse.
     /// Clears the contents and checks capacity before caching.
     /// </summary>
+    /// <param name="sb">The sb used for pooled string builder.</param>
     public static void Return(StringBuilder sb)
     {
         // Clear and check capacity
@@ -65,6 +68,10 @@ internal static class StringBuilderExtensions
     /// <summary>
     /// Appends a key-value pair with separator efficiently.
     /// </summary>
+    /// <param name="sb">The sb extended by this method.</param>
+    /// <param name="key">The key used for string builder.</param>
+    /// <param name="value">The value used for string builder.</param>
+    /// <param name="separator">The separator used for string builder.</param>
     public static StringBuilder AppendKeyValue(this StringBuilder sb, string key, string? value, string separator = ", ")
     {
         if (sb.Length > 0)
@@ -79,6 +86,10 @@ internal static class StringBuilderExtensions
     /// <summary>
     /// Appends a query string parameter.
     /// </summary>
+    /// <param name="sb">The sb extended by this method.</param>
+    /// <param name="key">The key used for string builder.</param>
+    /// <param name="value">The value used for string builder.</param>
+    /// <param name="isFirst">The is first used for string builder.</param>
     public static StringBuilder AppendQueryParam(this StringBuilder sb, string key, string? value, bool isFirst = false)
     {
         if (!isFirst)
@@ -93,6 +104,10 @@ internal static class StringBuilderExtensions
     /// <summary>
     /// Appends a JSON property name and value.
     /// </summary>
+    /// <param name="sb">The sb extended by this method.</param>
+    /// <param name="name">The name used for string builder.</param>
+    /// <param name="value">The value used for string builder.</param>
+    /// <param name="isFirst">The is first used for string builder.</param>
     public static StringBuilder AppendJsonProperty(this StringBuilder sb, string name, string? value, bool isFirst = false)
     {
         if (!isFirst)

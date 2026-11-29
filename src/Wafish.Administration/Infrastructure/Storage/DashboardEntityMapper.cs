@@ -19,6 +19,11 @@ internal static class DashboardEntityMapper
 
     #region ConfigSnapshot
 
+    /// <summary>
+    /// Converts the supplied data to entity.
+    /// </summary>
+    /// <param name="snapshot">The snapshot extended by this method.</param>
+    /// <param name="createdBy">The optional created by for this operation.</param>
     public static ConfigHistoryEntity ToEntity(this ConfigSnapshot snapshot, string? createdBy = null) => new()
     {
         VersionId = snapshot.VersionId,
@@ -29,6 +34,10 @@ internal static class DashboardEntityMapper
         CreatedAt = snapshot.Timestamp
     };
 
+    /// <summary>
+    /// Converts the supplied data to config snapshot.
+    /// </summary>
+    /// <param name="entity">The entity extended by this method.</param>
     public static ConfigSnapshot ToConfigSnapshot(this ConfigHistoryEntity entity) => new()
     {
         VersionId = entity.VersionId,
@@ -38,6 +47,10 @@ internal static class DashboardEntityMapper
         Timestamp = entity.CreatedAt
     };
 
+    /// <summary>
+    /// Converts the supplied data to config snapshots.
+    /// </summary>
+    /// <param name="entities">The entities extended by this method.</param>
     public static List<ConfigSnapshot> ToConfigSnapshots(this IEnumerable<ConfigHistoryEntity> entities)
         => entities.Select(e => e.ToConfigSnapshot()).ToList();
 

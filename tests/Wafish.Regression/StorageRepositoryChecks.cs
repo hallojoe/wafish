@@ -6,8 +6,15 @@ using Wafish.Storage.Entities;
 using Wafish.Storage.Abstractions.Storage.Entities;
 using Wafish.Storage.Sqlite;
 
+/// <summary>
+/// Verifies storage repository behavior in the regression runner.
+/// </summary>
 internal static class StorageRepositoryChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for storage repository.
+    /// </summary>
+    /// <param name="run">The run used for storage repository.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
         await run("Logging: persistence starts once, writes batches, and stops without losing entries", async () =>
@@ -18,22 +25,29 @@ internal static class StorageRepositoryChecks
             var writer = new Wafish.Plugin.ProxyLog.Services.SqliteProxyLogWriter(db.Get<IProxyLogRepository>(), Microsoft.Extensions.Logging.Abstractions.NullLogger<Wafish.Plugin.ProxyLog.Services.SqliteProxyLogWriter>.Instance);
             var logger = new EnabledLogger<Wafish.Plugin.ProxyLog.Services.AsyncLogPersistenceService>();
             var service = new Wafish.Plugin.ProxyLog.Services.AsyncLogPersistenceService(store, writer, settings, null!, logger);
+
             for (var i = 0; i < 100; i++)
             {
                 store.Add(new() { Timestamp = DateTime.Now, EventType = Wafish.Plugin.ProxyLog.Models.LogEventType.ProxyResponse, Level = "Information", RouteId = "lifecycle", StatusCode = 200 });
             }
 
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
             try
             {
                 await service.StartResourceAsync(timeout.Token);
                 await service.StartResourceAsync(timeout.Token);
+
                 while (service.WrittenCount < 100)
                 {
                     await Task.Delay(10, timeout.Token);
                 }
             }
-            finally { await service.StopResourceAsync(timeout.Token); }
+            finally
+            {
+                await service.StopResourceAsync(timeout.Token);
+            }
+
             await service.StopResourceAsync(timeout.Token);
             Check((await db.Get<IProxyLogRepository>().SearchAsync(1, 200, routeId: "lifecycle")).TotalCount == 100, "Persistence lost or duplicated a batch.");
             Check(logger.Messages.Count(m => m.Contains("starting:", StringComparison.Ordinal)) == 1, "Idempotent start created multiple consumers.");
@@ -78,11 +92,16 @@ internal static class StorageRepositoryChecks
             Check(await routes.GetRouteAsync("' OR 1=1 --") is null, "Route lookup accepted SQL injection.");
             Check((await routes.GetRoutesByClusterAsync("other")).Count == 2, "Cluster filter lost routes.");
             var rejected = false;
+
             try
             {
                 await routes.SaveRoutesAsync([new() { RouteId = "rollback", ClusterId = "other" }, new() { RouteId = null!, ClusterId = "other" }]);
             }
-            catch (Exception ex) when (ex is SqliteException or InvalidOperationException) { rejected = true; }
+            catch (Exception ex) when (ex is SqliteException or InvalidOperationException)
+            {
+                rejected = true;
+            }
+
             Check(rejected, "Invalid batch was accepted.");
             Check(await routes.GetRouteAsync("rollback") is null, "Failed batch left partial rows.");
             await routes.DeleteRouteAsync("two");
@@ -132,8 +151,16 @@ internal static class StorageRepositoryChecks
             await using var db = new Database();
             using var cancelled = new CancellationTokenSource();
             cancelled.Cancel();
-            try { await db.Get<SqliteConnectionFactory>().CreateConnectionAsync(cancelled.Token); throw new InvalidOperationException("Cancellation was ignored."); }
-            catch (OperationCanceledException) { }
+
+            try
+            {
+                await db.Get<SqliteConnectionFactory>().CreateConnectionAsync(cancelled.Token);
+                throw new InvalidOperationException("Cancellation was ignored.");
+            }
+            catch (OperationCanceledException)
+            {
+            }
+
             Check(!File.Exists(db.Path), "Cancelled initialization created a database.");
             await using var connection = await db.Get<SqliteConnectionFactory>().CreateConnectionAsync();
             await connection.OpenAsync();
@@ -196,6 +223,7 @@ internal static class StorageRepositoryChecks
             var loaded = await settings.LoadAsync();
             Check(loaded.Platforms["custom"][0].Secret == "local-secret" && loaded.PlatformEvents["custom"].Single() == "deleted" && loaded.TimeoutSeconds == 5, "Webhook settings mapping failed.");
             var history = db.Get<IWebhookDeliveryRecordRepository>();
+
             for (var i = 0; i < 3; i++)
             {
                 await history.AddAsync(new() { Platform = "custom", EventType = "created", Target = i.ToString(), Success = i != 1, HttpStatusCode = i == 1 ? 500 : 200, Error = i == 1 ? "failed" : null, DurationMs = 10, CreatedAt = DateTime.Now.AddSeconds(i) }, maxRecords: 2);
@@ -211,6 +239,7 @@ internal static class StorageRepositoryChecks
         {
             await using var db = new Database();
             var history = db.Get<IConfigHistoryRepository>();
+
             for (var i = 0; i < 3; i++)
             {
                 await history.SaveConfigHistoryAsync(new() { VersionId = "v" + i, Description = "revision'" + i, CreatedBy = "tester", ClientIp = "127.0.0.1", ConfigData = "{}", DiffData = "[]", CreatedAt = DateTime.Now.AddSeconds(i) });
@@ -225,6 +254,7 @@ internal static class StorageRepositoryChecks
             await history.ClearConfigHistoryAsync();
             Check((await history.GetConfigHistoryListAsync()).Count == 0, "History clear failed.");
             var audits = db.Get<IAuditLogRepository>();
+
             for (var i = 0; i < 3; i++)
             {
                 await audits.SaveAuditLogAsync(new() { Id = "a" + i, Action = "update", Target = i == 0 ? "other" : "quoted'target", TargetType = "route", TargetUid = "uid", Operator = "tester", BeforeData = "{}", AfterData = "{}", Success = i != 1, ErrorMessage = i == 1 ? "failed" : null, Timestamp = DateTime.Now.AddSeconds(i) });
@@ -281,6 +311,11 @@ internal static class StorageRepositoryChecks
         });
     }
 
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="condition">The condition that must be true for the check to pass.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
     private static void Check(bool condition, string message)
     {
         if (!condition)
@@ -289,18 +324,48 @@ internal static class StorageRepositoryChecks
         }
     }
 
+    /// <summary>
+    /// Coordinates enabled logger operations for the test host.
+    /// </summary>
     private sealed class EnabledLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
     {
         public System.Collections.Concurrent.ConcurrentQueue<string> Messages { get; } = new();
+
+        /// <summary>
+        /// Checks whether the current value is enabled.
+        /// </summary>
+        /// <param name="level">The level used for enabled logger.</param>
         public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel level) => level != Microsoft.Extensions.Logging.LogLevel.None;
+
+        /// <inheritdoc/>
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        /// <summary>
+        /// Records enabled logger through the host logger.
+        /// </summary>
+        /// <param name="level">The level used for enabled logger.</param>
+        /// <param name="id">The ID used for enabled logger.</param>
+        /// <param name="state">The state used for enabled logger.</param>
+        /// <param name="error">The exception associated with the error.</param>
+        /// <param name="formatter">The formatter used for enabled logger.</param>
         public void Log<TState>(Microsoft.Extensions.Logging.LogLevel level, Microsoft.Extensions.Logging.EventId id, TState state, Exception? error, Func<TState, Exception?, string> formatter) => Messages.Enqueue(formatter(state, error));
     }
 
+    /// <summary>
+    /// Creates webhook client instances for callers.
+    /// </summary>
     private sealed class WebhookClientFactory : HttpMessageHandler, IHttpClientFactory
     {
         public Uri? LastUri { get; private set; }
+
+        /// <inheritdoc/>
         public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+
+        /// <summary>
+        /// Sends webhook client factory to its target.
+        /// </summary>
+        /// <param name="request">The outgoing HTTP request and its headers.</param>
+        /// <param name="cancellationToken">A token that cancels the operation.</param>
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             LastUri = request.RequestUri;
@@ -308,11 +373,17 @@ internal static class StorageRepositoryChecks
         }
     }
 
+    /// <summary>
+    /// Coordinates database operations for the test host.
+    /// </summary>
     internal sealed class Database : IAsyncDisposable
     {
         public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wafish-repository-" + Guid.NewGuid().ToString("N") + ".db");
         private readonly ServiceProvider _provider;
 
+        /// <summary>
+        /// Creates an instance of <see cref="Database"/> with the supplied inputs.
+        /// </summary>
         public Database()
         {
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
@@ -327,11 +398,16 @@ internal static class StorageRepositoryChecks
 
         public IServiceProvider Services => _provider;
 
+        /// <summary>
+        /// Returns database for the current operation.
+        /// </summary>
         public T Get<T>() where T : notnull => _provider.GetRequiredService<T>();
 
+        /// <inheritdoc/>
         public async ValueTask DisposeAsync()
         {
             await _provider.DisposeAsync();
+
             foreach (var suffix in new[] { "", "-wal", "-shm" })
             {
                 File.Delete(Path + suffix);

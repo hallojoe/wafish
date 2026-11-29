@@ -11,8 +11,17 @@ using Microsoft.Extensions.Options;
 using Wafish.Dashboard.Infrastructure;
 using Wafish.Dashboard.Infrastructure.Auth;
 
+/// <summary>
+/// Verifies session lifecycle behavior in the regression runner.
+/// </summary>
 internal static class SessionLifecycleChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for session lifecycle.
+    /// </summary>
+    /// <param name="run">The run used for session lifecycle.</param>
+    /// <param name="start">The start used for session lifecycle.</param>
+    /// <param name="password">The password used for session lifecycle.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run,
         Func<string, Action<IServiceCollection>, Task<WebApplication>> start, string password)
     {
@@ -26,8 +35,12 @@ internal static class SessionLifecycleChecks
             var lifetime = store.Lifetime(one);
             store.Revoke(one);
             Require(!store.IsActive(one) && lifetime.IsCancellationRequested && store.IsActive(two), "Revocation affected the wrong session.");
-            store.Revoke(one); store.Revoke(null);
-            for (var i = 1; i < DashboardSessionStore.Capacity; i++) Require(store.TryCreate("admin", password, generation, out _), "Premature session capacity rejection.");
+            store.Revoke(one);
+            store.Revoke(null);
+
+            for (var i = 1; i < DashboardSessionStore.Capacity; i++)
+                Require(store.TryCreate("admin", password, generation, out _), "Premature session capacity rejection.");
+
             Require(!store.TryCreate("admin", password, generation, out _), "Unbounded session registry.");
             clock.Advance(TimeSpan.FromHours(8));
             Require(!store.IsActive(two), "Expired session remained active.");
@@ -55,12 +68,15 @@ internal static class SessionLifecycleChecks
                 using var firstHub = await Connect(client.BaseAddress!, "overview", first);
                 using var peerHub = await Connect(client.BaseAddress!, "traffic", peer);
                 client.DefaultRequestHeaders.Authorization = new("Bearer", first);
-                using (var response = await client.PostAsync("/ops/logout", null)) Require(response.IsSuccessStatusCode, "Sign-out failed.");
+                using (var response = await client.PostAsync("/ops/logout", null))
+                    Require(response.IsSuccessStatusCode, "Sign-out failed.");
                 await Closed(firstHub);
                 await Rejected(client, first);
                 client.DefaultRequestHeaders.Authorization = new("Bearer", peer);
-                using (var response = await client.GetAsync("/ops/api/info")) Require(response.IsSuccessStatusCode, "Sign-out revoked another session.");
+                using (var response = await client.GetAsync("/ops/api/info"))
+                    Require(response.IsSuccessStatusCode, "Sign-out revoked another session.");
                 var secret = TotpHelper.GenerateSecret();
+
                 try
                 {
                     using (var response = await client.PostAsJsonAsync("/ops/api/2fa/verify", new { secret, code = TotpHelper.GenerateCode(secret) }))
@@ -75,7 +91,8 @@ internal static class SessionLifecycleChecks
                     }
                     var secured = await Login(client, password, TotpHelper.GenerateCode(secret));
                     client.DefaultRequestHeaders.Authorization = new("Bearer", secured);
-                    using (var response = await client.PostAsync("/ops/api/2fa/disable", null)) Require(response.IsSuccessStatusCode, "Two-factor disable failed.");
+                    using (var response = await client.PostAsync("/ops/api/2fa/disable", null))
+                        Require(response.IsSuccessStatusCode, "Two-factor disable failed.");
                     await Rejected(client, secured);
                     client.DefaultRequestHeaders.Authorization = null;
                     var expiring = await Login(client, password);
@@ -88,7 +105,14 @@ internal static class SessionLifecycleChecks
                     using var valid = await client.GetAsync("/ops/api/info");
                     Require(valid.IsSuccessStatusCode, "Expired session prevented a fresh login.");
                 }
-                finally { if (File.Exists(auth.TwoFactorStatePath)) File.Delete(auth.TwoFactorStatePath); }
+                finally
+                {
+                    if (File.Exists(auth.TwoFactorStatePath))
+                    {
+                        File.Delete(auth.TwoFactorStatePath);
+                    }
+                }
+
                 await host.StopAsync();
             });
         }
@@ -108,8 +132,10 @@ internal static class SessionLifecycleChecks
                 auth.ApiKey = auth.JwtPassword = password + "-rotated";
                 clock.Advance(TimeSpan.FromSeconds(2));
                 await Closed(hub);
-                using (var response = await client.GetAsync("/ops/api/info")) Require(response.StatusCode == HttpStatusCode.Unauthorized, "Rotated credential still works.");
-                using (var response = await client.PostAsync("/ops/hubs/overview/negotiate?negotiateVersion=1", null)) Require(response.StatusCode == HttpStatusCode.Unauthorized, "Old credential opened another hub.");
+                using (var response = await client.GetAsync("/ops/api/info"))
+                    Require(response.StatusCode == HttpStatusCode.Unauthorized, "Rotated credential still works.");
+                using (var response = await client.PostAsync("/ops/hubs/overview/negotiate?negotiateVersion=1", null))
+                    Require(response.StatusCode == HttpStatusCode.Unauthorized, "Old credential opened another hub.");
                 client.DefaultRequestHeaders.Remove(header);
                 client.DefaultRequestHeaders.Add(header, mode == "ApiKey" ? auth.ApiKey : "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("admin:" + auth.JwtPassword)));
                 using var valid = await client.GetAsync("/ops/api/info");
@@ -118,12 +144,25 @@ internal static class SessionLifecycleChecks
             });
         }
     }
+
+    /// <summary>
+    /// Handles login session lifecycle.
+    /// </summary>
+    /// <param name="client">The HTTP client used to send requests.</param>
+    /// <param name="password">The password used for session lifecycle.</param>
+    /// <param name="twoFactorCode">The optional two factor code for this operation.</param>
     private static async Task<string> Login(HttpClient client, string password, string? twoFactorCode = null)
     {
         using var response = await client.PostAsJsonAsync("/ops/login", new { username = "admin", password, twoFactorCode });
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         return body.RootElement.GetProperty("token").GetString()!;
     }
+
+    /// <summary>
+    /// Handles rejected session lifecycle.
+    /// </summary>
+    /// <param name="client">The HTTP client used to send requests.</param>
+    /// <param name="token">The token used for session lifecycle.</param>
     private static async Task Rejected(HttpClient client, string token)
     {
         await Task.WhenAll(Enumerable.Range(0, 8).Select(async i =>
@@ -135,13 +174,35 @@ internal static class SessionLifecycleChecks
             Require(response.StatusCode == HttpStatusCode.Unauthorized, "Revoked or expired session retained API/hub access.");
         }));
     }
+
+    /// <summary>
+    /// Handles client session lifecycle.
+    /// </summary>
+    /// <param name="host">The host used for session lifecycle.</param>
     private static HttpClient Client(WebApplication host) => new(new HttpClientHandler { UseCookies = false })
     { BaseAddress = new Uri(host.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single()), Timeout = TimeSpan.FromSeconds(10) };
+
+    /// <summary>
+    /// Handles connect session lifecycle.
+    /// </summary>
+    /// <param name="address">The address used for session lifecycle.</param>
+    /// <param name="hub">The hub used for session lifecycle.</param>
+    /// <param name="token">The token used for session lifecycle.</param>
+    /// <param name="header">The optional header for this operation.</param>
+    /// <param name="value">The optional value for this operation.</param>
     internal static async Task<ClientWebSocket> Connect(Uri address, string hub, string? token, string? header = null, string? value = null)
     {
         var socket = new ClientWebSocket();
-        if (token != null) socket.Options.SetRequestHeader("Authorization", "Bearer " + token);
-        if (header != null) socket.Options.SetRequestHeader(header, value!);
+        if (token != null)
+        {
+            socket.Options.SetRequestHeader("Authorization", "Bearer " + token);
+        }
+
+        if (header != null)
+        {
+            socket.Options.SetRequestHeader(header, value!);
+        }
+
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -152,22 +213,51 @@ internal static class SessionLifecycleChecks
             Require(Encoding.UTF8.GetString(buffer, 0, result.Count).Contains("{}"), "Hub handshake failed.");
             return socket;
         }
-        catch { socket.Dispose(); throw; }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
     }
+
+    /// <summary>
+    /// Handles closed session lifecycle.
+    /// </summary>
+    /// <param name="socket">The socket used for session lifecycle.</param>
     internal static async Task Closed(ClientWebSocket socket)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var buffer = new byte[4096];
+
         try
         {
             while (socket.State == WebSocketState.Open)
             {
                 var result = await socket.ReceiveAsync(buffer, timeout.Token);
-                if (result.MessageType == WebSocketMessageType.Close) return;
+                if (result.MessageType == WebSocketMessageType.Close)
+                {
+                    return;
+                }
             }
         }
-        catch (WebSocketException) { return; }
+        catch (WebSocketException)
+        {
+            return;
+        }
+
         Require(socket.State != WebSocketState.Open, "Revoked connection stayed open.");
     }
-    private static void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
+
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="condition">The condition that must be true for the check to pass.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
+    private static void Require(bool condition, string message)
+    {
+        if (!condition)
+        {
+            throw new InvalidOperationException(message);
+        }
+    }
 }

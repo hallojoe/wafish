@@ -8,15 +8,26 @@ namespace Wafish.Storage.Sqlite.Migrations;
 /// </summary>
 public interface ISchemaMigration
 {
-    /// <summary>Numeric version — migrations are applied in ascending order.</summary>
+    /// <summary>
+    /// Numeric version — migrations are applied in ascending order.
+    /// </summary>
     int Version { get; }
 
-    /// <summary>Unique migration identifier (used in schema_migrations.id).</summary>
+    /// <summary>
+    /// Unique migration identifier (used in schema_migrations.id).
+    /// </summary>
     string Id { get; }
 
-    /// <summary>Human-readable description of this migration.</summary>
+    /// <summary>
+    /// Human-readable description of this migration.
+    /// </summary>
     string Description { get; }
 
-    /// <summary>Execute the migration DDL/DML inside the provided transaction.</summary>
+    /// <summary>
+    /// Execute the migration DDL/DML inside the provided transaction.
+    /// </summary>
+    /// <param name="conn">The open database connection used for this operation.</param>
+    /// <param name="transaction">The transaction that owns the database changes.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     Task UpAsync(SqliteConnection conn, SqliteTransaction transaction, CancellationToken ct);
 }

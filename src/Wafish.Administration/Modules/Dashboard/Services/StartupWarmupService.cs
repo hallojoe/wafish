@@ -18,13 +18,21 @@ public sealed class StartupWarmupService : IHostedService
     private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<StartupWarmupService> _logger;
 
+    /// <summary>
+    /// Creates an instance of <see cref="StartupWarmupService"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="serviceProvider">The service provider used to resolve dependencies.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public StartupWarmupService(IServiceProvider serviceProvider, ILogger<StartupWarmupService> logger)
     {
         _serviceProvider = serviceProvider;
         _logger = logger;
     }
 
-    /// <summary>Runs all warmup tasks in parallel to eliminate cold-start latency.</summary>
+    /// <summary>
+    /// Runs all warmup tasks in parallel to eliminate cold-start latency.
+    /// </summary>
+    /// <param name="ct">A token that cancels the startup.</param>
     public async Task StartAsync(CancellationToken ct)
     {
         var sw = Stopwatch.StartNew();
@@ -34,19 +42,32 @@ public sealed class StartupWarmupService : IHostedService
         tasks.Add(WarmupQueryCacheAsync(ct));
         tasks.Add(WarmupProxyLogStoreAsync(ct));
 
-        try { await Task.WhenAll(tasks); }
-        catch (Exception ex) { _logger.LogWarning(ex, "Some warmup tasks failed - application will continue"); }
+        try
+        {
+            await Task.WhenAll(tasks);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Some warmup tasks failed - application will continue");
+        }
 
         sw.Stop();
-        if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+        if (_logger.IsEnabled(LogLevel.Information))
         {
             _logger.LogInformation("Application warmup completed in {ElapsedMs}ms", sw.ElapsedMilliseconds);
         }
     }
 
-    /// <summary>Stops the warmup service (no-op).</summary>
+    /// <summary>
+    /// Stops the warmup service (no-op).
+    /// </summary>
+    /// <param name="ct">A token that cancels the shutdown.</param>
     public Task StopAsync(CancellationToken ct) => Task.CompletedTask;
 
+    /// <summary>
+    /// Prepares repository before it serves normal requests.
+    /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async Task WarmupRepositoryAsync(CancellationToken ct)
     {
         try
@@ -73,7 +94,10 @@ public sealed class StartupWarmupService : IHostedService
         }
     }
 
-    /// <summary>Warms up dashboard query cache entries.</summary>
+    /// <summary>
+    /// Warms up dashboard query cache entries.
+    /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async Task WarmupQueryCacheAsync(CancellationToken ct)
     {
         try
@@ -95,6 +119,10 @@ public sealed class StartupWarmupService : IHostedService
         }
     }
 
+    /// <summary>
+    /// Prepares proxy log store before it serves normal requests.
+    /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async Task WarmupProxyLogStoreAsync(CancellationToken ct)
     {
         try
@@ -105,7 +133,7 @@ public sealed class StartupWarmupService : IHostedService
             if (logStore != null)
             {
                 var snapshot = logStore.GetRecent(10);
-                if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Debug))
+                if (_logger.IsEnabled(LogLevel.Debug))
                 {
                     _logger.LogDebug("ProxyLogStore warmup done ({Count} entries)", snapshot.Entries.Count);
                 }

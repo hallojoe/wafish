@@ -8,12 +8,22 @@ using Yarp.ReverseProxy.Model;
 
 namespace Wafish.Plugin.Cache;
 
+/// <summary>
+/// Reuses eligible public responses within the active configuration generation.
+/// </summary>
+/// <param name="next">The next component in the HTTP request pipeline.</param>
+/// <param name="cache">The shared cache that owns entries and reserves capture memory.</param>
+/// <param name="plans">The provider of the cache policy pinned to the current request.</param>
 public sealed class ResponseCacheMiddleware(RequestDelegate next, ResponseCacheStore cache, GatewayPluginExecutionPlanProvider plans)
 {
     // Operational headers do not select a representation. Responses that Vary on these bypass storage.
     private static readonly HashSet<string> ExcludedKeyHeaders = new(StringComparer.OrdinalIgnoreCase)
         { "Cache-Control", "Pragma", "X-Request-Id", "traceparent", "tracestate", "baggage" };
 
+    /// <summary>
+    /// Serves an eligible cache hit or forwards the request and captures a cacheable response.
+    /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
     public async Task InvokeAsync(HttpContext context)
     {
         var request = context.Request;
@@ -25,14 +35,21 @@ public sealed class ResponseCacheMiddleware(RequestDelegate next, ResponseCacheS
             request.Headers.ContainsKey("Authorization") || request.Headers.ContainsKey("Cookie") ||
             request.Headers.ContainsKey("Range") || request.Headers.Keys.Any(h => h.StartsWith("If-", StringComparison.OrdinalIgnoreCase)) ||
             !plan.ResponseCacheByRoute.TryGetValue(routeId, out var config) || !config.Enabled)
-        { await next(context); return; }
+        {
+            await next(context);
+            return;
+        }
 
         CacheControlHeaderValue? requestControl = null;
         if (request.Headers.ContainsKey("Cache-Control") && !CacheControlHeaderValue.TryParse(request.Headers.CacheControl.ToString(), out requestControl))
-        { await next(context); return; }
+        {
+            await next(context);
+            return;
+        }
         if (requestControl is { NoCache: true } or { NoStore: true } || requestControl?.MaxAge == TimeSpan.Zero ||
             request.Headers.Pragma.ToString().Contains("no-cache", StringComparison.OrdinalIgnoreCase))
-        { if (requestControl?.OnlyIfCached == true)
+        {
+            if (requestControl?.OnlyIfCached == true)
             {
                 context.Response.StatusCode = 504;
             }
@@ -40,36 +57,76 @@ public sealed class ResponseCacheMiddleware(RequestDelegate next, ResponseCacheS
             {
                 await next(context);
             }
-            return; }
+            return;
+        }
 
+        // Include the configuration generation and request headers so unrelated requests cannot share a response.
         var key = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
-            plan.SnapshotVersion, routeId, request.Scheme, Host = (request.Host.Value ?? "").ToLowerInvariant(),
-            PathBase = request.PathBase.Value, Path = request.Path.Value, Query = request.QueryString.Value,
+            plan.SnapshotVersion,
+            routeId,
+            request.Scheme,
+            Host = (request.Host.Value ?? "").ToLowerInvariant(),
+            PathBase = request.PathBase.Value,
+            Path = request.Path.Value,
+            Query = request.QueryString.Value,
             Headers = request.Headers.Where(h => !ExcludedKeyHeaders.Contains(h.Key))
                 .OrderBy(h => h.Key, StringComparer.OrdinalIgnoreCase)
                 .Select(h => new { Name = h.Key.ToLowerInvariant(), Values = h.Value.ToArray() }).ToArray()
         })));
-        if (await ServeHitAsync()) return;
-        if (requestControl?.OnlyIfCached == true) { context.Response.StatusCode = StatusCodes.Status504GatewayTimeout; return; }
+        if (await ServeHitAsync())
+        {
+            return;
+        }
+
+        if (requestControl?.OnlyIfCached == true)
+        {
+            context.Response.StatusCode = StatusCodes.Status504GatewayTimeout;
+            return;
+        }
         // A HEAD miss cannot populate a GET entry with an empty body.
-        if (request.Method == "HEAD") { await next(context); return; }
+        if (request.Method == "HEAD")
+        {
+            await next(context);
+            return;
+        }
+
         using var fill = config.FillWaitMilliseconds > 0 ? cache.JoinFill(key) : null;
         if (fill is { IsOwner: false })
         {
-            try { await fill.Completion.WaitAsync(TimeSpan.FromMilliseconds(Math.Clamp(config.FillWaitMilliseconds, 1, 5000)), cache.Clock, context.RequestAborted); }
-            catch (TimeoutException) { }
+            try
+            {
+                await fill.Completion.WaitAsync(TimeSpan.FromMilliseconds(Math.Clamp(config.FillWaitMilliseconds, 1, 5000)), cache.Clock, context.RequestAborted);
+            }
+            catch (TimeoutException)
+            {
+            }
+
             fill.Dispose();
-            if (!await ServeHitAsync()) await next(context);
+            if (!await ServeHitAsync())
+            {
+                await next(context);
+            }
+
             return;
         }
         // A previous owner may have completed between the first lookup and admission.
-        if (fill is not null && await ServeHitAsync()) return;
+        if (fill is not null && await ServeHitAsync())
+        {
+            return;
+        }
+
         using var capture = cache.Reserve(config.MaxBodyBytes);
-        if (capture == null) { await next(context); return; }
+        if (capture == null)
+        {
+            await next(context);
+            return;
+        }
+
         var original = context.Response.Body;
         using var stream = new BoundedCaptureStream(original, capture);
         context.Response.Body = stream;
+
         try
         {
             await next(context);
@@ -104,6 +161,7 @@ public sealed class ResponseCacheMiddleware(RequestDelegate next, ResponseCacheS
 
                 age = TimeSpan.FromSeconds(seconds);
             }
+
             DateTimeOffset? responseDate = null, responseExpires = null;
             if (responseHeaders.ContainsKey("Date"))
             {
@@ -127,8 +185,10 @@ public sealed class ResponseCacheMiddleware(RequestDelegate next, ResponseCacheS
 
                 responseExpires = parsed;
             }
+
             var freshness = control.SharedMaxAge ?? control.MaxAge ??
                 (responseExpires is { } expires ? expires - (responseDate ?? now) : TimeSpan.FromSeconds(config.TtlSeconds));
+            // Subtract the age already accumulated upstream before applying the local TTL limit.
             var lifetime = freshness - age;
             if (lifetime > TimeSpan.FromSeconds(config.TtlSeconds))
             {
@@ -147,6 +207,7 @@ public sealed class ResponseCacheMiddleware(RequestDelegate next, ResponseCacheS
 
             var excluded = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { "Connection", "Keep-Alive", "Proxy-Authenticate", "Proxy-Authorization", "TE", "Trailer", "Transfer-Encoding", "Upgrade", "Content-Length" };
+
             foreach (var token in context.Response.Headers.Connection.ToString().Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
             {
                 excluded.Add(token);
@@ -156,18 +217,27 @@ public sealed class ResponseCacheMiddleware(RequestDelegate next, ResponseCacheS
                 .ToDictionary(h => h.Key, h => h.Value.ToString(), StringComparer.OrdinalIgnoreCase);
             cache.Store(capture, key, plan.SnapshotVersion, context.Response.StatusCode, savedHeaders, stream.CapturedLength, lifetime, age, routeId, config.Tags);
         }
-        finally { context.Response.Body = original; }
+        finally
+        {
+            context.Response.Body = original;
+        }
 
         async Task<bool> ServeHitAsync()
         {
             using var hit = cache.Find(key, requestControl?.MaxAge, requestControl?.MinFresh);
-            if (hit is null) return false;
+            if (hit is null)
+            {
+                return false;
+            }
+
             var entry = hit.Value;
             context.Response.StatusCode = entry.Status;
+
             foreach (var header in entry.Headers)
             {
                 context.Response.Headers[header.Key] = header.Value;
             }
+
             context.Response.ContentLength = entry.Length;
             context.Response.Headers.Age = Math.Max(0, (long)(entry.InitialAge + cache.Age(entry)).TotalSeconds).ToString(CultureInfo.InvariantCulture);
             if (request.Method != "HEAD")
@@ -177,9 +247,15 @@ public sealed class ResponseCacheMiddleware(RequestDelegate next, ResponseCacheS
             return true;
         }
     }
+
+    /// <summary>
+    /// Estimates header storage so cached responses stay within the cache budget.
+    /// </summary>
+    /// <param name="header">The response header whose name and values count toward the budget.</param>
     private static long HeaderSize(KeyValuePair<string, Microsoft.Extensions.Primitives.StringValues> header)
     {
-        long size = (long)header.Key.Length * 2 + 128;
+        var size = (long)header.Key.Length * 2 + 128;
+
         foreach (var value in header.Value)
         {
             size += (long)(value?.Length ?? 0) * 2;
@@ -187,5 +263,4 @@ public sealed class ResponseCacheMiddleware(RequestDelegate next, ResponseCacheS
 
         return size;
     }
-
 }

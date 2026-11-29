@@ -10,12 +10,18 @@ public class DashboardRouteController : Controller
 {
     private readonly IDashboardRouteQueryService _routeQuery;
 
+    /// <summary>
+    /// Creates an instance of <see cref="DashboardRouteController"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="routeQuery">The route query used for dashboard route.</param>
     public DashboardRouteController(IDashboardRouteQueryService routeQuery)
     {
         _routeQuery = routeQuery;
     }
 
-    /// <summary>Route configuration.</summary>
+    /// <summary>
+    /// Route configuration.
+    /// </summary>
     [HttpGet("api/routes")]
     public IActionResult GetRoutes()
     {

@@ -8,15 +8,38 @@ public partial class DynamicYarpConfigService
     private const string RegistrationServiceKey = "wafish.registration.service";
     private const string RegistrationInstanceKey = "wafish.registration.instance";
 
-    /// <summary>Atomically replaces only this instance's destinations in a shared service cluster.</summary>
+    /// <summary>
+    /// Atomically replaces only this instance's destinations in a shared service cluster.
+    /// </summary>
+    /// <param name="serviceId">The service ID used for dynamic YARP config.</param>
+    /// <param name="instanceId">The ID that identifies the service instance.</param>
+    /// <param name="cluster">The YARP cluster configuration used for this operation.</param>
+    /// <param name="routes">The routes used for dynamic YARP config.</param>
     public Task<RouteOperationResult> RegisterInstanceAsync(string serviceId, string instanceId,
         ClusterConfig cluster, IReadOnlyList<RouteConfig> routes)
         => RegisterInstanceAsync(serviceId, instanceId, cluster, routes, CancellationToken.None);
 
+    /// <summary>
+    /// Registers instance so callers can use it.
+    /// </summary>
+    /// <param name="serviceId">The service ID used for dynamic YARP config.</param>
+    /// <param name="instanceId">The ID that identifies the service instance.</param>
+    /// <param name="cluster">The YARP cluster configuration used for this operation.</param>
+    /// <param name="routes">The routes used for dynamic YARP config.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
     public Task<RouteOperationResult> RegisterInstanceAsync(string serviceId, string instanceId,
         ClusterConfig cluster, IReadOnlyList<RouteConfig> routes, CancellationToken cancellationToken)
         => RegisterInstanceCoreAsync(serviceId, instanceId, cluster, routes, null, cancellationToken);
 
+    /// <summary>
+    /// Registers instance core so callers can use it.
+    /// </summary>
+    /// <param name="serviceId">The service ID used for dynamic YARP config.</param>
+    /// <param name="instanceId">The ID that identifies the service instance.</param>
+    /// <param name="cluster">The YARP cluster configuration used for this operation.</param>
+    /// <param name="routes">The routes used for dynamic YARP config.</param>
+    /// <param name="lease">The lease used for dynamic YARP config.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
     private async Task<RouteOperationResult> RegisterInstanceCoreAsync(string serviceId, string instanceId,
         ClusterConfig cluster, IReadOnlyList<RouteConfig> routes, LeaseRegistration? lease, CancellationToken cancellationToken)
     {
@@ -27,6 +50,7 @@ public partial class DynamicYarpConfigService
         }
 
         await _semaphore.WaitAsync(cancellationToken);
+
         try
         {
             using var mutation = BeginMutation(cancellationToken);
@@ -44,11 +68,18 @@ public partial class DynamicYarpConfigService
 
             var priorLease = existing?.Config.Destinations?.Values.FirstOrDefault(d => OwnedBy(d.Metadata, serviceId, instanceId) && HasLease(d));
             if (priorLease is not null && !LeaseExpired(priorLease) && !LeaseMatches(priorLease, lease?.Token))
+            {
                 return new(false, "The current instance lease credential is required.");
+            }
+
             if (priorLease is not null && !LeaseExpired(priorLease) && IsDraining(priorLease))
+            {
                 return new(false, "The instance is draining. Unregister it before replacement.");
+            }
+
             var leaseMetadata = lease is null ? null : CreateLeaseMetadata(lease);
             var destinations = existing?.Config.Destinations?.ToDictionary(d => d.Key, d => d.Value, StringComparer.OrdinalIgnoreCase) ?? new(StringComparer.OrdinalIgnoreCase);
+
             foreach (var key in destinations.Where(d => OwnedBy(d.Value.Metadata, serviceId, instanceId)).Select(d => d.Key).ToArray())
             {
                 destinations.Remove(key);
@@ -77,10 +108,11 @@ public partial class DynamicYarpConfigService
             metadata[RegistrationServiceKey] = serviceId;
             var merged = cluster with
             {
-                Destinations = destinations, Metadata = metadata,
+                Destinations = destinations,
+                Metadata = metadata,
                 // A failed instance must leave the healthy peer available without retries.
-                HealthCheck = cluster.HealthCheck ?? new global::Yarp.ReverseProxy.Configuration.HealthCheckConfig
-                { Active = new global::Yarp.ReverseProxy.Configuration.ActiveHealthCheckConfig { Enabled = true, Interval = TimeSpan.FromSeconds(2), Timeout = TimeSpan.FromSeconds(1), Policy = "ConsecutiveFailures", Path = "/health" } }
+                HealthCheck = cluster.HealthCheck ?? new Yarp.ReverseProxy.Configuration.HealthCheckConfig
+                { Active = new Yarp.ReverseProxy.Configuration.ActiveHealthCheckConfig { Enabled = true, Interval = TimeSpan.FromSeconds(2), Timeout = TimeSpan.FromSeconds(1), Policy = "ConsecutiveFailures", Path = "/health" } }
             };
             if (existing == null)
             {
@@ -99,13 +131,16 @@ public partial class DynamicYarpConfigService
                     return new(false, "A route belongs to another configuration owner.");
                 }
             }
+
             config.Routes.RemoveAll(r => OwnedBy(r.Config.Metadata, serviceId));
+
             foreach (var route in routes)
             {
                 config.Routes.Add(new DynamicRouteConfig
                 {
                     Config = route with { Metadata = new Dictionary<string, string> { [RegistrationServiceKey] = serviceId } },
-                    Source = "grpc", CreatedBy = serviceId,
+                    Source = "grpc",
+                    CreatedBy = serviceId,
                     RouteUid = oldRoutes.FirstOrDefault(r => r.Config.RouteId == route.RouteId)?.RouteUid ?? Guid.NewGuid().ToString("N")
                 });
             }
@@ -113,28 +148,59 @@ public partial class DynamicYarpConfigService
             _auditLog.RecordSuccess("RegisterInstance", serviceId, instanceId, null, null, new { cluster.ClusterId });
             return await mutation.CommitAsync("RegisterInstance", serviceId);
         }
-        finally { _semaphore.Release(); }
+        finally
+        {
+            _semaphore.Release();
+        }
     }
 
-    /// <summary>Removes this instance only. Shared routes remain until their final destination leaves.</summary>
+    /// <summary>
+    /// Removes this instance only. Shared routes remain until their final destination leaves.
+    /// </summary>
+    /// <param name="serviceId">The service ID used for dynamic YARP config.</param>
+    /// <param name="instanceId">The ID that identifies the service instance.</param>
     public Task<RouteOperationResult> UnregisterInstanceAsync(string serviceId, string instanceId)
         => UnregisterInstanceAsync(serviceId, instanceId, CancellationToken.None);
 
+    /// <summary>
+    /// Removes the registration for instance.
+    /// </summary>
+    /// <param name="serviceId">The service ID used for dynamic YARP config.</param>
+    /// <param name="instanceId">The ID that identifies the service instance.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
     public Task<RouteOperationResult> UnregisterInstanceAsync(string serviceId, string instanceId, CancellationToken cancellationToken)
         => UnregisterInstanceCoreAsync(serviceId, instanceId, null, cancellationToken);
 
+    /// <summary>
+    /// Removes the registration for leased instance.
+    /// </summary>
+    /// <param name="serviceId">The service ID used for dynamic YARP config.</param>
+    /// <param name="instanceId">The ID that identifies the service instance.</param>
+    /// <param name="leaseToken">The lease token used for dynamic YARP config.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
     public Task<RouteOperationResult> UnregisterLeasedInstanceAsync(string serviceId, string instanceId, string leaseToken, CancellationToken cancellationToken = default)
         => UnregisterInstanceCoreAsync(serviceId, instanceId, leaseToken, cancellationToken);
 
+    /// <summary>
+    /// Removes the registration for instance core.
+    /// </summary>
+    /// <param name="serviceId">The service ID used for dynamic YARP config.</param>
+    /// <param name="instanceId">The ID that identifies the service instance.</param>
+    /// <param name="leaseToken">The lease token used for dynamic YARP config.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
     private async Task<RouteOperationResult> UnregisterInstanceCoreAsync(string serviceId, string instanceId, string? leaseToken, CancellationToken cancellationToken)
     {
         await _semaphore.WaitAsync(cancellationToken);
+
         try
         {
             using var mutation = BeginMutation(cancellationToken);
             var config = mutation.Config;
             if (config.Clusters.SelectMany(c => c.Config.Destinations?.Values ?? []).Any(d => OwnedBy(d.Metadata, serviceId, instanceId) && HasLease(d) && !LeaseMatches(d, leaseToken)))
+            {
                 return new(false, "The current instance lease credential is required.");
+            }
+
             foreach (var cluster in config.Clusters.Where(c => OwnedBy(c.Config.Metadata, serviceId)).ToArray())
             {
                 var remaining = cluster.Config.Destinations?.Where(d => !OwnedBy(d.Value.Metadata, serviceId, instanceId))
@@ -156,24 +222,61 @@ public partial class DynamicYarpConfigService
                     cluster.Config = cluster.Config with { Destinations = remaining };
                 }
             }
+
             _auditLog.RecordSuccess("UnregisterInstance", serviceId, instanceId, null, null, null);
             return await mutation.CommitAsync("UnregisterInstance", serviceId);
         }
-        finally { _semaphore.Release(); }
+        finally
+        {
+            _semaphore.Release();
+        }
     }
 
+    /// <summary>
+    /// Updates instance destinations with the supplied values.
+    /// </summary>
+    /// <param name="serviceId">The service ID used for dynamic YARP config.</param>
+    /// <param name="instanceId">The ID that identifies the service instance.</param>
+    /// <param name="addresses">The addresses used for dynamic YARP config.</param>
+    /// <param name="expectedVersion">The revision the caller expects before applying the update.</param>
     public Task<RouteOperationResult> UpdateInstanceDestinationsAsync(string serviceId, string instanceId,
         IReadOnlyDictionary<string, string> addresses, long expectedVersion)
         => UpdateInstanceDestinationsAsync(serviceId, instanceId, addresses, expectedVersion, CancellationToken.None);
 
+    /// <summary>
+    /// Updates instance destinations with the supplied values.
+    /// </summary>
+    /// <param name="serviceId">The service ID used for dynamic YARP config.</param>
+    /// <param name="instanceId">The ID that identifies the service instance.</param>
+    /// <param name="addresses">The addresses used for dynamic YARP config.</param>
+    /// <param name="expectedVersion">The revision the caller expects before applying the update.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
     public Task<RouteOperationResult> UpdateInstanceDestinationsAsync(string serviceId, string instanceId,
         IReadOnlyDictionary<string, string> addresses, long expectedVersion, CancellationToken cancellationToken)
         => UpdateInstanceCoreAsync(serviceId, instanceId, addresses, expectedVersion, null, cancellationToken);
 
+    /// <summary>
+    /// Updates leased instance destinations with the supplied values.
+    /// </summary>
+    /// <param name="serviceId">The service ID used for dynamic YARP config.</param>
+    /// <param name="instanceId">The ID that identifies the service instance.</param>
+    /// <param name="addresses">The addresses used for dynamic YARP config.</param>
+    /// <param name="expectedVersion">The revision the caller expects before applying the update.</param>
+    /// <param name="leaseToken">The lease token used for dynamic YARP config.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
     public Task<RouteOperationResult> UpdateLeasedInstanceDestinationsAsync(string serviceId, string instanceId,
         IReadOnlyDictionary<string, string> addresses, long expectedVersion, string leaseToken, CancellationToken cancellationToken = default)
         => UpdateInstanceCoreAsync(serviceId, instanceId, addresses, expectedVersion, leaseToken, cancellationToken);
 
+    /// <summary>
+    /// Updates instance core with the supplied values.
+    /// </summary>
+    /// <param name="serviceId">The service ID used for dynamic YARP config.</param>
+    /// <param name="instanceId">The ID that identifies the service instance.</param>
+    /// <param name="addresses">The addresses used for dynamic YARP config.</param>
+    /// <param name="expectedVersion">The revision the caller expects before applying the update.</param>
+    /// <param name="leaseToken">The lease token used for dynamic YARP config.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
     private async Task<RouteOperationResult> UpdateInstanceCoreAsync(string serviceId, string instanceId,
         IReadOnlyDictionary<string, string> addresses, long expectedVersion, string? leaseToken, CancellationToken cancellationToken)
     {
@@ -184,6 +287,7 @@ public partial class DynamicYarpConfigService
         }
 
         await _semaphore.WaitAsync(cancellationToken);
+
         try
         {
             if (_state.Version != expectedVersion)
@@ -201,9 +305,13 @@ public partial class DynamicYarpConfigService
 
             var owned = cluster.Config.Destinations.Values.First(d => OwnedBy(d.Metadata, serviceId, instanceId));
             if (HasLease(owned) && (!LeaseMatches(owned, leaseToken) || LeaseExpired(owned) || IsDraining(owned)))
+            {
                 return new(false, "A current, active instance lease is required.");
+            }
+
             var destinations = cluster.Config.Destinations.Where(d => !OwnedBy(d.Value.Metadata, serviceId, instanceId))
                 .ToDictionary(d => d.Key, d => d.Value, StringComparer.OrdinalIgnoreCase);
+
             foreach (var (key, address) in addresses)
             {
                 var destinationId = instanceId.ToLowerInvariant() + ":" + key;
@@ -212,18 +320,36 @@ public partial class DynamicYarpConfigService
                     return new(false, "Destination belongs to another instance.");
                 }
 
-                destinations[destinationId] = new DestinationConfig { Address = address,
-                    Metadata = WithOwner(owned.Metadata, serviceId, instanceId) };
+                destinations[destinationId] = new DestinationConfig
+                {
+                    Address = address,
+                    Metadata = WithOwner(owned.Metadata, serviceId, instanceId)
+                };
             }
+
             cluster.Config = cluster.Config with { Destinations = destinations };
             return await mutation.CommitAsync("UpdateInstanceDestinations", serviceId);
         }
-        finally { _semaphore.Release(); }
+        finally
+        {
+            _semaphore.Release();
+        }
     }
 
+    /// <summary>
+    /// Tests for the instance registered condition.
+    /// </summary>
+    /// <param name="serviceId">The service ID used for dynamic YARP config.</param>
+    /// <param name="instanceId">The ID that identifies the service instance.</param>
     public bool IsInstanceRegistered(string serviceId, string instanceId) => _state.Config.Clusters
         .Any(c => c.Config.Destinations?.Values.Any(d => OwnedBy(d.Metadata, serviceId, instanceId)) == true);
 
+    /// <summary>
+    /// Checks the conditions for owned by.
+    /// </summary>
+    /// <param name="metadata">The metadata used for dynamic YARP config.</param>
+    /// <param name="serviceId">The service ID used for dynamic YARP config.</param>
+    /// <param name="instanceId">The ID that identifies the service instance.</param>
     private static bool OwnedBy(IReadOnlyDictionary<string, string>? metadata, string serviceId, string? instanceId = null) =>
         metadata != null && metadata.TryGetValue(RegistrationServiceKey, out var service) && service.Equals(serviceId, StringComparison.OrdinalIgnoreCase) &&
         (instanceId == null || metadata.TryGetValue(RegistrationInstanceKey, out var instance) && instance.Equals(instanceId, StringComparison.OrdinalIgnoreCase));

@@ -4,6 +4,9 @@ using Wafish.Plugins;
 
 namespace Wafish.Plugin.ClaimsTransform;
 
+/// <summary>
+/// Registers the services and pipeline hooks for the claims transform plugin.
+/// </summary>
 public sealed class ClaimsTransformPlugin : IGatewayPlugin
 {
     public string PluginId => "claims-transform";
@@ -34,8 +37,20 @@ public sealed class ClaimsTransformPlugin : IGatewayPlugin
             "sourceIssuer":{"type":"string","minLength":1,"maxLength":256},"required":{"type":"boolean","default":true}}}}
         }}
         """)], "Transform request-owned principals before authorization and map claims into downstream requests.")
-        { RequiredHostCapabilities = [new("wafish.claims-transform", 2)] };
-    public void ConfigureServices(IServiceCollection services, object? pluginOptions = null) { }
-    public void ConfigureMiddleware(IApplicationBuilder app) { }
-    public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline) { }
+    { RequiredHostCapabilities = [new("wafish.claims-transform", 2)] };
+
+    /// <inheritdoc/>
+    public void ConfigureServices(IServiceCollection services, object? pluginOptions = null)
+    {
+    }
+
+    /// <inheritdoc/>
+    public void ConfigureMiddleware(IApplicationBuilder app)
+    {
+    }
+
+    /// <inheritdoc/>
+    public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline)
+    {
+    }
 }

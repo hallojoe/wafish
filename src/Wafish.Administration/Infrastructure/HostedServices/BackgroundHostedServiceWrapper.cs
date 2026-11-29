@@ -15,6 +15,11 @@ internal sealed class BackgroundHostedServiceWrapper : IHostedService
     private readonly string _innerName;
     private Task? _backgroundTask;
 
+    /// <summary>
+    /// Creates an instance of <see cref="BackgroundHostedServiceWrapper"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="inner">The inner used for background hosted service wrapper.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public BackgroundHostedServiceWrapper(IHostedService inner, ILogger<BackgroundHostedServiceWrapper> logger)
     {
         _inner = inner;
@@ -22,6 +27,7 @@ internal sealed class BackgroundHostedServiceWrapper : IHostedService
         _innerName = inner.GetType().Name;
     }
 
+    /// <inheritdoc/>
     public Task StartAsync(CancellationToken cancellationToken)
     {
         _backgroundTask = Task.Run(async () =>
@@ -39,6 +45,7 @@ internal sealed class BackgroundHostedServiceWrapper : IHostedService
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc/>
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         try
@@ -46,8 +53,13 @@ internal sealed class BackgroundHostedServiceWrapper : IHostedService
             await _inner.StopAsync(cancellationToken).ConfigureAwait(false);
             if (_backgroundTask != null)
             {
-                try { await _backgroundTask.WaitAsync(cancellationToken).ConfigureAwait(false); }
-                catch (OperationCanceledException) { }
+                try
+                {
+                    await _backgroundTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                }
             }
         }
         catch (Exception ex)

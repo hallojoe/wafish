@@ -41,6 +41,15 @@ internal sealed class GatewayRegistrationHostedService : IHostedService, IAsyncD
         TimeSpan.FromSeconds(30)
     };
 
+    /// <summary>
+    /// Creates an instance of <see cref="GatewayRegistrationHostedService"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="client">The client used for gateway registration.</param>
+    /// <param name="grpcChannel">The gRPC channel used for gateway registration.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
+    /// <param name="options">The options that supply settings for gateway registration.</param>
+    /// <param name="timeProvider">The clock used to measure time and schedule delays.</param>
+    /// <param name="random">The optional random for this operation.</param>
     public GatewayRegistrationHostedService(
         GatewayAutoRegistrationClient client,
         Grpc.Net.Client.GrpcChannel grpcChannel,
@@ -55,12 +64,21 @@ internal sealed class GatewayRegistrationHostedService : IHostedService, IAsyncD
         _options = options.Value;
     }
 
+    /// <summary>
+    /// Handles retry delay.
+    /// </summary>
+    /// <param name="attempt">The attempt used for gateway registration.</param>
+    /// <param name="random">The random used for gateway registration.</param>
     internal static TimeSpan RetryDelay(int attempt, Random random)
     {
         var maximum = RetryDelays[Math.Clamp(attempt, 0, RetryDelays.Length - 1)];
         return TimeSpan.FromMilliseconds(maximum.TotalMilliseconds * (0.5 + random.NextDouble() * 0.5));
     }
 
+    /// <summary>
+    /// Starts gateway registration when the host starts.
+    /// </summary>
+    /// <param name="ct">A token that cancels the startup.</param>
     public async Task StartAsync(CancellationToken ct)
     {
         if (!RegistrationOptionsResolver.IsEnabled(_options))
@@ -71,7 +89,7 @@ internal sealed class GatewayRegistrationHostedService : IHostedService, IAsyncD
 
         if (_options.UseGrpcRegistration == true)
         {
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("gRPC registration mode: dialing gateway gRPC endpoint {GrpcTarget}",
                     _grpcChannel.Target);
@@ -80,7 +98,7 @@ internal sealed class GatewayRegistrationHostedService : IHostedService, IAsyncD
 
         _logger.LogDebug("Auto-registration starting...");
 
-        for (int attempt = 0; attempt < MaxRetries; attempt++)
+        for (var attempt = 0; attempt < MaxRetries; attempt++)
         {
             try
             {
@@ -95,7 +113,7 @@ internal sealed class GatewayRegistrationHostedService : IHostedService, IAsyncD
                 if (attempt < MaxRetries - 1)
                 {
                     var delay = RetryDelay(attempt, _random);
-                    if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+                    if (_logger.IsEnabled(LogLevel.Information))
                     {
                         _logger.LogInformation(
                             "Registration attempt {Attempt}/{MaxRetries} failed, retrying in {Delay}s...",
@@ -117,6 +135,7 @@ internal sealed class GatewayRegistrationHostedService : IHostedService, IAsyncD
                     _logger.LogWarning(ex,
                         "Registration attempt {Attempt}/{MaxRetries} failed, retrying in {Delay}s...",
                         attempt + 1, MaxRetries, delay.TotalSeconds);
+
                     try
                     {
                         await Task.Delay(delay, _timeProvider, ct).ConfigureAwait(false);
@@ -134,9 +153,14 @@ internal sealed class GatewayRegistrationHostedService : IHostedService, IAsyncD
                 }
             }
         }
+
         StartHeartbeatIfEnabled(ct);
     }
 
+    /// <summary>
+    /// Stops gateway registration when the host shuts down.
+    /// </summary>
+    /// <param name="ct">A token that cancels the shutdown.</param>
     public async Task StopAsync(CancellationToken ct)
     {
         // Stop heartbeat
@@ -147,10 +171,14 @@ internal sealed class GatewayRegistrationHostedService : IHostedService, IAsyncD
         }
 
         _logger.LogInformation("Auto-unregistration starting...");
+
         try
         {
             if (_options.DrainSeconds > 0 && await _client.DrainAsync(ct).ConfigureAwait(false))
+            {
                 await Task.Delay(TimeSpan.FromSeconds(Math.Min(300, _options.DrainSeconds)), _timeProvider, ct).ConfigureAwait(false);
+            }
+
             if (await _client.UnregisterAsync(ct).ConfigureAwait(false))
             {
                 _logger.LogInformation("Auto-unregistration complete");
@@ -167,6 +195,7 @@ internal sealed class GatewayRegistrationHostedService : IHostedService, IAsyncD
     /// Respects <see cref="GatewayRegistrationOptions.HeartbeatEnabled"/> and <see cref="GatewayRegistrationOptions.HeartbeatIntervalSeconds"/>.
     /// Gateway can detect stale registrations if heartbeat stops.
     /// </summary>
+    /// <param name="ct">A token that cancels the startup.</param>
     private void StartHeartbeatIfEnabled(CancellationToken ct)
     {
         var heartbeatEnabled = _options.HeartbeatEnabled ?? true;
@@ -195,17 +224,27 @@ internal sealed class GatewayRegistrationHostedService : IHostedService, IAsyncD
             intervalSeconds = MaxHeartbeatIntervalSeconds;
         }
 
-        if (_options.LeaseDurationSeconds > 0) intervalSeconds = Math.Min(intervalSeconds, Math.Max(5, _options.LeaseDurationSeconds / 3));
-        if (_client.LeaseRenewalSeconds is { } renewal) intervalSeconds = Math.Min(intervalSeconds, renewal);
+        if (_options.LeaseDurationSeconds > 0)
+        {
+            intervalSeconds = Math.Min(intervalSeconds, Math.Max(5, _options.LeaseDurationSeconds / 3));
+        }
+
+        if (_client.LeaseRenewalSeconds is { } renewal)
+        {
+            intervalSeconds = Math.Min(intervalSeconds, renewal);
+        }
+
         var interval = TimeSpan.FromSeconds(intervalSeconds);
 
         _heartbeatTask = RunHeartbeatsAsync(interval, _heartbeatLifetime.Token);
 
-        if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+        if (_logger.IsEnabled(LogLevel.Information))
         {
             _logger.LogInformation("Heartbeat started (interval: {Interval}s)", interval.TotalSeconds);
         }
     }
+
+    /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
         await _heartbeatLifetime.CancelAsync();
@@ -217,9 +256,15 @@ internal sealed class GatewayRegistrationHostedService : IHostedService, IAsyncD
         _heartbeatLifetime.Dispose();
     }
 
+    /// <summary>
+    /// Runs heartbeats for the current operation.
+    /// </summary>
+    /// <param name="interval">The interval used for gateway registration.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async Task RunHeartbeatsAsync(TimeSpan interval, CancellationToken ct)
     {
         using var timer = new PeriodicTimer(interval, _timeProvider);
+
         try
         {
             while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
@@ -240,11 +285,18 @@ internal sealed class GatewayRegistrationHostedService : IHostedService, IAsyncD
                         }
                     }
                 }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
-                catch (Exception ex) { _logger.LogWarning(ex, "Heartbeat failed"); }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Heartbeat failed");
+                }
             }
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
     }
-
 }

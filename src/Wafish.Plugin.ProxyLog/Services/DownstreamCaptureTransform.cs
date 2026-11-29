@@ -11,6 +11,10 @@ namespace Wafish.Plugin.ProxyLog.Services;
 /// </summary>
 internal sealed class DownstreamCaptureTransform : RequestTransform
 {
+    /// <summary>
+    /// Applies downstream capture transform to the current operation.
+    /// </summary>
+    /// <param name="context">The context used for downstream capture transform.</param>
     public override ValueTask ApplyAsync(RequestTransformContext context)
     {
         var request = context.ProxyRequest;
@@ -28,6 +32,11 @@ public sealed class DownstreamCaptureTransformProvider : ITransformProvider
     private readonly GatewayPluginExecutionPlanProvider _executionPlans;
     private readonly ProxyLogRuntimeSettings _runtimeSettings;
 
+    /// <summary>
+    /// Creates an instance of <see cref="DownstreamCaptureTransformProvider"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="executionPlans">The provider of the policy plan pinned to the current request.</param>
+    /// <param name="runtimeSettings">The runtime settings used for downstream capture transform provider.</param>
     public DownstreamCaptureTransformProvider(
         GatewayPluginExecutionPlanProvider executionPlans,
         ProxyLogRuntimeSettings runtimeSettings)
@@ -36,6 +45,7 @@ public sealed class DownstreamCaptureTransformProvider : ITransformProvider
         _runtimeSettings = runtimeSettings;
     }
 
+    /// <inheritdoc/>
     public void Apply(TransformBuilderContext context)
     {
         if (!RouteProxyLogSettingsResolver.TryResolve(
@@ -52,6 +62,13 @@ public sealed class DownstreamCaptureTransformProvider : ITransformProvider
         context.RequestTransforms?.Add(new DownstreamCaptureTransform());
     }
 
-    public void ValidateRoute(TransformRouteValidationContext context) { }
-    public void ValidateCluster(TransformClusterValidationContext context) { }
+    /// <inheritdoc/>
+    public void ValidateRoute(TransformRouteValidationContext context)
+    {
+    }
+
+    /// <inheritdoc/>
+    public void ValidateCluster(TransformClusterValidationContext context)
+    {
+    }
 }

@@ -12,7 +12,10 @@ public class AuditLogController : Controller
 {
     private readonly IConfigChangeAuditLog _auditLog;
 
-    /// <summary>Initializes a new instance of AuditLogController.</summary>
+    /// <summary>
+    /// Initializes a new instance of AuditLogController.
+    /// </summary>
+    /// <param name="auditLog">The audit log used for audit log.</param>
     public AuditLogController(IConfigChangeAuditLog auditLog)
     {
         _auditLog = auditLog;

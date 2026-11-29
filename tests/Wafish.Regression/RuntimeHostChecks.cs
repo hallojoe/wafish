@@ -23,14 +23,22 @@ using Wafish.Infrastructure.Middleware;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Logging.Abstractions;
 
+/// <summary>
+/// Verifies runtime host behavior in the regression runner.
+/// </summary>
 internal static class RuntimeHostChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for runtime host.
+    /// </summary>
+    /// <param name="run">The run used for runtime host.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
         await run("Runtime: starts and proxies without dashboard registration", async () =>
         {
             var path = Path.Combine(Path.GetTempPath(), "wafish-runtime-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(path);
+
             try
             {
                 var upstreamBuilder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
@@ -74,18 +82,27 @@ internal static class RuntimeHostChecks
                 await using var app = builder.Build();
                 await app.Services.GetRequiredService<IPluginConfigurationRepository>().UpsertBindingAsync(new PluginBindingEntity
                 {
-                    PluginId = "response-cache", PluginVersion = "1.0", Scope = PluginBindingScope.Route,
-                    ScopeId = "test", ConfigJson = "{\"enabled\":true}"
+                    PluginId = "response-cache",
+                    PluginVersion = "1.0",
+                    Scope = PluginBindingScope.Route,
+                    ScopeId = "test",
+                    ConfigJson = "{\"enabled\":true}"
                 });
                 await app.Services.GetRequiredService<IPluginConfigurationRepository>().UpsertBindingAsync(new PluginBindingEntity
                 {
-                    PluginId = "compression", PluginVersion = "1.0", Scope = PluginBindingScope.Route,
-                    ScopeId = "test", ConfigJson = "{\"enabled\":true}"
+                    PluginId = "compression",
+                    PluginVersion = "1.0",
+                    Scope = PluginBindingScope.Route,
+                    ScopeId = "test",
+                    ConfigJson = "{\"enabled\":true}"
                 });
                 await app.Services.GetRequiredService<IPluginConfigurationRepository>().UpsertBindingAsync(new PluginBindingEntity
                 {
-                    PluginId = "rate-limit-redis", PluginVersion = "1.0", Scope = PluginBindingScope.Route,
-                    ScopeId = "limited", ConfigJson = "{\"enabled\":true,\"failureMode\":\"FailClosed\"}"
+                    PluginId = "rate-limit-redis",
+                    PluginVersion = "1.0",
+                    Scope = PluginBindingScope.Route,
+                    ScopeId = "limited",
+                    ConfigJson = "{\"enabled\":true,\"failureMode\":\"FailClosed\"}"
                 });
                 app.UseRouting();
                 var administrationConfigured = false;
@@ -116,6 +133,7 @@ internal static class RuntimeHostChecks
                 foreach (var encoding in new[] { "gzip", "br", "identity" })
                 {
                     var before = upstreamCalls;
+
                     for (var i = 0; i < 2; i++)
                     {
                         using var request = new HttpRequestMessage(HttpMethod.Get, "/large");
@@ -140,11 +158,13 @@ internal static class RuntimeHostChecks
                             throw new InvalidOperationException("Missing compression Vary.");
                         }
                     }
+
                     if (upstreamCalls != before + 1)
                     {
                         throw new InvalidOperationException("Compressed HTTP variant did not cache.");
                     }
                 }
+
                 if (!cached.Headers.Contains("X-Runtime"))
                 {
                     throw new InvalidOperationException("Runtime response transforms were skipped.");
@@ -194,6 +214,9 @@ internal static class RuntimeHostChecks
         });
     }
 
+    /// <summary>
+    /// Checks the required conditions for endpoint modes.
+    /// </summary>
     public static async Task CheckEndpointModesAsync()
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
@@ -201,6 +224,7 @@ internal static class RuntimeHostChecks
             ["Kestrel:Endpoints:Proxy:Url"] = "http://127.0.0.1:5100",
             ["Kestrel:Endpoints:Dashboard:Url"] = "http://127.0.0.1:5200"
         }).Build();
+
         foreach (var (mode, port, path, allowed) in new[]
         {
             (DeploymentMode.Split, 5100, "/console/configuration/routes", false),
@@ -214,7 +238,11 @@ internal static class RuntimeHostChecks
         {
             var options = new DeploymentOptions { Mode = mode };
             var passed = false;
-            var middleware = new EndpointRouterMiddleware(_ => { passed = true; return Task.CompletedTask; },
+            var middleware = new EndpointRouterMiddleware(_ =>
+{
+    passed = true;
+    return Task.CompletedTask;
+},
                 new EndpointRoleResolver(config, options), Options.Create(options), NullLogger<EndpointRouterMiddleware>.Instance,
                 Options.Create(new GatewayMiddlewareOptions { RoutePrefix = "ops", AdditionalAdministrationPrefixes = ["console"] }));
             var context = new DefaultHttpContext();
@@ -229,6 +257,10 @@ internal static class RuntimeHostChecks
         }
     }
 
+    /// <summary>
+    /// Handles address runtime host.
+    /// </summary>
+    /// <param name="app">The app used for runtime host.</param>
     private static string Address(WebApplication app) =>
         app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
 }

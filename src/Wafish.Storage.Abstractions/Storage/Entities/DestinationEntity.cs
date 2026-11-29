@@ -1,6 +1,8 @@
 namespace Wafish.Storage;
 
-/// <summary>YARP Destination entity for database storage.</summary>
+/// <summary>
+/// YARP Destination entity for database storage.
+/// </summary>
 public class DestinationEntity
 {
     public string DestinationId { get; set; } = string.Empty;

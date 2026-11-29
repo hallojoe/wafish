@@ -3,13 +3,16 @@ using static Wafish.Storage.Sqlite.Migrations.MigrationHelper;
 
 namespace Wafish.Storage.Sqlite.Migrations;
 
-/// <summary>Adds durable plugin installation state and stable binding identity/version columns.</summary>
+/// <summary>
+/// Adds durable plugin installation state and stable binding identity/version columns.
+/// </summary>
 internal sealed class Migration012_GatewayPlugins : ISchemaMigration
 {
     public int Version => 12;
     public string Id => "012_gateway_plugins";
     public string Description => "Persist gateway plugins and stable plugin binding identities";
 
+    /// <inheritdoc/>
     public async Task UpAsync(SqliteConnection conn, SqliteTransaction transaction, CancellationToken ct)
     {
         await ExecuteAsync(conn, transaction, """

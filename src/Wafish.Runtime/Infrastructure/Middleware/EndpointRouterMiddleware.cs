@@ -23,6 +23,14 @@ public class EndpointRouterMiddleware
 
     private const string SignalRPrefix = "/hubs/";
 
+    /// <summary>
+    /// Creates an instance of <see cref="EndpointRouterMiddleware"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="next">The next component in the HTTP request pipeline.</param>
+    /// <param name="resolver">The resolver used for endpoint router.</param>
+    /// <param name="options">The options that supply settings for endpoint router.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
+    /// <param name="dashOptions">The options that supply settings for endpoint router.</param>
     public EndpointRouterMiddleware(
         RequestDelegate next,
         EndpointRoleResolver resolver,
@@ -38,6 +46,10 @@ public class EndpointRouterMiddleware
         _additionalPrefixes = dashOptions.Value.AdditionalAdministrationPrefixes.Select(p => "/" + p.Trim('/')).ToArray();
     }
 
+    /// <summary>
+    /// Applies endpoint router rules to the current request and continues the pipeline when allowed.
+    /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
     public async Task InvokeAsync(HttpContext context)
     {
         // Use the resolver's endpoint count as the authoritative signal.
@@ -55,13 +67,21 @@ public class EndpointRouterMiddleware
         // ProxyOnly / DashboardOnly modes
         if (_options.Mode == DeploymentMode.ProxyOnly)
         {
-            if (IsDashboardPath(path)) { await Reject(context); return; }
+            if (IsDashboardPath(path))
+            {
+                await Reject(context);
+                return;
+            }
             await _next(context);
             return;
         }
         if (_options.Mode == DeploymentMode.DashboardOnly)
         {
-            if (!IsDashboardPath(path) && !IsControlPlaneApiPath(path)) { await Reject(context); return; }
+            if (!IsDashboardPath(path) && !IsControlPlaneApiPath(path))
+            {
+                await Reject(context);
+                return;
+            }
             await _next(context);
             return;
         }
@@ -71,7 +91,7 @@ public class EndpointRouterMiddleware
         var roleMap = _resolver.GetByPort(localPort);
         if (roleMap == null)
         {
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Debug))
+            if (_logger.IsEnabled(LogLevel.Debug))
             {
                 _logger.LogDebug("Rejecting {Path} on port {Port}: no role mapping found", path, localPort);
             }
@@ -81,17 +101,17 @@ public class EndpointRouterMiddleware
 
         bool allowed = roleMap.Role switch
         {
-            "All"       => true,
-            "Health"    => IsHealthPath(path),
-            "Admin"     => path.StartsWith("/api/admin", StringComparison.OrdinalIgnoreCase),
+            "All" => true,
+            "Health" => IsHealthPath(path),
+            "Admin" => path.StartsWith("/api/admin", StringComparison.OrdinalIgnoreCase),
             "Dashboard" => IsDashboardPath(path) || IsControlPlaneApiPath(path),
-            "Proxy"     => !IsDashboardPath(path),
-            _           => true
+            "Proxy" => !IsDashboardPath(path),
+            _ => true
         };
 
         if (!allowed)
         {
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Debug))
+            if (_logger.IsEnabled(LogLevel.Debug))
             {
                 _logger.LogDebug("Rejecting {Path} on port {Port} (role={Role})", path, localPort, roleMap.Role);
             }
@@ -102,6 +122,10 @@ public class EndpointRouterMiddleware
         await _next(context);
     }
 
+    /// <summary>
+    /// Tests for the dashboard path condition.
+    /// </summary>
+    /// <param name="path">The path used for endpoint router.</param>
     private bool IsDashboardPath(string path) =>
         // Segment-boundary match: "/wafish" or "/wafish/...", so unrelated paths like
         // the gRPC service path "/wafish.v1.GatewayRegistry/..." are not captured.
@@ -115,14 +139,23 @@ public class EndpointRouterMiddleware
     /// These are served by <c>GatewayConfigController</c> at <c>/api/gateway/*</c>
     /// and must be reachable on the Dashboard port for client auto-registration.
     /// </summary>
+    /// <param name="path">The path used for endpoint router.</param>
     private static bool IsControlPlaneApiPath(string path) =>
         path.StartsWith("/api/gateway", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Tests for the health path condition.
+    /// </summary>
+    /// <param name="path">The path used for endpoint router.</param>
     private bool IsHealthPath(string path) =>
         path.Equals(_options.HealthCheck.Path, StringComparison.OrdinalIgnoreCase) ||
         path.Equals(_options.HealthCheck.ReadyPath, StringComparison.OrdinalIgnoreCase) ||
         path.Equals(_options.HealthCheck.LivePath, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Rejects the supplied endpoint router.
+    /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
     private static async Task Reject(HttpContext context)
     {
         context.Response.StatusCode = StatusCodes.Status404NotFound;

@@ -17,11 +17,16 @@ internal sealed class DashboardAuthFilter : IAsyncAuthorizationFilter
 {
     private readonly IDashboardAuthorizationService _authService;
 
+    /// <summary>
+    /// Creates an instance of <see cref="DashboardAuthFilter"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="authService">The auth service used for dashboard auth filter.</param>
     public DashboardAuthFilter(IDashboardAuthorizationService authService)
     {
         _authService = authService;
     }
 
+    /// <inheritdoc/>
     public async Task OnAuthorizationAsync(AuthorizationFilterContext context)
     {
         if (context.ActionDescriptor is not ControllerActionDescriptor { ControllerTypeInfo: var ci })
@@ -57,7 +62,10 @@ internal sealed class DashboardAuthFilter : IAsyncAuthorizationFilter
             var permissions = context.HttpContext.RequestServices.GetRequiredService<IDashboardPermissionService>();
             if (!await permissions.IsAllowedAsync(context.HttpContext, DashboardPermissionService.Required(action, context.HttpContext.Request.Method),
                 action.ControllerName + "." + action.ActionName, context.HttpContext.RequestAborted))
+            {
                 context.Result = new JsonResult(new { code = 403, message = "Operation permission denied." }) { StatusCode = 403 };
+            }
+
             return;
         }
 

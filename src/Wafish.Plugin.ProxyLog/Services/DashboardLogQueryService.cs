@@ -19,6 +19,12 @@ public sealed class DashboardLogQueryService : IDashboardLogQueryService
     private readonly IProxyLogRepository _logRepository;
     private readonly ProxyLogPluginOptions _options;
 
+    /// <summary>
+    /// Creates an instance of <see cref="DashboardLogQueryService"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="logStore">The log store used for dashboard log query.</param>
+    /// <param name="logRepository">The log repository used for dashboard log query.</param>
+    /// <param name="options">The options that supply settings for dashboard log query.</param>
     public DashboardLogQueryService(
         ProxyLogStore logStore,
         IProxyLogRepository logRepository,
@@ -133,6 +139,10 @@ public sealed class DashboardLogQueryService : IDashboardLogQueryService
         };
     }
 
+    /// <summary>
+    /// Maps to meta item to the form expected by the caller.
+    /// </summary>
+    /// <param name="meta">The meta used for dashboard log query.</param>
     private static ProxyLogMetaItem MapToMetaItem(ProxyLogMetaEntity meta) => new()
     {
         Id = meta.Id,
@@ -151,6 +161,10 @@ public sealed class DashboardLogQueryService : IDashboardLogQueryService
         DownstreamUrl = meta.DownstreamUrl
     };
 
+    /// <summary>
+    /// Reads encoded data into headers.
+    /// </summary>
+    /// <param name="json">The JSON used for dashboard log query.</param>
     private static HeaderList? DeserializeHeaders(string? json)
     {
         if (string.IsNullOrEmpty(json))
@@ -158,7 +172,13 @@ public sealed class DashboardLogQueryService : IDashboardLogQueryService
             return null;
         }
 
-        try { return JsonSerializer.Deserialize<HeaderList>(json); }
-        catch { return null; }
+        try
+        {
+            return JsonSerializer.Deserialize<HeaderList>(json);
+        }
+        catch
+        {
+            return null;
+        }
     }
 }

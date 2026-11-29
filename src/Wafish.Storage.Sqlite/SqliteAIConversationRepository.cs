@@ -4,16 +4,23 @@ using System.Globalization;
 
 namespace Wafish.Storage.Sqlite;
 
-/// <summary>SQLite implementation of AI conversation history persistence.</summary>
+/// <summary>
+/// SQLite implementation of AI conversation history persistence.
+/// </summary>
 public class SqliteAIConversationRepository : IAIConversationRepository
 {
     private readonly SqliteConnectionFactory _connections;
 
+    /// <summary>
+    /// Creates an instance of <see cref="SqliteAIConversationRepository"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="connections">The connections used for SQLite AI conversation.</param>
     public SqliteAIConversationRepository(SqliteConnectionFactory connections)
     {
         _connections = connections;
     }
 
+    /// <inheritdoc/>
     public async Task SaveMessageAsync(AIConversationEntry entry, CancellationToken ct = default)
     {
         await using var conn = await _connections.CreateConnectionAsync(ct);
@@ -32,6 +39,7 @@ public class SqliteAIConversationRepository : IAIConversationRepository
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<AIConversationEntry>> GetSessionMessagesAsync(string sessionId, int maxCount = 20, CancellationToken ct = default)
     {
         await using var conn = await _connections.CreateConnectionAsync(ct);
@@ -49,6 +57,7 @@ public class SqliteAIConversationRepository : IAIConversationRepository
 
         var results = new List<AIConversationEntry>();
         await using var reader = await cmd.ExecuteReaderAsync(ct);
+
         while (await reader.ReadAsync(ct))
         {
             results.Add(new AIConversationEntry
@@ -59,13 +68,15 @@ public class SqliteAIConversationRepository : IAIConversationRepository
                 Content = reader.GetString(3),
                 FunctionCalls = reader.IsDBNull(4) ? null : reader.GetString(4),
                 ToolCallId = reader.IsDBNull(5) ? null : reader.GetString(5),
-                CreatedAt = DateTime.Parse(reader.GetString(6), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal)
+                CreatedAt = DateTime.Parse(reader.GetString(6), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal)
             });
         }
+
         results.Reverse(); // Return chronological order
         return results;
     }
 
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<AISessionSummary>> ListSessionsAsync(int maxCount = 50, CancellationToken ct = default)
     {
         await using var conn = await _connections.CreateConnectionAsync(ct);
@@ -82,18 +93,21 @@ public class SqliteAIConversationRepository : IAIConversationRepository
 
         var results = new List<AISessionSummary>();
         await using var reader = await cmd.ExecuteReaderAsync(ct);
+
         while (await reader.ReadAsync(ct))
         {
             results.Add(new AISessionSummary
             {
                 SessionId = reader.GetString(0),
                 MessageCount = reader.GetInt32(1),
-                LastActivity = DateTime.Parse(reader.GetString(2), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal)
+                LastActivity = DateTime.Parse(reader.GetString(2), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal)
             });
         }
+
         return results;
     }
 
+    /// <inheritdoc/>
     public async Task DeleteSessionAsync(string sessionId, CancellationToken ct = default)
     {
         await using var conn = await _connections.CreateConnectionAsync(ct);
@@ -104,6 +118,7 @@ public class SqliteAIConversationRepository : IAIConversationRepository
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    /// <inheritdoc/>
     public async Task PurgeOlderThanAsync(DateTime cutoff, CancellationToken ct = default)
     {
         await using var conn = await _connections.CreateConnectionAsync(ct);

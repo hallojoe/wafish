@@ -3,13 +3,16 @@ using static Wafish.Storage.Sqlite.Migrations.MigrationHelper;
 
 namespace Wafish.Storage.Sqlite.Migrations;
 
-/// <summary>Add UID and snapshot columns to existing tables (idempotent).</summary>
+/// <summary>
+/// Add UID and snapshot columns to existing tables (idempotent).
+/// </summary>
 internal sealed class Migration004_ColumnAdditions : ISchemaMigration
 {
     public int Version => 4;
     public string Id => "004_uid_snapshot_columns";
     public string Description => "Add UID and snapshot columns to all tables";
 
+    /// <inheritdoc/>
     public async Task UpAsync(SqliteConnection conn, SqliteTransaction transaction, CancellationToken ct)
     {
         var columns = new (string table, string column, string definition)[]

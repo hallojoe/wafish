@@ -29,6 +29,17 @@ public sealed class CircuitBreakerMiddleware : GatewayMiddlewareBase
     private readonly IDestinationCandidateCoordinator _destinationCoordinator;
 
 
+    /// <summary>
+    /// Creates an instance of <see cref="CircuitBreakerMiddleware"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="next">The next component in the HTTP request pipeline.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
+    /// <param name="dashOptions">The options that supply settings for circuit breaker.</param>
+    /// <param name="pluginManager">The plugin manager used for circuit breaker.</param>
+    /// <param name="yarpConfig">The YARP config used for circuit breaker.</param>
+    /// <param name="circuitStore">The circuit store used for circuit breaker.</param>
+    /// <param name="executionPlans">The provider of the policy plan pinned to the current request.</param>
+    /// <param name="destinationCoordinator">The destination coordinator used for circuit breaker.</param>
     public CircuitBreakerMiddleware(
         RequestDelegate next,
         ILogger<CircuitBreakerMiddleware> logger,
@@ -45,6 +56,10 @@ public sealed class CircuitBreakerMiddleware : GatewayMiddlewareBase
         _destinationCoordinator = destinationCoordinator;
     }
 
+    /// <summary>
+    /// Applies circuit breaker rules to the current request and continues the pipeline when allowed.
+    /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
     public async Task InvokeAsync(HttpContext context)
     {
         var feature = context.Features.Get<IReverseProxyFeature>();
@@ -55,6 +70,7 @@ public sealed class CircuitBreakerMiddleware : GatewayMiddlewareBase
             await Next(context);
             return;
         }
+
         var now = Environment.TickCount64;
         var last = Interlocked.Read(ref _lastCleanup);
         if (now - last > 10_800_000 && Interlocked.CompareExchange(ref _lastCleanup, now, last) == last)
@@ -78,8 +94,18 @@ public sealed class CircuitBreakerMiddleware : GatewayMiddlewareBase
                 attempt.Complete(config.FailureStatusCodes.Contains(context.Response.StatusCode) || context.Response.StatusCode >= 500);
             }
         }
-        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { throw; }
-        catch { attempt.Complete(true); throw; }
-        finally { _destinationCoordinator.MarkAttempted(context, feature.ProxiedDestination); }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            attempt.Complete(true);
+            throw;
+        }
+        finally
+        {
+            _destinationCoordinator.MarkAttempted(context, feature.ProxiedDestination);
+        }
     }
 }

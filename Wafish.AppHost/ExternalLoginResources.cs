@@ -2,8 +2,16 @@ using Microsoft.Extensions.Configuration;
 
 namespace Wafish.AppHost;
 
+/// <summary>
+/// Adds the gateway and identity provider resources for the external login sample.
+/// </summary>
 internal static class ExternalLoginResources
 {
+    /// <summary>
+    /// Adds external login to the current configuration or collection.
+    /// </summary>
+    /// <param name="builder">The host builder to configure.</param>
+    /// <param name="topology">The topology used for external login resources.</param>
     internal static void AddExternalLogin(this IDistributedApplicationBuilder builder, TopologyState topology)
     {
         var gatewayPort = builder.Configuration.GetValue("ExternalLogin:GatewayPort", 7443);
@@ -42,35 +50,44 @@ internal static class ExternalLoginResources
             .WaitFor(identityServer);
         var gateways = new[] { gateway };
         if (builder.Configuration.GetValue<bool>("EnableSecondVisitorGateway"))
+        {
             gateways = [gateway, builder.AddProject<Projects.SampleExternalLogin>("visitor-gateway-secondary", options => options.ExcludeLaunchProfile = true)
                 .WithHttpsEndpoint(port: builder.Configuration.GetValue("ExternalLogin:ReplicaPort", 7445), isProxied: false)];
+        }
+
         foreach (var instance in gateways)
-        instance.WithEnvironment("Sample__Role", "gateway")
-            .WithEnvironment("ASPNETCORE_ENVIRONMENT", "Development")
-            .WithEnvironment("Sample__StaticOrigin", site.GetEndpoint("https"))
-            .WithEnvironment("Sample__ApiOrigin", api.GetEndpoint("https"))
-            .WithEnvironment("Gateway__Storage__Sqlite__ConnectionString", $"Data Source={Path.Combine(topology.DataDirectory, "visitor-" + Guid.NewGuid().ToString("N") + ".db")}")
-            .WithEnvironment("Gateway__ExternalLogin__RedisConnectionReference", "Secrets:VisitorRedis")
-            .WithEnvironment("Secrets__VisitorRedis", sessions.Resource.ConnectionStringExpression)
-            .WithEnvironment("Gateway__ExternalLogin__Namespace", "visitor-" + topology.Id)
-            .WithEnvironment("Gateway__ExternalLogin__KeyRingPath", Path.Combine(topology.DataDirectory, "visitor-keys"))
-            .WithEnvironment("Gateway__ExternalLogin__Sites__0__Id", "website")
-            .WithEnvironment("Gateway__ExternalLogin__Sites__0__Origin", origin)
-            .WithEnvironment("Gateway__ExternalLogin__Sites__0__Providers__0__Id", "keycloak")
-            .WithEnvironment("Gateway__ExternalLogin__Sites__0__Providers__0__DisplayName", "Local Keycloak")
-            .WithEnvironment("Gateway__ExternalLogin__Sites__0__Providers__0__Authority", identity + "/realms/wafish")
-            .WithEnvironment("Gateway__ExternalLogin__Sites__0__Providers__0__ClientId", "wafish")
-            .WithEnvironment("Gateway__ExternalLogin__Sites__0__Providers__0__ClientSecretReference", "Secrets:VisitorClient")
-            .WithEnvironment("Secrets__VisitorClient", secret)
-            .WithEnvironment("Gateway__ExternalLogin__Sites__0__Providers__0__Scopes__0", "openid")
-            .WithEnvironment("Gateway__ExternalLogin__Sites__0__Providers__0__Scopes__1", "profile")
-            .WithEnvironment("Gateway__ExternalLogin__Sites__0__Providers__0__Scopes__2", "support:write")
-            .WithEnvironment("Gateway__ExternalLogin__Sites__0__ApiTargets__0__Id", "support")
-            .WithEnvironment("Gateway__ExternalLogin__Sites__0__ApiTargets__0__Audience", "support-api")
-            .WithEnvironment("Gateway__ExternalLogin__Sites__0__ApiTargets__0__Origins__0", api.GetEndpoint("https"))
-            .WithEnvironment("Gateway__ExternalLogin__Sites__0__ApiTargets__0__RequiredScopes__0", "support:write")
-            .WithHttpHealthCheck("/ready", endpointName: "https")
-            .WithUrlForEndpoint("https", url => { url.Url = "/"; url.DisplayText = instance.Resource.Name == "visitor-gateway" ? "Visitor login sample" : "Visitor replica"; })
-            .WaitFor(identityServer).WaitFor(sessions).WaitFor(site).WaitFor(api);
+        {
+            instance.WithEnvironment("Sample__Role", "gateway")
+                .WithEnvironment("ASPNETCORE_ENVIRONMENT", "Development")
+                .WithEnvironment("Sample__StaticOrigin", site.GetEndpoint("https"))
+                .WithEnvironment("Sample__ApiOrigin", api.GetEndpoint("https"))
+                .WithEnvironment("Gateway__Storage__Sqlite__ConnectionString", $"Data Source={Path.Combine(topology.DataDirectory, "visitor-" + Guid.NewGuid().ToString("N") + ".db")}")
+                .WithEnvironment("Gateway__ExternalLogin__RedisConnectionReference", "Secrets:VisitorRedis")
+                .WithEnvironment("Secrets__VisitorRedis", sessions.Resource.ConnectionStringExpression)
+                .WithEnvironment("Gateway__ExternalLogin__Namespace", "visitor-" + topology.Id)
+                .WithEnvironment("Gateway__ExternalLogin__KeyRingPath", Path.Combine(topology.DataDirectory, "visitor-keys"))
+                .WithEnvironment("Gateway__ExternalLogin__Sites__0__Id", "website")
+                .WithEnvironment("Gateway__ExternalLogin__Sites__0__Origin", origin)
+                .WithEnvironment("Gateway__ExternalLogin__Sites__0__Providers__0__Id", "keycloak")
+                .WithEnvironment("Gateway__ExternalLogin__Sites__0__Providers__0__DisplayName", "Local Keycloak")
+                .WithEnvironment("Gateway__ExternalLogin__Sites__0__Providers__0__Authority", identity + "/realms/wafish")
+                .WithEnvironment("Gateway__ExternalLogin__Sites__0__Providers__0__ClientId", "wafish")
+                .WithEnvironment("Gateway__ExternalLogin__Sites__0__Providers__0__ClientSecretReference", "Secrets:VisitorClient")
+                .WithEnvironment("Secrets__VisitorClient", secret)
+                .WithEnvironment("Gateway__ExternalLogin__Sites__0__Providers__0__Scopes__0", "openid")
+                .WithEnvironment("Gateway__ExternalLogin__Sites__0__Providers__0__Scopes__1", "profile")
+                .WithEnvironment("Gateway__ExternalLogin__Sites__0__Providers__0__Scopes__2", "support:write")
+                .WithEnvironment("Gateway__ExternalLogin__Sites__0__ApiTargets__0__Id", "support")
+                .WithEnvironment("Gateway__ExternalLogin__Sites__0__ApiTargets__0__Audience", "support-api")
+                .WithEnvironment("Gateway__ExternalLogin__Sites__0__ApiTargets__0__Origins__0", api.GetEndpoint("https"))
+                .WithEnvironment("Gateway__ExternalLogin__Sites__0__ApiTargets__0__RequiredScopes__0", "support:write")
+                .WithHttpHealthCheck("/ready", endpointName: "https")
+                .WithUrlForEndpoint("https", url =>
+                {
+                    url.Url = "/";
+                    url.DisplayText = instance.Resource.Name == "visitor-gateway" ? "Visitor login sample" : "Visitor replica";
+                })
+                .WaitFor(identityServer).WaitFor(sessions).WaitFor(site).WaitFor(api);
+        }
     }
 }

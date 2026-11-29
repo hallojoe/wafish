@@ -150,6 +150,7 @@ Run("Removed compatibility contracts stay isolated from runtime source", () =>
     foreach (var path in sourceFiles)
     {
         var source = File.ReadAllText(path);
+
         foreach (var symbol in forbidden)
         {
             False(source.Contains(symbol, StringComparison.Ordinal));
@@ -256,7 +257,7 @@ await RunAsync("Plugin runtime domain drains in-flight requests before disposal"
 
 Run("Plugin manifest dependencies are exposed and built-in adapters are protected", () =>
 {
-    var manifest = new Wafish.Plugins.PluginManifest(
+    var manifest = new PluginManifest(
         "dependent", "Dependent", "1.0", [], [], 0, new(), [], "test")
     {
         Dependencies = [new("base")]
@@ -344,7 +345,9 @@ await RunAsync("Destination persistence mapping is lossless", () =>
 {
     var original = new KeyValuePair<string, DestinationConfig>("primary", new DestinationConfig
     {
-        Address = "https://backend.example/", Host = "backend.internal", Health = "https://health.example/ready",
+        Address = "https://backend.example/",
+        Host = "backend.internal",
+        Health = "https://health.example/ready",
         Metadata = new Dictionary<string, string> { ["zone"] = "east", ["weight"] = "10" }
     });
     var restored = new[] { original.ToEntity("cluster-a") }.ToDestinations()["primary"];
@@ -365,7 +368,9 @@ await RunAsync("Cluster rename preserves native extensions", () =>
         {
             ["primary"] = new DestinationConfig
             {
-                Address = "https://backend.example/", Host = "backend.internal", Health = "https://health.example/ready",
+                Address = "https://backend.example/",
+                Host = "backend.internal",
+                Health = "https://health.example/ready",
                 Metadata = new Dictionary<string, string> { ["zone"] = "east", ["weight"] = "10" }
             }
         },
@@ -418,6 +423,7 @@ return await registry.RunAsync(args);
 async Task TestPluginBindingRepositoryAsync()
 {
     var dbPath = Path.Combine(Path.GetTempPath(), $"wafish-regression-{Guid.NewGuid():N}.db");
+
     try
     {
         var services = new ServiceCollection().AddLogging().BuildServiceProvider();
@@ -438,6 +444,7 @@ async Task TestPluginBindingRepositoryAsync()
     finally
     {
         SqliteConnection.ClearAllPools();
+
         foreach (var path in new[] { dbPath, dbPath + "-wal", dbPath + "-shm" })
         {
             if (File.Exists(path))
@@ -453,6 +460,7 @@ async Task TestGatewayPluginStatePersistenceAsync()
     var root = Path.Combine(Path.GetTempPath(), $"wafish-plugin-state-{Guid.NewGuid():N}");
     var dbPath = Path.Combine(root, "state.db");
     Directory.CreateDirectory(root);
+
     try
     {
         await File.WriteAllTextAsync(Path.Combine(root, "plugin-states.json"), "{\"test-plugin\":false}");
@@ -632,6 +640,7 @@ async Task TestServiceDiscoveryStaticRefreshAsync()
 
     await service.StartResourceAsync(CancellationToken.None);
     var deadline = DateTime.UtcNow.AddSeconds(3);
+
     while (publisher.Current.Version == 1 && DateTime.UtcNow < deadline)
     {
         await Task.Delay(20);
@@ -686,6 +695,7 @@ void TestLegacyGlobalPolicyIsolation()
     services.AddWafishAdministration();
 
     var registeredTypes = services.Select(descriptor => descriptor.ServiceType.FullName).ToHashSet(StringComparer.Ordinal);
+
     foreach (var legacyType in new[]
     {
         "Wafish.Dashboard.Modules.Policy.Services.IGatewayPolicyService",
@@ -703,6 +713,7 @@ void TestLegacyGlobalPolicyIsolation()
         .Where(type => type != null)
         .Select(type => type!.Name)
         .ToHashSet(StringComparer.Ordinal);
+
     foreach (var pluginType in new[] { "CircuitBreakerPlugin", "RequestRetryPlugin", "RateLimitPlugin", "WafPlugin" })
     {
         True(pluginIds.Contains(pluginType));
@@ -712,9 +723,27 @@ void TestLegacyGlobalPolicyIsolation()
 void Run(string name, Action action) => registry.Add(name, action);
 Task RunAsync(string name, Func<Task> action) => registry.AddAsync(name, action);
 
-void Equal<T>(T expected, T actual) { if (!EqualityComparer<T>.Default.Equals(expected, actual)) { throw new InvalidOperationException($"Expected '{expected}', got '{actual}'."); } }
-void True(bool value) { if (!value) { throw new InvalidOperationException("Expected true."); } }
-void False(bool value) { if (value) { throw new InvalidOperationException("Expected false."); } }
+void Equal<T>(T expected, T actual)
+{
+    if (!EqualityComparer<T>.Default.Equals(expected, actual))
+    {
+        throw new InvalidOperationException($"Expected '{expected}', got '{actual}'.");
+    }
+}
+void True(bool value)
+{
+    if (!value)
+    {
+        throw new InvalidOperationException("Expected true.");
+    }
+}
+void False(bool value)
+{
+    if (value)
+    {
+        throw new InvalidOperationException("Expected false.");
+    }
+}
 static string FindRepositoryRoot()
 {
     for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory != null; directory = directory.Parent)
@@ -727,8 +756,32 @@ static string FindRepositoryRoot()
 
     throw new DirectoryNotFoundException("Could not locate Wafish.slnx from regression test output directory.");
 }
-void Throws<TException>(Action action) where TException : Exception { try { action(); } catch (TException) { return; } throw new InvalidOperationException($"Expected {typeof(TException).Name}."); }
-async Task ThrowsAsync<TException>(Func<Task> action) where TException : Exception { try { await action(); } catch (TException) { return; } throw new InvalidOperationException($"Expected {typeof(TException).Name}."); }
+void Throws<TException>(Action action) where TException : Exception
+{
+    try
+    {
+        action();
+    }
+    catch (TException)
+    {
+        return;
+    }
+
+    throw new InvalidOperationException($"Expected {typeof(TException).Name}.");
+}
+async Task ThrowsAsync<TException>(Func<Task> action) where TException : Exception
+{
+    try
+    {
+        await action();
+    }
+    catch (TException)
+    {
+        return;
+    }
+
+    throw new InvalidOperationException($"Expected {typeof(TException).Name}.");
+}
 bool SatisfiesVersionConstraint(string actualText, string constraint) => TrySatisfyVersionConstraint(actualText, constraint, out _);
 bool TrySatisfyVersionConstraint(string actualText, string constraint, out string? error)
 {
@@ -747,8 +800,16 @@ bool TrySatisfyVersionConstraint(string actualText, string constraint, out strin
 
 static PluginBindingEntity NewBinding(string id, PluginBindingScope scope, string scopeId, string pluginId, bool enabled, string json) => new()
 {
-    Id = id, Scope = scope, ScopeId = scopeId, PluginId = pluginId, Enabled = enabled, ConfigJson = json,
-    SchemaVersion = 1, ConfigVersion = 1, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow
+    Id = id,
+    Scope = scope,
+    ScopeId = scopeId,
+    PluginId = pluginId,
+    Enabled = enabled,
+    ConfigJson = json,
+    SchemaVersion = 1,
+    ConfigVersion = 1,
+    CreatedAt = DateTime.UtcNow,
+    UpdatedAt = DateTime.UtcNow
 };
 static PluginBindingSnapshot PluginSnapshot(string pluginId, PluginBindingScope scope, string scopeId, string json) => new(Guid.NewGuid().ToString("N"), pluginId, scope, scopeId, json, 1, 1, 0);
 static GatewaySnapshot EmptySnapshot(long version) => new(version, DateTimeOffset.UtcNow, [], [], ImmutableDictionary<string, ImmutableArray<PluginBindingSnapshot>>.Empty, ImmutableDictionary<string, ImmutableArray<PluginBindingSnapshot>>.Empty, ImmutableDictionary<string, RouteExecutionPlan>.Empty, ImmutableDictionary<string, ClusterExecutionPlan>.Empty);
@@ -763,26 +824,57 @@ static GatewaySnapshot SnapshotWithRouteBinding(long version, string json) => ne
     ImmutableDictionary<string, RouteExecutionPlan>.Empty,
     ImmutableDictionary<string, ClusterExecutionPlan>.Empty);
 
+/// <summary>
+/// Registers the services and pipeline hooks for the test gateway plugin.
+/// </summary>
 sealed class TestGatewayPlugin : IGatewayPlugin, IPluginHealthProbe
 {
     public string PluginId => "test-plugin";
     public string DisplayName => "Test Plugin";
     public string Version => "1.2.3";
     public PluginManifest Manifest { get; } = new("test-plugin", "Test Plugin", "1.2.3", [], [], 0, new(), [], "test");
-    public void ConfigureServices(IServiceCollection services, object? pluginOptions = null) { }
-    public void ConfigureMiddleware(IApplicationBuilder app) { }
-    public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline) { }
+
+    /// <inheritdoc/>
+    public void ConfigureServices(IServiceCollection services, object? pluginOptions = null)
+    {
+    }
+
+    /// <inheritdoc/>
+    public void ConfigureMiddleware(IApplicationBuilder app)
+    {
+    }
+
+    /// <inheritdoc/>
+    public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline)
+    {
+    }
+
+    /// <inheritdoc/>
     public ValueTask<PluginHealthProbeResult> CheckHealthAsync(CancellationToken cancellationToken = default) =>
         ValueTask.FromResult(new PluginHealthProbeResult(PluginHealthStatus.Healthy, "ready", DateTimeOffset.UtcNow));
 }
 
+/// <summary>
+/// Groups the values that describe runtime domain marker.
+/// </summary>
 sealed record RuntimeDomainMarker;
 
+/// <summary>
+/// Coordinates runtime domain drain marker operations for the test host.
+/// </summary>
+/// <param name="disposed">The disposed included in this runtime domain drain marker.</param>
 sealed class RuntimeDomainDrainMarker(TaskCompletionSource disposed) : IDisposable
 {
+    /// <inheritdoc/>
     public void Dispose() => disposed.TrySetResult();
 }
 
+/// <summary>
+/// Registers the services and pipeline hooks for the runtime domain drain plugin.
+/// </summary>
+/// <param name="entered">The entered included in this runtime domain drain.</param>
+/// <param name="release">The release included in this runtime domain drain.</param>
+/// <param name="disposed">The disposed included in this runtime domain drain.</param>
 sealed class RuntimeDomainDrainPlugin(
     TaskCompletionSource entered,
     TaskCompletionSource release,
@@ -792,8 +884,12 @@ sealed class RuntimeDomainDrainPlugin(
     public string DisplayName => PluginId;
     public string Version => "1.0.0";
     public PluginManifest Manifest { get; } = new("waf", "runtime-drain", "1.0.0", [], [], 0, new(), [], "test");
+
+    /// <inheritdoc/>
     public void ConfigureServices(IServiceCollection services, object? pluginOptions = null) =>
         services.AddSingleton<RuntimeDomainDrainMarker>(_ => new RuntimeDomainDrainMarker(disposed));
+
+    /// <inheritdoc/>
     public void ConfigureMiddleware(IApplicationBuilder app)
     {
         var marker = app.ApplicationServices.GetRequiredService<RuntimeDomainDrainMarker>();
@@ -805,18 +901,39 @@ sealed class RuntimeDomainDrainPlugin(
             await next();
         });
     }
-    public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline) { }
+
+    /// <inheritdoc/>
+    public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline)
+    {
+    }
 }
 
+/// <summary>
+/// Registers the services and pipeline hooks for the runtime domain test plugin.
+/// </summary>
+/// <param name="pluginId">The unique ID of the gateway plugin.</param>
+/// <param name="healthy">The healthy included in this runtime domain test.</param>
 sealed class RuntimeDomainTestPlugin(string pluginId, bool healthy) : IGatewayPlugin, IPluginHealthProbe
 {
     public string PluginId => pluginId;
     public string DisplayName => pluginId;
     public string Version => "1.0.0";
     public PluginManifest Manifest { get; } = new(pluginId, pluginId, "1.0.0", [], [], 0, new(), [], "test");
+
+    /// <inheritdoc/>
     public void ConfigureServices(IServiceCollection services, object? pluginOptions = null) => services.AddSingleton<RuntimeDomainMarker>();
-    public void ConfigureMiddleware(IApplicationBuilder app) { }
-    public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline) { }
+
+    /// <inheritdoc/>
+    public void ConfigureMiddleware(IApplicationBuilder app)
+    {
+    }
+
+    /// <inheritdoc/>
+    public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline)
+    {
+    }
+
+    /// <inheritdoc/>
     public ValueTask<PluginHealthProbeResult> CheckHealthAsync(CancellationToken cancellationToken = default) =>
         ValueTask.FromResult(new PluginHealthProbeResult(
             healthy ? PluginHealthStatus.Healthy : PluginHealthStatus.Unhealthy,
@@ -824,6 +941,9 @@ sealed class RuntimeDomainTestPlugin(string pluginId, bool healthy) : IGatewayPl
             DateTimeOffset.UtcNow));
 }
 
+/// <summary>
+/// Coordinates test runtime resource operations for the test host.
+/// </summary>
 sealed class TestRuntimeResource : IPluginRuntimeResource
 {
     private bool _running;
@@ -831,18 +951,21 @@ sealed class TestRuntimeResource : IPluginRuntimeResource
     public string ResourceId => "test-worker";
     public string ResourceType => "BackgroundWorker";
 
+    /// <inheritdoc/>
     public ValueTask StartResourceAsync(CancellationToken cancellationToken)
     {
         _running = true;
         return ValueTask.CompletedTask;
     }
 
+    /// <inheritdoc/>
     public ValueTask StopResourceAsync(CancellationToken cancellationToken)
     {
         _running = false;
         return ValueTask.CompletedTask;
     }
 
+    /// <inheritdoc/>
     public ValueTask<PluginRuntimeResourceSnapshot> CheckHealthAsync(CancellationToken cancellationToken)
     {
         var health = _running ? PluginResourceHealthStatus.Healthy : PluginResourceHealthStatus.Stopped;
@@ -858,6 +981,10 @@ sealed class TestRuntimeResource : IPluginRuntimeResource
     }
 }
 
+/// <summary>
+/// Coordinates test host environment operations for the test host.
+/// </summary>
+/// <param name="contentRootPath">The content root path included in this test host environment.</param>
 sealed class TestHostEnvironment(string contentRootPath) : IHostEnvironment
 {
     public string EnvironmentName { get; set; } = Environments.Development;
@@ -866,10 +993,14 @@ sealed class TestHostEnvironment(string contentRootPath) : IHostEnvironment
     public IFileProvider ContentRootFileProvider { get; set; } = new PhysicalFileProvider(contentRootPath);
 }
 
+/// <summary>
+/// Creates throwing HTTP client instances for callers.
+/// </summary>
 sealed class ThrowingHttpClientFactory : IHttpClientFactory
 {
     public static int CreateCalls { get; private set; }
 
+    /// <inheritdoc/>
     public HttpClient CreateClient(string name)
     {
         CreateCalls++;
@@ -877,20 +1008,40 @@ sealed class ThrowingHttpClientFactory : IHttpClientFactory
     }
 }
 
+/// <summary>
+/// Coordinates toggle activation state operations for the test host.
+/// </summary>
 sealed class ToggleActivationState : IPluginActivationState
 {
     public bool Enabled { get; set; } = true;
+
+    /// <inheritdoc/>
     public bool IsPluginEnabled(string pluginId) => Enabled;
 }
 
+/// <summary>
+/// Groups the values that describe ordered config.
+/// </summary>
+/// <param name="Name">The name included in this ordered config.</param>
+/// <param name="Value">The value included in this ordered config.</param>
 sealed record OrderedConfig(string Name, int Value);
 
+/// <summary>
+/// Validates ordered route settings and prepares them for runtime use.
+/// </summary>
+/// <param name="order">The order included in this ordered route.</param>
+/// <param name="name">The name included in this ordered route.</param>
+/// <param name="pluginId">The unique ID of the gateway plugin.</param>
 sealed class OrderedRouteCompiler(int order, string name, string? pluginId = null) : IRoutePluginCompiler
 {
     public const string DefaultPluginId = "ordered-route";
     public string PluginId { get; } = pluginId ?? DefaultPluginId;
     public int Order => order;
+
+    /// <inheritdoc/>
     public bool CanCompile(string pluginId) => string.Equals(pluginId, PluginId, StringComparison.OrdinalIgnoreCase);
+
+    /// <inheritdoc/>
     public CompiledRoutePlugin Compile(PluginBindingSnapshot binding, RouteConfig route)
     {
         var value = JsonDocument.Parse(binding.ConfigJson).RootElement.GetProperty("value").GetInt32();
@@ -898,12 +1049,22 @@ sealed class OrderedRouteCompiler(int order, string name, string? pluginId = nul
     }
 }
 
+/// <summary>
+/// Validates ordered cluster settings and prepares them for runtime use.
+/// </summary>
+/// <param name="order">The order included in this ordered cluster.</param>
+/// <param name="name">The name included in this ordered cluster.</param>
+/// <param name="pluginId">The unique ID of the gateway plugin.</param>
 sealed class OrderedClusterCompiler(int order, string name, string? pluginId = null) : IClusterPluginCompiler
 {
     public const string DefaultPluginId = "ordered-cluster";
     public string PluginId { get; } = pluginId ?? DefaultPluginId;
     public int Order => order;
+
+    /// <inheritdoc/>
     public bool CanCompile(string pluginId) => string.Equals(pluginId, PluginId, StringComparison.OrdinalIgnoreCase);
+
+    /// <inheritdoc/>
     public CompiledClusterPlugin Compile(PluginBindingSnapshot binding, ClusterConfig cluster)
     {
         var value = JsonDocument.Parse(binding.ConfigJson).RootElement.GetProperty("value").GetInt32();
@@ -911,45 +1072,118 @@ sealed class OrderedClusterCompiler(int order, string name, string? pluginId = n
     }
 }
 
+/// <summary>
+/// Reads and writes persisted in memory route data.
+/// </summary>
+/// <param name="routes">The routes included in this in memory route.</param>
 sealed class InMemoryRouteRepository(IReadOnlyList<RouteEntity> routes) : IRouteRepository
 {
+    /// <inheritdoc/>
     public Task<RouteEntity?> GetRouteAsync(string routeId, CancellationToken ct = default) => Task.FromResult(routes.FirstOrDefault(x => x.RouteId == routeId));
+
+    /// <inheritdoc/>
     public Task<IReadOnlyList<RouteEntity>> GetAllRoutesAsync(CancellationToken ct = default) => Task.FromResult(routes);
+
+    /// <inheritdoc/>
     public Task<IReadOnlyList<RouteEntity>> GetRoutesByClusterAsync(string clusterId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<RouteEntity>>(routes.Where(x => x.ClusterId == clusterId).ToArray());
+
+    /// <inheritdoc/>
     public Task SaveRouteAsync(RouteEntity route, CancellationToken ct = default) => throw new NotSupportedException();
+
+    /// <summary>
+    /// Rejects attempts to save routes because this type does not support that operation.
+    /// </summary>
+    /// <param name="values">The values to persist.</param>
+    /// <param name="ct">A token that cancels the write.</param>
     public Task SaveRoutesAsync(IEnumerable<RouteEntity> values, CancellationToken ct = default) => throw new NotSupportedException();
+
+    /// <inheritdoc/>
     public Task DeleteRouteAsync(string routeId, CancellationToken ct = default) => throw new NotSupportedException();
+
+    /// <inheritdoc/>
     public Task DeleteRoutesByClusterAsync(string clusterId, CancellationToken ct = default) => throw new NotSupportedException();
 }
 
+/// <summary>
+/// Reads and writes persisted in memory cluster data.
+/// </summary>
+/// <param name="clusters">The clusters included in this in memory cluster.</param>
 sealed class InMemoryClusterRepository(IReadOnlyList<ClusterEntity> clusters) : IClusterRepository
 {
+    /// <inheritdoc/>
     public Task<ClusterEntity?> GetClusterAsync(string clusterId, CancellationToken ct = default) => Task.FromResult(clusters.FirstOrDefault(x => x.ClusterId == clusterId));
+
+    /// <inheritdoc/>
     public Task<IReadOnlyList<ClusterEntity>> GetAllClustersAsync(CancellationToken ct = default) => Task.FromResult(clusters);
+
+    /// <inheritdoc/>
     public Task SaveClusterAsync(ClusterEntity cluster, CancellationToken ct = default) => throw new NotSupportedException();
+
+    /// <summary>
+    /// Rejects attempts to save clusters because this type does not support that operation.
+    /// </summary>
+    /// <param name="values">The values to persist.</param>
+    /// <param name="ct">A token that cancels the write.</param>
     public Task SaveClustersAsync(IEnumerable<ClusterEntity> values, CancellationToken ct = default) => throw new NotSupportedException();
+
+    /// <inheritdoc/>
     public Task DeleteClusterAsync(string clusterId, CancellationToken ct = default) => throw new NotSupportedException();
+
+    /// <inheritdoc/>
     public Task<IReadOnlyList<DestinationEntity>> GetDestinationsAsync(string clusterId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<DestinationEntity>>([]);
+
+    /// <inheritdoc/>
     public Task SaveDestinationsAsync(string clusterId, IEnumerable<DestinationEntity> destinations, CancellationToken ct = default) => throw new NotSupportedException();
+
+    /// <inheritdoc/>
     public Task DeleteDestinationsAsync(string clusterId, CancellationToken ct = default) => throw new NotSupportedException();
 }
 
+/// <summary>
+/// Reads and writes persisted in memory plugin data.
+/// </summary>
+/// <param name="bindings">The bindings included in this in memory plugin.</param>
 sealed class InMemoryPluginRepository(IReadOnlyList<PluginBindingEntity> bindings) : IPluginConfigurationRepository
 {
+    /// <inheritdoc/>
     public Task<IReadOnlyList<PluginBindingEntity>> GetBindingsAsync(CancellationToken ct = default) => Task.FromResult(bindings);
+
+    /// <inheritdoc/>
     public Task<IReadOnlyList<PluginBindingEntity>> GetBindingsAsync(PluginBindingScope scope, string scopeId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<PluginBindingEntity>>(bindings.Where(x => x.Scope == scope && x.ScopeId == scopeId).ToArray());
+
+    /// <inheritdoc/>
     public Task<PluginBindingEntity?> GetBindingAsync(string id, CancellationToken ct = default) => Task.FromResult(bindings.FirstOrDefault(x => x.Id == id));
+
+    /// <inheritdoc/>
     public Task UpsertBindingAsync(PluginBindingEntity binding, CancellationToken ct = default) => throw new NotSupportedException();
+
+    /// <inheritdoc/>
     public Task<bool> DeleteBindingAsync(string id, CancellationToken ct = default) => throw new NotSupportedException();
+
+    /// <inheritdoc/>
     public Task<IReadOnlyList<PluginSchemaEntity>> GetSchemasAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<PluginSchemaEntity>>([]);
+
+    /// <inheritdoc/>
     public Task<PluginSchemaEntity?> GetSchemaAsync(string pluginId, int schemaVersion, CancellationToken ct = default) => Task.FromResult<PluginSchemaEntity?>(null);
+
+    /// <inheritdoc/>
     public Task UpsertSchemaAsync(PluginSchemaEntity schema, CancellationToken ct = default) => throw new NotSupportedException();
 
     // --- Strategy Presets ---
     private static readonly IReadOnlyList<PluginConfigPresetEntity> _emptyPresets = Array.Empty<PluginConfigPresetEntity>();
+
+    /// <inheritdoc/>
     public Task<IReadOnlyList<PluginConfigPresetEntity>> GetPresetsAsync(CancellationToken ct = default) => Task.FromResult(_emptyPresets);
+
+    /// <inheritdoc/>
     public Task<IReadOnlyList<PluginConfigPresetEntity>> GetPresetsByPluginAsync(string pluginId, CancellationToken ct = default) => Task.FromResult(_emptyPresets);
+
+    /// <inheritdoc/>
     public Task<PluginConfigPresetEntity?> GetPresetAsync(string id, CancellationToken ct = default) => Task.FromResult<PluginConfigPresetEntity?>(null);
+
+    /// <inheritdoc/>
     public Task UpsertPresetAsync(PluginConfigPresetEntity preset, CancellationToken ct = default) => throw new NotSupportedException();
+
+    /// <inheritdoc/>
     public Task<bool> DeletePresetAsync(string id, CancellationToken ct = default) => throw new NotSupportedException();
 }

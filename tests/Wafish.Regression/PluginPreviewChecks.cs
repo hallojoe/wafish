@@ -7,8 +7,15 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Wafish.Dashboard.Infrastructure.Plugin;
 using Wafish.Plugins;
 
+/// <summary>
+/// Verifies plugin preview behavior in the regression runner.
+/// </summary>
 internal static class PluginPreviewChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for plugin preview.
+    /// </summary>
+    /// <param name="run">The run used for plugin preview.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
         await run("Plugin preview: candidate health and requirements leave active traffic unchanged and release services", async () =>
@@ -40,11 +47,25 @@ internal static class PluginPreviewChecks
             await using var manager = new PluginRuntimeDomainManager(root, host, NullLogger<PluginRuntimeDomainManager>.Instance);
             var active = manager.Current;
             var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            plugin.Probe = async ct => { entered.SetResult(); await Task.Delay(Timeout.InfiniteTimeSpan, ct); };
+            plugin.Probe = async ct =>
+{
+    entered.SetResult();
+    await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+};
             using var cancellation = new CancellationTokenSource();
             var pending = manager.PreviewAsync(["probe"], cancellation.Token);
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5)); cancellation.Cancel();
-            try { await pending; throw new Exception("Cancellation ignored."); } catch (OperationCanceledException) { }
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            cancellation.Cancel();
+
+            try
+            {
+                await pending;
+                throw new Exception("Cancellation ignored.");
+            }
+            catch (OperationCanceledException)
+            {
+            }
+
             Require(plugin.Disposed == 1 && ReferenceEquals(active, manager.Current), "Cancellation leaked or activated candidate.");
             Require(!(await manager.PreviewAsync(["missing"])).Ready, "Missing plugin reported ready.");
             Require(!(await manager.PreviewAsync(["probe", "PROBE"])).Ready, "Duplicate IDs accepted.");
@@ -63,22 +84,75 @@ internal static class PluginPreviewChecks
             Require(report.Ready && report.Plugins.Single().Health is null, "Missing health probe was reported healthy.");
         });
     }
+
+    /// <summary>
+    /// Handles root plugin preview.
+    /// </summary>
+    /// <param name="plugin">The plugin used for plugin preview.</param>
     private static ServiceProvider Root(IGatewayPlugin plugin) => new ServiceCollection().AddLogging()
         .AddSingleton<IConfiguration>(new ConfigurationBuilder().Build())
         .AddSingleton<IHostEnvironment>(new TestHostEnvironment(Directory.GetCurrentDirectory()))
         .AddSingleton<IGatewayPlugin>(plugin).BuildServiceProvider();
+
+    /// <summary>
+    /// Handles host plugin preview.
+    /// </summary>
+    /// <param name="root">The service provider used to resolve dependencies.</param>
     private static ExternalGatewayPluginHost Host(IServiceProvider root) => new(root.GetRequiredService<IHostEnvironment>(), root.GetRequiredService<IConfiguration>(), NullLogger<ExternalGatewayPluginHost>.Instance);
-    private static void Require(bool value, string message) { if (!value) throw new Exception(message); }
+
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="value">The value used for plugin preview.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
+    private static void Require(bool value, string message)
+    {
+        if (!value)
+        {
+            throw new Exception(message);
+        }
+    }
+
+    /// <summary>
+    /// Registers the services and pipeline hooks for the plain plugin.
+    /// </summary>
     private class PlainPlugin : IGatewayPlugin
     {
         public virtual string PluginId => "plain";
         public string DisplayName => PluginId;
         public string Version => "1.0";
-        public virtual void ConfigureServices(IServiceCollection services, object? options = null) { }
-        public virtual void ConfigureMiddleware(IApplicationBuilder app) { }
-        public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder app) { }
-        public void ConfigureDashboard(IPluginDashboardBuilder builder) { }
+
+        /// <summary>
+        /// Leaves service registration to the host for plain.
+        /// </summary>
+        /// <param name="services">The host service collection that receives the registrations.</param>
+        /// <param name="options">The optional options for this operation.</param>
+        public virtual void ConfigureServices(IServiceCollection services, object? options = null)
+        {
+        }
+
+        /// <inheritdoc/>
+        public virtual void ConfigureMiddleware(IApplicationBuilder app)
+        {
+        }
+
+        /// <summary>
+        /// Leaves the reverse proxy pipeline unchanged for plain.
+        /// </summary>
+        /// <param name="app">The builder for the YARP reverse proxy pipeline.</param>
+        public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder app)
+        {
+        }
+
+        /// <inheritdoc/>
+        public void ConfigureDashboard(IPluginDashboardBuilder builder)
+        {
+        }
     }
+
+    /// <summary>
+    /// Registers the services and pipeline hooks for the probe plugin.
+    /// </summary>
     private sealed class ProbePlugin : PlainPlugin, IGatewayPlugin, IPluginHealthProbe
     {
         public override string PluginId => "probe";
@@ -88,23 +162,60 @@ internal static class PluginPreviewChecks
         public PluginHealthStatus Health = PluginHealthStatus.Healthy;
         public bool Throw;
         public Func<CancellationToken, Task>? Probe;
+
+        /// <summary>
+        /// Registers the services needed by probe.
+        /// </summary>
+        /// <param name="services">The host service collection that receives the registrations.</param>
+        /// <param name="options">The optional options for this operation.</param>
         public override void ConfigureServices(IServiceCollection services, object? options = null) => services.AddSingleton(_ => new Owned(this));
+
+        /// <inheritdoc/>
         public override void ConfigureMiddleware(IApplicationBuilder app)
         {
             _ = app.ApplicationServices.GetRequiredService<Owned>();
-            app.Use(async (context, next) => { Requests++; await next(context); });
+            app.Use(async (context, next) =>
+{
+    Requests++;
+    await next(context);
+});
         }
+
+        /// <inheritdoc/>
         public async ValueTask<PluginHealthProbeResult> CheckHealthAsync(CancellationToken cancellationToken = default)
         {
-            if (Probe is not null) await Probe(cancellationToken);
-            if (Throw) throw new InvalidOperationException("Injected health failure.");
+            if (Probe is not null)
+            {
+                await Probe(cancellationToken);
+            }
+
+            if (Throw)
+            {
+                throw new InvalidOperationException("Injected health failure.");
+            }
+
             return new(Health, "fixture", DateTimeOffset.UtcNow);
         }
     }
+
+    /// <summary>
+    /// Coordinates owned operations for the test host.
+    /// </summary>
     private sealed class Owned : IDisposable
     {
         private readonly ProbePlugin _owner;
-        public Owned(ProbePlugin owner) { _owner = owner; owner.Created++; }
+
+        /// <summary>
+        /// Creates an instance of <see cref="Owned"/> with the supplied inputs.
+        /// </summary>
+        /// <param name="owner">The owner used for owned.</param>
+        public Owned(ProbePlugin owner)
+        {
+            _owner = owner;
+            owner.Created++;
+        }
+
+        /// <inheritdoc/>
         public void Dispose() => _owner.Disposed++;
     }
 }

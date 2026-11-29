@@ -15,6 +15,12 @@ internal sealed class DashboardMvcOptionsSetup : IConfigureOptions<MvcOptions>
     private readonly JwtSecretProvider _jwtSecretProvider;
     private readonly IDashboardAuthorizationService _authService;
 
+    /// <summary>
+    /// Creates an instance of <see cref="DashboardMvcOptionsSetup"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="dashboardOptions">The options that supply settings for dashboard mvc options setup.</param>
+    /// <param name="jwtSecretProvider">The JWT secret provider used for dashboard mvc options setup.</param>
+    /// <param name="authService">The auth service used for dashboard mvc options setup.</param>
     public DashboardMvcOptionsSetup(
         IOptions<DashboardOptions> dashboardOptions,
         JwtSecretProvider jwtSecretProvider,
@@ -25,6 +31,10 @@ internal sealed class DashboardMvcOptionsSetup : IConfigureOptions<MvcOptions>
         _authService = authService;
     }
 
+    /// <summary>
+    /// Configures dashboard mvc options setup for the host.
+    /// </summary>
+    /// <param name="mvcOptions">The mvc options used for dashboard mvc options setup.</param>
     public void Configure(MvcOptions mvcOptions)
     {
         var opts = _dashboardOptions.Value;

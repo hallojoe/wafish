@@ -27,12 +27,21 @@ public sealed class SqliteWebhookSettingsRepository : IWebhookSettingsRepository
     private bool _initialized;
     private readonly SemaphoreSlim _initLock = new(1, 1);
 
+    /// <summary>
+    /// Creates an instance of <see cref="SqliteWebhookSettingsRepository"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="connections">The connections used for SQLite webhook settings.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public SqliteWebhookSettingsRepository(SqliteConnectionFactory connections, ILogger<SqliteWebhookSettingsRepository> logger)
     {
         _connections = connections;
         _logger = logger;
     }
 
+    /// <summary>
+    /// Initializes the component on first use.
+    /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async ValueTask EnsureInitializedAsync(CancellationToken ct)
     {
         if (_initialized)
@@ -41,6 +50,7 @@ public sealed class SqliteWebhookSettingsRepository : IWebhookSettingsRepository
         }
 
         await _initLock.WaitAsync(ct);
+
         try
         {
             if (_initialized)
@@ -51,7 +61,10 @@ public sealed class SqliteWebhookSettingsRepository : IWebhookSettingsRepository
             await SqliteRepositoryInitializer.EnsureTableExistsAsync(_connections, "webhook_settings", ct);
             _initialized = true;
         }
-        finally { _initLock.Release(); }
+        finally
+        {
+            _initLock.Release();
+        }
     }
 
     /// <inheritdoc />

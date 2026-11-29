@@ -4,8 +4,15 @@ using Wafish.Models;
 using Yarp.ReverseProxy.Configuration;
 using Fixture = ConfigurationTransactionChecks.Fixture;
 
+/// <summary>
+/// Verifies registration migration behavior in the regression runner.
+/// </summary>
 internal static class RegistrationMigrationChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for registration migration.
+    /// </summary>
+    /// <param name="run">The run used for registration migration.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
         await run("Registration migration: absent metadata and matching aliases preserve unrelated values", async () =>
@@ -13,7 +20,8 @@ internal static class RegistrationMigrationChecks
             await using var host = await Fixture.Create();
             var metadata = new Dictionary<string, string>
             {
-                ["aneiang.registration.service"] = "service", ["wafish.registration.service"] = "service",
+                ["aneiang.registration.service"] = "service",
+                ["wafish.registration.service"] = "service",
                 ["aneiang.custom"] = "retained"
             };
             Applied(await host.Config.ImportBatchAsync([Cluster() with { Metadata = metadata }], [Route()], "grpc"));
@@ -67,12 +75,16 @@ internal static class RegistrationMigrationChecks
             await host.Sql("UPDATE yarp_clusters SET config_json = json_set(config_json, '$.Metadata.\"wafish.registration.service\"', 'other');");
             var before = JsonSerializer.Serialize(await host.Store.LoadAsync());
             await using var restart = await Fixture.Create(host.Directory, start: false);
+
             try
             {
                 await ((IHostedService)restart.Config).StartAsync(default);
                 throw new Exception("Conflicting ownership accepted.");
             }
-            catch (InvalidOperationException error) when (error.Message.StartsWith("Conflicting legacy")) { }
+            catch (InvalidOperationException error) when (error.Message.StartsWith("Conflicting legacy"))
+            {
+            }
+
             Check(before == JsonSerializer.Serialize(await host.Store.LoadAsync()), "Failed migration changed storage.");
             Check(!restart.Publisher.Current.Clusters.Any(), "Failed migration published configuration.");
         });
@@ -84,18 +96,26 @@ internal static class RegistrationMigrationChecks
             var before = JsonSerializer.Serialize(await host.Store.LoadAsync());
             await host.Sql("CREATE TRIGGER reject_migration BEFORE UPDATE ON configuration_version BEGIN SELECT RAISE(ABORT, 'injected migration failure'); END;");
             await using var restart = await Fixture.Create(host.Directory, start: false);
+
             try
             {
                 await ((IHostedService)restart.Config).StartAsync(default);
                 throw new Exception("Failed migration accepted.");
             }
-            catch (ConfigurationUpdateException) { }
+            catch (ConfigurationUpdateException)
+            {
+            }
+
             Check(before == JsonSerializer.Serialize(await host.Store.LoadAsync()), "Failed write changed storage.");
             Check(!restart.Publisher.Current.Clusters.Any(), "Failed write published configuration.");
         });
     }
 
     // Reproduce the metadata written before the Aneiang-to-Wafish rename.
+    /// <summary>
+    /// Handles legacy registration migration.
+    /// </summary>
+    /// <param name="host">The host used for registration migration.</param>
     private static Task LegacyAsync(Fixture host) => host.Sql("""
         UPDATE yarp_clusters SET config_json = replace(config_json, 'wafish.registration.', 'aneiang.registration.');
         UPDATE yarp_routes SET config_json = replace(config_json, 'wafish.registration.', 'aneiang.registration.'),
@@ -103,12 +123,38 @@ internal static class RegistrationMigrationChecks
         UPDATE yarp_destinations SET metadata = replace(metadata, 'wafish.registration.', 'aneiang.registration.');
         """);
 
+    /// <summary>
+    /// Handles cluster registration migration.
+    /// </summary>
+    /// <param name="address">The address used for registration migration.</param>
     private static ClusterConfig Cluster(string address = "http://localhost:28527/") => new()
     {
-        ClusterId = "shared", LoadBalancingPolicy = "RoundRobin",
+        ClusterId = "shared",
+        LoadBalancingPolicy = "RoundRobin",
         Destinations = new Dictionary<string, DestinationConfig> { ["d1"] = new() { Address = address } }
     };
+
+    /// <summary>
+    /// Handles route registration migration.
+    /// </summary>
     private static RouteConfig Route() => new() { RouteId = "service", ClusterId = "shared", Match = new() { Path = "/api/{**rest}" } };
+
+    /// <summary>
+    /// Handles applied registration migration.
+    /// </summary>
+    /// <param name="result">The result used for registration migration.</param>
     private static void Applied(RouteOperationResult result) => Check(result.Success, result.Message);
-    private static void Check(bool value, string message) { if (!value) throw new Exception(message); }
+
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="value">The value used for registration migration.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
+    private static void Check(bool value, string message)
+    {
+        if (!value)
+        {
+            throw new Exception(message);
+        }
+    }
 }

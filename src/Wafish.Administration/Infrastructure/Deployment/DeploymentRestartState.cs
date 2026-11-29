@@ -19,6 +19,9 @@ public sealed class DeploymentRestartState
         }
     }
 
+    /// <summary>
+    /// Returns reasons for the current operation.
+    /// </summary>
     public IReadOnlyList<RestartRequiredReason> GetReasons()
     {
         lock (_lock)
@@ -30,6 +33,13 @@ public sealed class DeploymentRestartState
         }
     }
 
+    /// <summary>
+    /// Handles mark restart required.
+    /// </summary>
+    /// <param name="key">The key used for deployment restart state.</param>
+    /// <param name="title">The title used for deployment restart state.</param>
+    /// <param name="message">The diagnostic or user-facing text to report.</param>
+    /// <param name="configPath">The config path used for deployment restart state.</param>
     public void MarkRestartRequired(string key, string title, string message, string configPath)
     {
         lock (_lock)
@@ -46,6 +56,9 @@ public sealed class DeploymentRestartState
     }
 }
 
+/// <summary>
+/// Explains which configuration change requires the gateway host to restart.
+/// </summary>
 public sealed class RestartRequiredReason
 {
     public string Key { get; init; } = string.Empty;

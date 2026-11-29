@@ -14,6 +14,7 @@ internal sealed class Migration013_PluginRuntimeStates : ISchemaMigration
     public string Id => "013_plugin_runtime_states";
     public string Description => "Create plugin_runtime_states table for runtime state persistence";
 
+    /// <inheritdoc/>
     public async Task UpAsync(SqliteConnection conn, SqliteTransaction transaction, CancellationToken ct)
     {
         await ExecuteAsync(conn, transaction, """

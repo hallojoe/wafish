@@ -17,8 +17,17 @@ using Microsoft.Extensions.Options;
 using Wafish.Dashboard.Infrastructure.Auth;
 using Wafish.Dashboard.Infrastructure;
 
+/// <summary>
+/// Verifies authorization matrix behavior in the regression runner.
+/// </summary>
 internal static class AuthorizationMatrixChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for authorization matrix.
+    /// </summary>
+    /// <param name="run">The run used for authorization matrix.</param>
+    /// <param name="start">The start used for authorization matrix.</param>
+    /// <param name="credential">The credential used for authorization matrix.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run,
         Func<Action<IServiceCollection>, Task<WebApplication>> start, string credential)
     {
@@ -43,6 +52,7 @@ internal static class AuthorizationMatrixChecks
             Require(actual.SequenceEqual(expected.Order()), "Mapped controller inventory differs. Missing: " + string.Join(", ", expected.Except(actual))
                 + "; unexpected: " + string.Join(", ", actual.Except(expected)));
             var options = host.Services.GetRequiredService<IOptions<DashboardOptions>>().Value.Auth;
+
             foreach (var mode in new[] { DashboardAuthMode.ApiKey, DashboardAuthMode.BasicAuth, DashboardAuthMode.DefaultJwt, DashboardAuthMode.CustomJwt })
             {
                 options.AuthMode = mode;
@@ -59,6 +69,7 @@ internal static class AuthorizationMatrixChecks
                         && action.Action.ActionName is "Login" or "Logout")
                         || (action.Action.ControllerTypeInfo == typeof(Wafish.Dashboard.Modules.Dashboard.Controllers.DashboardWebAuthnController)
                         && action.Action.ActionName is "BeginLogin" or "CompleteLogin");
+
                     foreach (var state in new[] { "anonymous", "invalid", "authorized" })
                     {
                         clock.Advance();
@@ -68,10 +79,20 @@ internal static class AuthorizationMatrixChecks
                         if (state != "anonymous")
                         {
                             var value = state == "authorized" ? credential : "invalid-credential";
-                            if (mode == DashboardAuthMode.ApiKey) request.Headers.Add("X-Api-Key", value);
-                            else if (mode == DashboardAuthMode.BasicAuth) request.Headers.Authorization = new("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes("admin:" + value)));
-                            else request.Headers.Authorization = new("Bearer", state == "authorized" ? token : value);
+                            if (mode == DashboardAuthMode.ApiKey)
+                            {
+                                request.Headers.Add("X-Api-Key", value);
+                            }
+                            else if (mode == DashboardAuthMode.BasicAuth)
+                            {
+                                request.Headers.Authorization = new("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes("admin:" + value)));
+                            }
+                            else
+                            {
+                                request.Headers.Authorization = new("Bearer", state == "authorized" ? token : value);
+                            }
                         }
+
                         using var response = await client.SendAsync(request);
                         var expectedStatus = isEntry || state == "authorized" ? HttpStatusCode.NoContent : HttpStatusCode.Unauthorized;
                         Require(response.StatusCode == expectedStatus,
@@ -79,24 +100,60 @@ internal static class AuthorizationMatrixChecks
                     }
                 }
             }
+
             await host.StopAsync();
         });
     }
     // Authorization filters execute before resource filters. No action or model binding runs for a probe.
+    /// <summary>
+    /// Coordinates probe filter operations for the test host.
+    /// </summary>
     private sealed class ProbeFilter : IResourceFilter
     {
+        /// <inheritdoc/>
         public void OnResourceExecuting(ResourceExecutingContext context)
         {
-            if (context.HttpContext.Request.Headers["X-Test-Authorization-Probe"] == "true") context.Result = new NoContentResult();
+            if (context.HttpContext.Request.Headers["X-Test-Authorization-Probe"] == "true")
+            {
+                context.Result = new NoContentResult();
+            }
         }
-        public void OnResourceExecuted(ResourceExecutedContext context) { }
+
+        /// <inheritdoc/>
+        public void OnResourceExecuted(ResourceExecutedContext context)
+        {
+        }
     }
+
+    /// <summary>
+    /// Provides a controlled clock for matrix clock checks.
+    /// </summary>
     private sealed class MatrixClock : TimeProvider
     {
         private long _ticks;
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        /// <summary>
+        /// Returns timestamp for the current operation.
+        /// </summary>
         public override long GetTimestamp() => _ticks;
+
+        /// <summary>
+        /// Moves the matrix clock clock forward by the supplied interval.
+        /// </summary>
         public void Advance() => _ticks += TimeSpan.TicksPerMinute;
     }
-    private static void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
+
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="condition">The condition that must be true for the check to pass.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
+    private static void Require(bool condition, string message)
+    {
+        if (!condition)
+        {
+            throw new InvalidOperationException(message);
+        }
+    }
 }

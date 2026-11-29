@@ -16,6 +16,14 @@ internal abstract class ConfigManagerBase
     protected readonly IDynamicConfigPublisher Publisher;
     protected readonly IConfigChangeAuditLog AuditLog;
 
+    /// <summary>
+    /// Creates an instance of <see cref="ConfigManagerBase"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="state">The state used for config manager base.</param>
+    /// <param name="semaphore">The semaphore used for config manager base.</param>
+    /// <param name="persister">The persister used for config manager base.</param>
+    /// <param name="publisher">The publisher used for config manager base.</param>
+    /// <param name="auditLog">The audit log used for config manager base.</param>
     protected ConfigManagerBase(
         DynamicConfigState state,
         SemaphoreSlim semaphore,
@@ -35,12 +43,17 @@ internal abstract class ConfigManagerBase
     /// <see cref="GatewayDynamicConfig"/> and returns a result. On success the config is
     /// validated, persisted atomically, and then published to YARP.
     /// </summary>
+    /// <param name="operationName">The operation name used for config manager base.</param>
+    /// <param name="targetName">The target name used for config manager base.</param>
+    /// <param name="action">The action used for config manager base.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
     protected async Task<RouteOperationResult> ExecuteWithLockAsync(
         string operationName,
         string? targetName,
         Func<GatewayDynamicConfig, Task<RouteOperationResult>> action, CancellationToken cancellationToken = default)
     {
         await Semaphore.WaitAsync(cancellationToken);
+
         try
         {
             State.EnsureInitialized();
@@ -50,23 +63,36 @@ internal abstract class ConfigManagerBase
                 ? await mutation.CommitAsync(operationName, targetName, result.Message)
                 : result with { ActiveVersion = State.Version, PersistedVersion = State.PersistedVersion };
         }
-        finally { Semaphore.Release(); }
+        finally
+        {
+            Semaphore.Release();
+        }
     }
 
     /// <summary>
     /// Execute a read-only operation under lock.
     /// </summary>
+    /// <param name="action">The action used for config manager base.</param>
     protected async Task<T> ExecuteReadWithLockAsync<T>(Func<GatewayDynamicConfig, T> action)
     {
         await Semaphore.WaitAsync();
+
         try
         {
             State.EnsureInitialized();
             return action(State.Config);
         }
-        finally { Semaphore.Release(); }
+        finally
+        {
+            Semaphore.Release();
+        }
     }
 
-    /// <summary>Overridden by subclasses to provide typed logger for persist errors.</summary>
+    /// <summary>
+    /// Overridden by subclasses to provide typed logger for persist errors.
+    /// </summary>
+    /// <param name="ex">The exception that caused the failure.</param>
+    /// <param name="operationName">The operation name used for config manager base.</param>
+    /// <param name="targetName">The target name used for config manager base.</param>
     protected abstract void LogPersistError(Exception ex, string operationName, string? targetName);
 }

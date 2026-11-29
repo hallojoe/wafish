@@ -44,9 +44,29 @@ public sealed class AsyncLogPersistenceService : IProxyLogPersistenceService, IP
     public string ResourceType => "channel-writer";
 
     private readonly TimeProvider _time;
-    public AsyncLogPersistenceService(ProxyLogStore logStore, SqliteProxyLogWriter writer, ProxyLogRuntimeSettings runtimeSettings, IGatewayPluginManager pluginManager, ILogger<AsyncLogPersistenceService> logger)
-        : this(logStore, writer, runtimeSettings, pluginManager, logger, TimeProvider.System) { }
 
+    /// <summary>
+    /// Creates an instance of <see cref="AsyncLogPersistenceService"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="logStore">The log store used for async log persistence.</param>
+    /// <param name="writer">The writer used for async log persistence.</param>
+    /// <param name="runtimeSettings">The runtime settings used for async log persistence.</param>
+    /// <param name="pluginManager">The plugin manager used for async log persistence.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
+    public AsyncLogPersistenceService(ProxyLogStore logStore, SqliteProxyLogWriter writer, ProxyLogRuntimeSettings runtimeSettings, IGatewayPluginManager pluginManager, ILogger<AsyncLogPersistenceService> logger)
+        : this(logStore, writer, runtimeSettings, pluginManager, logger, TimeProvider.System)
+    {
+    }
+
+    /// <summary>
+    /// Creates an instance of <see cref="AsyncLogPersistenceService"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="logStore">The log store used for async log persistence.</param>
+    /// <param name="writer">The writer used for async log persistence.</param>
+    /// <param name="runtimeSettings">The runtime settings used for async log persistence.</param>
+    /// <param name="pluginManager">The plugin manager used for async log persistence.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
+    /// <param name="timeProvider">The clock used to measure time and schedule delays.</param>
     public AsyncLogPersistenceService(
         ProxyLogStore logStore,
         SqliteProxyLogWriter writer,
@@ -69,6 +89,7 @@ public sealed class AsyncLogPersistenceService : IProxyLogPersistenceService, IP
     /// <inheritdoc />
     public long WrittenCount => _logStore.PersistedCount;
 
+    /// <inheritdoc/>
     public ValueTask StartResourceAsync(CancellationToken cancellationToken)
     {
         if (_consumeTask is { IsCompleted: false })
@@ -77,7 +98,7 @@ public sealed class AsyncLogPersistenceService : IProxyLogPersistenceService, IP
         }
 
         var settings = _runtimeSettings.Current;
-        if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+        if (_logger.IsEnabled(LogLevel.Information))
         {
             _logger.LogInformation("AsyncLogPersistenceService starting: enabled={Enabled}, meta={MetaDays}d, body={BodyDays}d",
                 settings.PersistenceEnabled, settings.MetaRetentionDays, settings.BodyRetentionDays);
@@ -90,6 +111,7 @@ public sealed class AsyncLogPersistenceService : IProxyLogPersistenceService, IP
         return ValueTask.CompletedTask;
     }
 
+    /// <inheritdoc/>
     public async ValueTask StopResourceAsync(CancellationToken cancellationToken)
     {
         if (_consumeTask is null)
@@ -105,14 +127,21 @@ public sealed class AsyncLogPersistenceService : IProxyLogPersistenceService, IP
             await _cts.CancelAsync();
         }
 
-        try { await _consumeTask.WaitAsync(cancellationToken); }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        try
+        {
+            await _consumeTask.WaitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             _lastError = ex;
             Interlocked.Increment(ref _failureCount);
             _logger.LogWarning(ex, "AsyncLogPersistenceService consume task stopped with error");
         }
+
         stopRegistration.Dispose();
         await drainTimer.DisposeAsync();
         drain.Dispose();
@@ -121,12 +150,13 @@ public sealed class AsyncLogPersistenceService : IProxyLogPersistenceService, IP
         _cts = null;
         _consumeTask = null;
         _stoppedAt = _time.GetUtcNow();
-        if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+        if (_logger.IsEnabled(LogLevel.Information))
         {
             _logger.LogInformation("AsyncLogPersistenceService stopped. Written: {WrittenCount}, Dropped: {DroppedCount}", WrittenCount, DroppedCount);
         }
     }
 
+    /// <inheritdoc/>
     public ValueTask<PluginRuntimeResourceSnapshot> CheckHealthAsync(CancellationToken cancellationToken = default)
     {
         var running = _consumeTask is { IsCompleted: false };
@@ -148,6 +178,10 @@ public sealed class AsyncLogPersistenceService : IProxyLogPersistenceService, IP
             }));
     }
 
+    /// <summary>
+    /// Handles consume loop.
+    /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async Task ConsumeLoopAsync(CancellationToken ct)
     {
         const int batchSize = 100;
@@ -167,6 +201,7 @@ public sealed class AsyncLogPersistenceService : IProxyLogPersistenceService, IP
                 batch.Add(first);
                 using var flushDeadline = new CancellationTokenSource(TimeSpan.FromMilliseconds(500), _time);
                 using var flushDelay = CancellationTokenSource.CreateLinkedTokenSource(ct, flushDeadline.Token);
+
                 while (batch.Count < batchSize)
                 {
                     while (batch.Count < batchSize && reader.TryRead(out var entry))
@@ -211,6 +246,7 @@ public sealed class AsyncLogPersistenceService : IProxyLogPersistenceService, IP
         {
             // Preserve the dequeued batch. Drain only the backlog present at shutdown.
             var remaining = reader.Count;
+
             try
             {
                 while (remaining > 0 || batch.Count > 0)
@@ -220,6 +256,7 @@ public sealed class AsyncLogPersistenceService : IProxyLogPersistenceService, IP
                         batch.Add(entry);
                         remaining--;
                     }
+
                     await FlushBatchAsync(batch, _drainCancellation!.Token);
                     batch.Clear();
                 }
@@ -227,6 +264,7 @@ public sealed class AsyncLogPersistenceService : IProxyLogPersistenceService, IP
             catch (OperationCanceledException) when (_drainCancellation!.IsCancellationRequested)
             {
                 _logStore.RecordDiscarded(batch.Count);
+
                 while (remaining-- > 0 && reader.TryRead(out _))
                 {
                     _logStore.RecordDiscarded(1);
@@ -235,6 +273,11 @@ public sealed class AsyncLogPersistenceService : IProxyLogPersistenceService, IP
         }
     }
 
+    /// <summary>
+    /// Completes pending writes for batch.
+    /// </summary>
+    /// <param name="batch">The batch used for async log persistence.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async Task FlushBatchAsync(List<LogEntry> batch, CancellationToken ct)
     {
         for (var attempt = 1; attempt <= 3; attempt++)

@@ -13,6 +13,7 @@ internal static class BackgroundHostedServiceExtensions
     /// Registers a hosted service that runs its StartAsync in a background task,
     /// so it does not block Kestrel from binding ports.
     /// </summary>
+    /// <param name="services">The host service collection that receives the registrations.</param>
     public static IServiceCollection AddBackgroundHostedService<TService>(this IServiceCollection services)
         where TService : class, IHostedService
     {

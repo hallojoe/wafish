@@ -14,12 +14,22 @@ public sealed class BuiltinTransformMiddleware : GatewayMiddlewareBase
 {
     private readonly BuiltinTransformOptions _options;
 
+    /// <summary>
+    /// Creates an instance of <see cref="BuiltinTransformMiddleware"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="next">The next component in the HTTP request pipeline.</param>
+    /// <param name="options">The options that supply settings for builtin transform.</param>
+    /// <param name="dashboardOptions">The options that supply settings for builtin transform.</param>
     public BuiltinTransformMiddleware(RequestDelegate next, IOptions<BuiltinTransformOptions> options, IOptions<GatewayMiddlewareOptions> dashboardOptions)
         : base(next, dashboardOptions)
     {
         _options = options.Value;
     }
 
+    /// <summary>
+    /// Applies builtin transform rules to the current request and continues the pipeline when allowed.
+    /// </summary>
+    /// <param name="context">The HTTP context that carries the request and response.</param>
     public async Task InvokeAsync(HttpContext context)
     {
         if (IsDashboardRequest(context))
@@ -80,6 +90,7 @@ public sealed class BuiltinTransformMiddleware : GatewayMiddlewareBase
                         context.Response.Headers[key] = value;
                     }
                 }
+
                 return Task.CompletedTask;
             });
         }

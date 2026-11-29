@@ -1,5 +1,8 @@
 namespace Wafish.ReactUi.Host;
 
+/// <summary>
+/// Holds the settings that control UI test fixture.
+/// </summary>
 internal sealed class UiTestFixtureOptions
 {
     public required string Password { get; init; }
@@ -12,6 +15,10 @@ internal sealed class UiTestFixtureOptions
     public string? PathBase { get; init; }
     public string Profile { get; init; } = "baseline";
 
+    /// <summary>
+    /// Creates a value from the supplied environment.
+    /// </summary>
+    /// <param name="read">The optional read for this operation.</param>
     public static UiTestFixtureOptions FromEnvironment(Func<string, string?>? read = null)
     {
         read ??= Environment.GetEnvironmentVariable;
@@ -31,13 +38,39 @@ internal sealed class UiTestFixtureOptions
         return options;
     }
 
+    /// <summary>
+    /// Validates UI test fixture options before it is used.
+    /// </summary>
     public void Validate()
     {
-        if (string.IsNullOrWhiteSpace(Password)) throw new InvalidOperationException("UI_TEST_PASSWORD is required for this test-only host.");
-        if (Port is < 0 or > 65535) throw new ArgumentOutOfRangeException(nameof(Port));
-        if (AuthMode is not ("DefaultJwt" or "BasicAuth" or "ApiKey")) throw new ArgumentException("Unknown UI_TEST_AUTH.");
-        if (Profile is not ("baseline" or "large" or "plugins" or "storage-failure" or "version-conflict" or "delayed-failure" or "activation-failure" or "webauthn")) throw new ArgumentException("Unknown UI_TEST_PROFILE.");
-        if (!string.IsNullOrEmpty(PathBase) && (!PathBase.StartsWith('/') || PathBase.EndsWith('/'))) throw new ArgumentException("UI_TEST_PATH_BASE requires a leading slash and no trailing slash.");
-        if (string.IsNullOrWhiteSpace(ApiPrefix) || string.IsNullOrWhiteSpace(UiPrefix)) throw new ArgumentException("Fixture prefixes cannot be empty.");
+        if (string.IsNullOrWhiteSpace(Password))
+        {
+            throw new InvalidOperationException("UI_TEST_PASSWORD is required for this test-only host.");
+        }
+
+        if (Port is < 0 or > 65535)
+        {
+            throw new ArgumentOutOfRangeException(nameof(Port));
+        }
+
+        if (AuthMode is not ("DefaultJwt" or "BasicAuth" or "ApiKey"))
+        {
+            throw new ArgumentException("Unknown UI_TEST_AUTH.");
+        }
+
+        if (Profile is not ("baseline" or "large" or "plugins" or "storage-failure" or "version-conflict" or "delayed-failure" or "activation-failure" or "webauthn"))
+        {
+            throw new ArgumentException("Unknown UI_TEST_PROFILE.");
+        }
+
+        if (!string.IsNullOrEmpty(PathBase) && (!PathBase.StartsWith('/') || PathBase.EndsWith('/')))
+        {
+            throw new ArgumentException("UI_TEST_PATH_BASE requires a leading slash and no trailing slash.");
+        }
+
+        if (string.IsNullOrWhiteSpace(ApiPrefix) || string.IsNullOrWhiteSpace(UiPrefix))
+        {
+            throw new ArgumentException("Fixture prefixes cannot be empty.");
+        }
     }
 }

@@ -19,6 +19,13 @@ public class DashboardLogController : Controller
     private readonly LogSettingsService _logSettings;
     private readonly DashboardOptions _options;
 
+    /// <summary>
+    /// Creates an instance of <see cref="DashboardLogController"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="logQuery">The log query used for dashboard log.</param>
+    /// <param name="persistenceService">The persistence service used for dashboard log.</param>
+    /// <param name="logSettings">The log settings used for dashboard log.</param>
+    /// <param name="dashboardOptions">The options that supply settings for dashboard log.</param>
     public DashboardLogController(
         IDashboardLogQueryService logQuery,
         IProxyLogPersistenceService persistenceService,
@@ -31,7 +38,12 @@ public class DashboardLogController : Controller
         _options = dashboardOptions.Value;
     }
 
-    /// <summary>Recent YARP proxy logs.</summary>
+    /// <summary>
+    /// Recent YARP proxy logs.
+    /// </summary>
+    /// <param name="count">The count used for dashboard log.</param>
+    /// <param name="page">The optional page for this operation.</param>
+    /// <param name="pageSize">The optional page size for this operation.</param>
     [HttpGet("api/logs")]
     public IActionResult GetLogs([FromQuery] int count = 100, [FromQuery] int? page = null, [FromQuery] int? pageSize = null)
     {
@@ -41,7 +53,9 @@ public class DashboardLogController : Controller
         return Json(new { code = 200, data = snapshot });
     }
 
-    /// <summary>Clear all logs.</summary>
+    /// <summary>
+    /// Clear all logs.
+    /// </summary>
     [HttpDelete("api/logs")]
     public IActionResult ClearLogs()
     {
@@ -49,7 +63,11 @@ public class DashboardLogController : Controller
         return Json(new { code = 200, message = "Logs cleared" });
     }
 
-    /// <summary>Historical log metadata from SQLite (paginated, filtered).</summary>
+    /// <summary>
+    /// Historical log metadata from SQLite (paginated, filtered).
+    /// </summary>
+    /// <param name="request">The request used for dashboard log.</param>
+    /// <param name="ct">A token that cancels the read.</param>
     [HttpGet("api/logs/history")]
     public async Task<IActionResult> GetLogHistory([FromQuery] ProxyLogSearchRequest request, CancellationToken ct)
     {
@@ -60,6 +78,7 @@ public class DashboardLogController : Controller
 
         request.PageSize = Math.Clamp(request.PageSize, 1, 200);
         request.Page = Math.Max(1, request.Page);
+
         try
         {
             var result = await _logQuery.GetHistoryLogsAsync(request, ct);
@@ -71,7 +90,11 @@ public class DashboardLogController : Controller
         }
     }
 
-    /// <summary>Single log detail (full body/headers) from SQLite.</summary>
+    /// <summary>
+    /// Single log detail (full body/headers) from SQLite.
+    /// </summary>
+    /// <param name="id">The ID used for dashboard log.</param>
+    /// <param name="ct">A token that cancels the read.</param>
     [HttpGet("api/logs/detail/{id}")]
     public async Task<IActionResult> GetLogDetail(long id, CancellationToken ct)
     {
@@ -89,7 +112,9 @@ public class DashboardLogController : Controller
         return Json(new { code = 200, data = detail });
     }
 
-    /// <summary>Log persistence stats (dropped/written counts).</summary>
+    /// <summary>
+    /// Log persistence stats (dropped/written counts).
+    /// </summary>
     [HttpGet("api/logs/stats")]
     public IActionResult GetLogStats()
     {
@@ -106,7 +131,10 @@ public class DashboardLogController : Controller
         });
     }
 
-    /// <summary>Current hot-reloadable proxy-log settings.</summary>
+    /// <summary>
+    /// Current hot-reloadable proxy-log settings.
+    /// </summary>
+    /// <param name="ct">A token that cancels the read.</param>
     [HttpGet("api/logs/settings")]
     public async Task<IActionResult> GetLogSettings(CancellationToken ct)
     {
@@ -114,7 +142,9 @@ public class DashboardLogController : Controller
         return Json(new { code = 200, data });
     }
 
-    /// <summary>Read-only proxy-log options that require a restart to take effect.</summary>
+    /// <summary>
+    /// Read-only proxy-log options that require a restart to take effect.
+    /// </summary>
     [HttpGet("api/logs/settings/restart-required")]
     public IActionResult GetRestartRequiredSettings()
     {
@@ -130,7 +160,11 @@ public class DashboardLogController : Controller
         return Json(new { code = 200, data });
     }
 
-    /// <summary>Update proxy-log settings (hot-reloads and persists).</summary>
+    /// <summary>
+    /// Update proxy-log settings (hot-reloads and persists).
+    /// </summary>
+    /// <param name="request">The request used for dashboard log.</param>
+    /// <param name="ct">A token that cancels the operation.</param>
     [HttpPut("api/logs/settings")]
     public async Task<IActionResult> UpdateLogSettings([FromBody] LogSettingsUpdateRequest request, CancellationToken ct)
     {
@@ -138,12 +172,14 @@ public class DashboardLogController : Controller
         return Json(new { code = 200, data });
     }
 
-    /// <summary>Reset proxy-log settings to appsettings defaults.</summary>
+    /// <summary>
+    /// Reset proxy-log settings to appsettings defaults.
+    /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     [HttpPut("api/logs/settings/reset")]
     public async Task<IActionResult> ResetLogSettings(CancellationToken ct)
     {
         var data = await _logSettings.ResetSettingsAsync(ct);
         return Json(new { code = 200, data });
     }
-
 }

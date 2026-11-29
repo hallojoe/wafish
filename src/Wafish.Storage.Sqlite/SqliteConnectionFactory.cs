@@ -25,6 +25,11 @@ public sealed partial class SqliteConnectionFactory : IDbConnectionFactory
     private static readonly object _providerLock = new();
     private readonly Lazy<Task> _migrationTask;
 
+    /// <summary>
+    /// Creates an instance of <see cref="SqliteConnectionFactory"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="options">The options that supply settings for SQLite connection factory.</param>
+    /// <param name="serviceProvider">The service provider used to resolve dependencies.</param>
     public SqliteConnectionFactory(IOptions<StorageOptions> options, IServiceProvider serviceProvider)
     {
         _connectionString = NormalizeConnectionString(options.Value.Sqlite.ConnectionString);
@@ -46,6 +51,7 @@ public sealed partial class SqliteConnectionFactory : IDbConnectionFactory
     /// Creates a new pooled SQLite connection. The first call triggers schema migration
     /// if it has not yet completed, ensuring tables exist before any repository access.
     /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     public async ValueTask<SqliteConnection> CreateConnectionAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
@@ -72,10 +78,16 @@ public sealed partial class SqliteConnectionFactory : IDbConnectionFactory
     internal SqliteConnection CreateRawConnection() => new(_connectionString);
 
     // Explicit interface implementations — return DbConnection for storage-agnostic callers
+    /// <inheritdoc/>
     DbConnection IDbConnectionFactory.CreateConnection() => CreateConnection();
+
+    /// <inheritdoc/>
     async ValueTask<DbConnection> IDbConnectionFactory.CreateConnectionAsync(CancellationToken ct)
         => await CreateConnectionAsync(ct).ConfigureAwait(false);
 
+    /// <summary>
+    /// Makes sure provider is available before continuing.
+    /// </summary>
     private static void EnsureProvider()
     {
         if (_providerSet)
@@ -95,6 +107,10 @@ public sealed partial class SqliteConnectionFactory : IDbConnectionFactory
         }
     }
 
+    /// <summary>
+    /// Converts connection string to the expected form.
+    /// </summary>
+    /// <param name="cs">The cs used for SQLite connection factory.</param>
     private static string NormalizeConnectionString(string cs)
     {
         var builder = new SqliteConnectionStringBuilder(string.IsNullOrWhiteSpace(cs)
@@ -121,6 +137,7 @@ public sealed partial class SqliteConnectionFactory : IDbConnectionFactory
 
             builder.DataSource = source;
         }
+
         return builder.ToString();
     }
 }

@@ -4,6 +4,9 @@ using Wafish.Plugins;
 
 namespace Wafish.Plugin.RouteAuthorization;
 
+/// <summary>
+/// Registers the services and pipeline hooks for the route authorization plugin.
+/// </summary>
 public sealed class RouteAuthorizationPlugin : IGatewayPlugin
 {
     public string PluginId => "route-authorization";
@@ -20,8 +23,20 @@ public sealed class RouteAuthorizationPlugin : IGatewayPlugin
           }}}
         }}
         """)], "Require authenticated claims and allowed scopes before route responses.")
-        { RequiredHostCapabilities = [new("wafish.route-authorization")] };
-    public void ConfigureServices(IServiceCollection services, object? pluginOptions = null) { }
-    public void ConfigureMiddleware(IApplicationBuilder app) { }
-    public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline) { }
+    { RequiredHostCapabilities = [new("wafish.route-authorization")] };
+
+    /// <inheritdoc/>
+    public void ConfigureServices(IServiceCollection services, object? pluginOptions = null)
+    {
+    }
+
+    /// <inheritdoc/>
+    public void ConfigureMiddleware(IApplicationBuilder app)
+    {
+    }
+
+    /// <inheritdoc/>
+    public void ConfigureProxyPipeline(IReverseProxyApplicationBuilder proxyPipeline)
+    {
+    }
 }

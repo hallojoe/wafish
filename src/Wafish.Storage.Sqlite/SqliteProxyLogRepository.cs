@@ -19,6 +19,11 @@ public sealed class SqliteProxyLogRepository : IProxyLogRepository, IQuotaProxyL
     private readonly SqliteProxyLogReader _reader;
     private readonly SqliteProxyLogAggregator _aggregator;
 
+    /// <summary>
+    /// Creates an instance of <see cref="SqliteProxyLogRepository"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="connections">The connections used for SQLite proxy log.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public SqliteProxyLogRepository(SqliteConnectionFactory connections, ILogger<SqliteProxyLogRepository> logger)
     {
         _connections = connections;
@@ -27,6 +32,7 @@ public sealed class SqliteProxyLogRepository : IProxyLogRepository, IQuotaProxyL
         _aggregator = new SqliteProxyLogAggregator(connections, _writer);
     }
 
+    /// <inheritdoc/>
     public async Task WriteBatchAsync(
         IReadOnlyList<ProxyLogMetaEntity> metaEntries,
         IReadOnlyList<ProxyLogBodyEntity?> bodyEntries,
@@ -36,6 +42,7 @@ public sealed class SqliteProxyLogRepository : IProxyLogRepository, IQuotaProxyL
         await _writer.WriteBatchAsync(metaEntries, bodyEntries, ct);
     }
 
+    /// <inheritdoc/>
     public async Task<ProxyLogQuotaResult> WriteBatchWithQuotaAsync(
         IReadOnlyList<ProxyLogMetaEntity> metadata, IReadOnlyList<ProxyLogBodyEntity?> bodies,
         ProxyLogQuota quota, CancellationToken cancellationToken = default)
@@ -44,18 +51,21 @@ public sealed class SqliteProxyLogRepository : IProxyLogRepository, IQuotaProxyL
         return await _writer.WriteBatchAsync(metadata, bodies, cancellationToken, quota);
     }
 
+    /// <inheritdoc/>
     public async Task<ProxyLogBodyEntity?> GetBodyByMetaIdAsync(long metaId, CancellationToken ct = default)
     {
         await _writer.EnsureInitializedAsync(ct);
         return await _reader.GetBodyByMetaIdAsync(metaId, ct);
     }
 
+    /// <inheritdoc/>
     public async Task<ProxyLogMetaEntity?> GetMetaByIdAsync(long metaId, CancellationToken ct = default)
     {
         await _writer.EnsureInitializedAsync(ct);
         return await _reader.GetMetaByIdAsync(metaId, ct);
     }
 
+    /// <inheritdoc/>
     public async Task<(List<ProxyLogMetaEntity> Items, int TotalCount)> SearchAsync(
         int page, int pageSize,
         string? routeId = null, string? clusterId = null, string? level = null,
@@ -69,12 +79,14 @@ public sealed class SqliteProxyLogRepository : IProxyLogRepository, IQuotaProxyL
             statusCodeMin, statusCodeMax, startTime, endTime, keyword, eventType, ct);
     }
 
+    /// <inheritdoc/>
     public async Task CleanupAsync(int metaRetentionDays, int bodyRetentionDays, CancellationToken ct = default)
     {
         await _writer.EnsureInitializedAsync(ct);
         await using var conn = await _connections.CreateConnectionAsync(ct);
         await conn.OpenAsync(ct);
         await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct);
+
         try
         {
             await using var bodyCmd = conn.CreateCommand();
@@ -106,6 +118,7 @@ public sealed class SqliteProxyLogRepository : IProxyLogRepository, IQuotaProxyL
         }
     }
 
+    /// <inheritdoc/>
     public async Task CheckpointAsync(CancellationToken ct = default)
     {
         await using var conn = await _connections.CreateConnectionAsync(ct);
@@ -115,24 +128,28 @@ public sealed class SqliteProxyLogRepository : IProxyLogRepository, IQuotaProxyL
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
+    /// <inheritdoc/>
     public async Task<ProxyLogStatsResult> GetStatsAsync(int recentMinutes, CancellationToken ct = default)
     {
         await _writer.EnsureInitializedAsync(ct);
         return await _aggregator.GetStatsAsync(recentMinutes, ct);
     }
 
+    /// <inheritdoc/>
     public async Task<List<ProxyLogTrafficBucket>> GetTrafficDataAsync(DateTime startTime, CancellationToken ct = default)
     {
         await _writer.EnsureInitializedAsync(ct);
         return await _aggregator.GetTrafficDataAsync(startTime, ct);
     }
 
+    /// <inheritdoc/>
     public async Task<List<ProxyLogRouteIssue>> GetTopIssuesAsync(DateTime startTime, int count, CancellationToken ct = default)
     {
         await _writer.EnsureInitializedAsync(ct);
         return await _aggregator.GetTopIssuesAsync(startTime, count, ct);
     }
 
+    /// <inheritdoc/>
     public async Task<int> GetRecent5xxCountAsync(int minutes, CancellationToken ct = default)
     {
         await _writer.EnsureInitializedAsync(ct);

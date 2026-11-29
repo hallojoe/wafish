@@ -19,6 +19,12 @@ public sealed class PluginResourceMonitor : IPluginResourceMonitor
     private readonly ConcurrentDictionary<string, DateTimeOffset> _pluginStartTimes = new();
     private readonly ConcurrentDictionary<string, long> _pluginMemoryCounters = new();
 
+    /// <summary>
+    /// Creates an instance of <see cref="PluginResourceMonitor"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="pluginManager">The plugin manager used for plugin resource monitor.</param>
+    /// <param name="lifecycleCoordinator">The lifecycle coordinator used for plugin resource monitor.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public PluginResourceMonitor(
         IGatewayPluginManager pluginManager,
         IPluginResourceLifecycleCoordinator lifecycleCoordinator,
@@ -29,6 +35,7 @@ public sealed class PluginResourceMonitor : IPluginResourceMonitor
         _logger = logger;
     }
 
+    /// <inheritdoc/>
     public IReadOnlyList<PluginResourceUsage> GetAllUsage()
     {
         var states = _pluginManager.GetPluginStates();
@@ -46,6 +53,7 @@ public sealed class PluginResourceMonitor : IPluginResourceMonitor
         return result;
     }
 
+    /// <inheritdoc/>
     public PluginResourceUsage? GetUsage(string pluginId)
     {
         var states = _pluginManager.GetPluginStates();
@@ -58,6 +66,7 @@ public sealed class PluginResourceMonitor : IPluginResourceMonitor
         return BuildUsage(state);
     }
 
+    /// <inheritdoc/>
     public void RecordRequest(string pluginId, long elapsedMs, bool succeeded)
     {
         var stats = _requestStats.GetOrAdd(pluginId, _ => new RequestStats());
@@ -72,6 +81,7 @@ public sealed class PluginResourceMonitor : IPluginResourceMonitor
         _pluginStartTimes.TryAdd(pluginId, DateTimeOffset.UtcNow);
     }
 
+    /// <inheritdoc/>
     public PluginResourceUsageTotals GetTotals()
     {
         var allUsage = GetAllUsage();
@@ -94,6 +104,10 @@ public sealed class PluginResourceMonitor : IPluginResourceMonitor
             totalActive);
     }
 
+    /// <summary>
+    /// Builds usage from the supplied inputs.
+    /// </summary>
+    /// <param name="state">The state used for plugin resource monitor.</param>
     private PluginResourceUsage? BuildUsage(PluginRuntimeState state)
     {
         var pluginId = state.Manifest.Id;
@@ -136,6 +150,7 @@ public sealed class PluginResourceMonitor : IPluginResourceMonitor
 
         // Estimate memory: use custom counter or aggregate from resource statistics
         var memoryBytes = _pluginMemoryCounters.GetValueOrDefault(pluginId, 0);
+
         foreach (var res in resources)
         {
             if (res.Statistics.TryGetValue("memoryBytes", out var mem))
@@ -154,6 +169,7 @@ public sealed class PluginResourceMonitor : IPluginResourceMonitor
 
         // Merge custom statistics from all resources
         var customStats = new Dictionary<string, long>();
+
         foreach (var res in resources)
         {
             foreach (var kv in res.Statistics)
@@ -183,12 +199,19 @@ public sealed class PluginResourceMonitor : IPluginResourceMonitor
             customStats);
     }
 
-    /// <summary>Set a custom memory counter for a plugin (e.g., from GC tracking).</summary>
+    /// <summary>
+    /// Set a custom memory counter for a plugin (e.g., from GC tracking).
+    /// </summary>
+    /// <param name="pluginId">The unique ID of the gateway plugin.</param>
+    /// <param name="bytes">The bytes used for plugin resource monitor.</param>
     public void SetMemoryCounter(string pluginId, long bytes)
     {
         _pluginMemoryCounters[pluginId] = bytes;
     }
 
+    /// <summary>
+    /// Coordinates request stats operations for the gateway runtime.
+    /// </summary>
     private class RequestStats
     {
         public long RequestCount;

@@ -13,8 +13,15 @@ using Wafish.Runtime;
 using Wafish.Services;
 using Yarp.ReverseProxy.Configuration;
 
+/// <summary>
+/// Verifies need six maintenance behavior in the regression runner.
+/// </summary>
 internal static class NeedSixMaintenanceChecks
 {
+    /// <summary>
+    /// Runs the regression scenarios for need six maintenance.
+    /// </summary>
+    /// <param name="run">The run used for need six maintenance.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
         await run("Maintenance: bounded windows expire monotonically and preserve separate circuit failure state", () =>
@@ -40,11 +47,40 @@ internal static class NeedSixMaintenanceChecks
             Check(store.AllowsTraffic("cluster", "one") && store.GetAll().Count == 0, "Expiry failed to restore eligibility.");
             store.Set("cluster", "one", "operator", "repair", TimeSpan.FromSeconds(10), false);
             Check(!store.AllowsTraffic("cluster", "one", true) && store.Remove("cluster", "one") && !store.Remove("cluster", "one"), "Cancellation or probe restriction failed.");
+
             foreach (var duration in new[] { TimeSpan.Zero, TimeSpan.FromDays(2) })
-                try { store.Set("c", "d", "actor", "reason", duration, false); throw new Exception("Invalid duration accepted."); } catch (ArgumentException) { }
-            try { store.Set("c", "d", "actor", "\n", TimeSpan.FromSeconds(1), false); throw new Exception("Invalid reason accepted."); } catch (ArgumentException) { }
-            for (var i = 0; i < 10000; i++) store.Set("c", i.ToString(), "actor", "reason", TimeSpan.FromSeconds(1), false);
-            try { store.Set("c", "overflow", "actor", "reason", TimeSpan.FromSeconds(1), false); throw new Exception("Capacity exceeded."); } catch (InvalidOperationException) { }
+            {
+                try
+                {
+                    store.Set("c", "d", "actor", "reason", duration, false);
+                    throw new Exception("Invalid duration accepted.");
+                }
+                catch (ArgumentException)
+                {
+                }
+            }
+
+            try
+            {
+                store.Set("c", "d", "actor", "\n", TimeSpan.FromSeconds(1), false);
+                throw new Exception("Invalid reason accepted.");
+            }
+            catch (ArgumentException)
+            {
+            }
+
+            for (var i = 0; i < 10000; i++)
+                store.Set("c", i.ToString(), "actor", "reason", TimeSpan.FromSeconds(1), false);
+
+            try
+            {
+                store.Set("c", "overflow", "actor", "reason", TimeSpan.FromSeconds(1), false);
+                throw new Exception("Capacity exceeded.");
+            }
+            catch (InvalidOperationException)
+            {
+            }
+
             clock.Advance(TimeSpan.FromSeconds(1));
             Check(store.GetAll().Count == 0, "Expired capacity did not recover.");
             return Task.CompletedTask;
@@ -53,11 +89,17 @@ internal static class NeedSixMaintenanceChecks
         {
             var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var backendBuilder = WebApplication.CreateBuilder(); backendBuilder.Logging.ClearProviders(); backendBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+            var backendBuilder = WebApplication.CreateBuilder();
+            backendBuilder.Logging.ClearProviders();
+            backendBuilder.WebHost.UseUrls("http://127.0.0.1:0");
             await using var backend = backendBuilder.Build();
             backend.MapGet("/{**path}", async (HttpContext context) =>
             {
-                if (context.Request.Path.Value!.EndsWith("hold")) { entered.TrySetResult(); await release.Task; }
+                if (context.Request.Path.Value!.EndsWith("hold"))
+                {
+                    entered.TrySetResult();
+                    await release.Task;
+                }
                 await context.Response.WriteAsync(context.Request.Path.Value!);
             });
             await backend.StartAsync();
@@ -66,7 +108,9 @@ internal static class NeedSixMaintenanceChecks
             var circuits = new InMemoryCircuitStateStore(clock);
             var plans = new GatewayPluginExecutionPlanProvider(new GatewaySnapshotPublisher(), NullLogger<GatewayPluginExecutionPlanProvider>.Instance);
             var coordinator = new DestinationCandidateCoordinator(circuits, plans, maintenance);
-            var builder = WebApplication.CreateBuilder(); builder.Logging.ClearProviders(); builder.WebHost.UseUrls("http://127.0.0.1:0");
+            var builder = WebApplication.CreateBuilder();
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
             builder.Services.AddSingleton<IDestinationMaintenanceStore>(maintenance).AddSingleton<ICircuitStateStore>(circuits).AddSingleton(plans);
             builder.Services.AddReverseProxy().LoadFromMemory([new RouteConfig { RouteId = "r", ClusterId = "cluster", Match = new() { Path = "/{**path}" } }],
                 [new ClusterConfig { ClusterId = "cluster", Destinations = new Dictionary<string, DestinationConfig>
@@ -88,14 +132,28 @@ internal static class NeedSixMaintenanceChecks
             await gateway.StartAsync();
             using var client = new HttpClient { BaseAddress = new(gateway.Urls.Single()) };
             Check(await client.GetStringAsync("/retry") == "/two/retry", "Retry selection ignored a new maintenance window.");
-            var pending = client.GetStringAsync("/hold"); await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var pending = client.GetStringAsync("/hold");
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
             maintenance.Set("cluster", "two", "operator", "repair", TimeSpan.FromSeconds(10), false);
-            release.SetResult(); Check(await pending == "/two/hold", "Maintenance interrupted an in-flight response.");
+            release.SetResult();
+            Check(await pending == "/two/hold", "Maintenance interrupted an in-flight response.");
             Check((await client.GetAsync("/new")).StatusCode == HttpStatusCode.ServiceUnavailable, "All maintenance destinations received new traffic.");
             clock.Advance(TimeSpan.FromSeconds(10));
             Check((await client.GetAsync("/new")).IsSuccessStatusCode, "Expired windows did not restore forwarding.");
             Check(circuits.Count == 0, "Maintenance changed circuit failure statistics.");
         });
     }
-    private static void Check(bool value, string message) { if (!value) throw new Exception(message); }
+
+    /// <summary>
+    /// Fails this regression check when the expected condition is false.
+    /// </summary>
+    /// <param name="value">The value used for need six maintenance.</param>
+    /// <param name="message">The failure message to display when the assertion fails.</param>
+    private static void Check(bool value, string message)
+    {
+        if (!value)
+        {
+            throw new Exception(message);
+        }
+    }
 }

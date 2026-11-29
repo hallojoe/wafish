@@ -15,12 +15,21 @@ public sealed class SqliteLogSettingsRepository : ILogSettingsRepository
     private bool _initialized;
     private readonly SemaphoreSlim _initLock = new(1, 1);
 
+    /// <summary>
+    /// Creates an instance of <see cref="SqliteLogSettingsRepository"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="connections">The connections used for SQLite log settings.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public SqliteLogSettingsRepository(SqliteConnectionFactory connections, ILogger<SqliteLogSettingsRepository> logger)
     {
         _connections = connections;
         _logger = logger;
     }
 
+    /// <summary>
+    /// Initializes the component on first use.
+    /// </summary>
+    /// <param name="ct">A token that cancels the operation.</param>
     private async ValueTask EnsureInitializedAsync(CancellationToken ct)
     {
         if (_initialized)
@@ -29,6 +38,7 @@ public sealed class SqliteLogSettingsRepository : ILogSettingsRepository
         }
 
         await _initLock.WaitAsync(ct);
+
         try
         {
             if (_initialized)
@@ -39,7 +49,10 @@ public sealed class SqliteLogSettingsRepository : ILogSettingsRepository
             await SqliteRepositoryInitializer.EnsureTableExistsAsync(_connections, "proxy_log_settings", ct);
             _initialized = true;
         }
-        finally { _initLock.Release(); }
+        finally
+        {
+            _initLock.Release();
+        }
     }
 
     /// <inheritdoc />
@@ -53,6 +66,7 @@ public sealed class SqliteLogSettingsRepository : ILogSettingsRepository
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = "SELECT Key, Value FROM proxy_log_settings";
         await using var reader = await cmd.ExecuteReaderAsync(ct);
+
         while (await reader.ReadAsync(ct))
         {
             result[reader.GetString(0)] = reader.GetString(1);

@@ -13,6 +13,16 @@ internal class ClusterConfigManager : ConfigManagerBase, IClusterConfigManager
     private readonly WafishProxyConfigProvider _configProvider;
     private readonly ILogger<ClusterConfigManager> _logger;
 
+    /// <summary>
+    /// Creates an instance of <see cref="ClusterConfigManager"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="configProvider">The config provider used for cluster config manager.</param>
+    /// <param name="state">The state used for cluster config manager.</param>
+    /// <param name="semaphore">The semaphore used for cluster config manager.</param>
+    /// <param name="persister">The persister used for cluster config manager.</param>
+    /// <param name="publisher">The publisher used for cluster config manager.</param>
+    /// <param name="auditLog">The audit log used for cluster config manager.</param>
+    /// <param name="logger">The logger used to record events and failures.</param>
     public ClusterConfigManager(
         WafishProxyConfigProvider configProvider,
         DynamicConfigState state,
@@ -27,11 +37,18 @@ internal class ClusterConfigManager : ConfigManagerBase, IClusterConfigManager
         _logger = logger;
     }
 
+    /// <summary>
+    /// Records persist error through the host logger.
+    /// </summary>
+    /// <param name="ex">The exception that caused the failure.</param>
+    /// <param name="operationName">The operation name used for cluster config manager.</param>
+    /// <param name="targetName">The target name used for cluster config manager.</param>
     protected override void LogPersistError(Exception ex, string operationName, string? targetName)
         => _logger.LogError(ex, "Persist failed for {Operation} on {Target}", operationName, targetName);
 
     #region TryAddClusterConfig (full native config)
 
+    /// <inheritdoc/>
     public async Task<RouteOperationResult> TryAddClusterConfig(
         ClusterConfig cluster, string source, string? createdBy, CancellationToken cancellationToken = default)
     {
@@ -64,11 +81,14 @@ internal class ClusterConfigManager : ConfigManagerBase, IClusterConfigManager
                 isNew = false;
                 dc.Config = cluster;
                 if (!string.IsNullOrEmpty(source) && source != dc.Source)
-                { dc.Source = source; dc.CreatedBy = createdBy; }
+                {
+                    dc.Source = source;
+                    dc.CreatedBy = createdBy;
+                }
             }
 
             var action = isNew ? "created" : "updated";
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("Cluster '{ClusterId}' {Action} via full config with {DestCount} destinations",
                     cluster.ClusterId, action, cluster.Destinations.Count);
@@ -83,6 +103,7 @@ internal class ClusterConfigManager : ConfigManagerBase, IClusterConfigManager
 
     #region TryAddCluster (basic overload)
 
+    /// <inheritdoc/>
     public async Task<RouteOperationResult> TryAddCluster(string clusterId, Dictionary<string, string> destinations,
         string? loadBalancingPolicy, Models.HealthCheckConfig? healthCheck, string source, string? createdBy,
         Dictionary<string, string>? metadata = null, CancellationToken cancellationToken = default)
@@ -93,7 +114,10 @@ internal class ClusterConfigManager : ConfigManagerBase, IClusterConfigManager
         }
 
         if (destinations == null || destinations.Count == 0)
-        { AuditLog.RecordFailure("AddCluster", clusterId, "At least one destination is required"); return new RouteOperationResult(false, "At least one destination is required"); }
+        {
+            AuditLog.RecordFailure("AddCluster", clusterId, "At least one destination is required");
+            return new RouteOperationResult(false, "At least one destination is required");
+        }
 
         return await ExecuteWithLockAsync(
             "AddCluster", clusterId, async config =>
@@ -127,11 +151,14 @@ internal class ClusterConfigManager : ConfigManagerBase, IClusterConfigManager
                 dc.Config = cc;
                 dc.HealthCheck = healthCheck;
                 if (!string.IsNullOrEmpty(source) && source != dc.Source)
-                { dc.Source = source; dc.CreatedBy = createdBy; }
+                {
+                    dc.Source = source;
+                    dc.CreatedBy = createdBy;
+                }
             }
 
             var action = isNew ? "created" : "updated";
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("Cluster '{ClusterId}' {Action} with {DestCount} destinations", clusterId, action, destinations.Count);
             }
@@ -145,6 +172,7 @@ internal class ClusterConfigManager : ConfigManagerBase, IClusterConfigManager
 
     #region TryAddCluster (CreateClusterRequest)
 
+    /// <inheritdoc/>
     public async Task<RouteOperationResult> TryAddCluster(CreateClusterRequest request,
         string source, string? createdBy, CancellationToken cancellationToken = default)
     {
@@ -180,7 +208,7 @@ internal class ClusterConfigManager : ConfigManagerBase, IClusterConfigManager
             config.Clusters.Add(new DynamicClusterConfig
             { Config = cc, HealthCheck = dmHc, Source = source, CreatedAt = DateTime.Now, CreatedBy = createdBy });
 
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Debug))
+            if (_logger.IsEnabled(LogLevel.Debug))
             {
                 _logger.LogDebug("Cluster '{ClusterId}' created with {DestCount} destinations", request.ClusterId, request.Destinations.Count);
             }
@@ -194,10 +222,14 @@ internal class ClusterConfigManager : ConfigManagerBase, IClusterConfigManager
 
     #region TryUpdateCluster
 
+    /// <inheritdoc/>
     public async Task<RouteOperationResult> TryUpdateCluster(string clusterId, UpdateClusterRequest request, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(clusterId))
-        { AuditLog.RecordFailure("UpdateCluster", clusterId ?? "", "Cluster ID cannot be empty"); return new RouteOperationResult(false, "Cluster ID cannot be empty"); }
+        {
+            AuditLog.RecordFailure("UpdateCluster", clusterId ?? "", "Cluster ID cannot be empty");
+            return new RouteOperationResult(false, "Cluster ID cannot be empty");
+        }
 
         return await ExecuteWithLockAsync(
             "UpdateCluster", clusterId, async config =>
@@ -205,7 +237,10 @@ internal class ClusterConfigManager : ConfigManagerBase, IClusterConfigManager
             var dc = config.Clusters.FirstOrDefault(c =>
                 string.Equals(c.Config.ClusterId, clusterId, StringComparison.OrdinalIgnoreCase));
             if (dc == null)
-            { AuditLog.RecordFailure("UpdateCluster", clusterId, $"Cluster '{clusterId}' not found"); return new RouteOperationResult(false, $"Cluster '{clusterId}' not found"); }
+            {
+                AuditLog.RecordFailure("UpdateCluster", clusterId, $"Cluster '{clusterId}' not found");
+                return new RouteOperationResult(false, $"Cluster '{clusterId}' not found");
+            }
 
             var existing = dc.Config;
             var hc = request.HealthCheck;
@@ -236,7 +271,7 @@ internal class ClusterConfigManager : ConfigManagerBase, IClusterConfigManager
                 dc.HealthCheck = dmHc;
             }
 
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Debug))
+            if (_logger.IsEnabled(LogLevel.Debug))
             {
                 _logger.LogDebug("Cluster '{ClusterId}' updated", clusterId);
             }
@@ -250,6 +285,7 @@ internal class ClusterConfigManager : ConfigManagerBase, IClusterConfigManager
 
     #region TryRemoveCluster
 
+    /// <inheritdoc/>
     public async Task<RouteOperationResult> TryRemoveCluster(string clusterId, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(clusterId))
@@ -263,16 +299,22 @@ internal class ClusterConfigManager : ConfigManagerBase, IClusterConfigManager
             var hasRef = config.Routes.Any(r =>
                 string.Equals(r.Config.ClusterId, clusterId, StringComparison.OrdinalIgnoreCase));
             if (hasRef)
-            { AuditLog.RecordFailure("RemoveCluster", clusterId, $"Cluster '{clusterId}' is referenced by route(s)"); return new RouteOperationResult(false, $"Cluster '{clusterId}' is referenced by route(s). Delete routes first."); }
+            {
+                AuditLog.RecordFailure("RemoveCluster", clusterId, $"Cluster '{clusterId}' is referenced by route(s)");
+                return new RouteOperationResult(false, $"Cluster '{clusterId}' is referenced by route(s). Delete routes first.");
+            }
 
             var cluster = config.Clusters.FirstOrDefault(c =>
                 string.Equals(c.Config.ClusterId, clusterId, StringComparison.OrdinalIgnoreCase));
             if (cluster == null)
-            { AuditLog.RecordFailure("RemoveCluster", clusterId, $"Cluster '{clusterId}' not found"); return new RouteOperationResult(false, $"Cluster '{clusterId}' not found"); }
+            {
+                AuditLog.RecordFailure("RemoveCluster", clusterId, $"Cluster '{clusterId}' not found");
+                return new RouteOperationResult(false, $"Cluster '{clusterId}' not found");
+            }
 
             config.Clusters.Remove(cluster);
 
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("Cluster '{ClusterId}' deleted", clusterId);
             }
@@ -285,14 +327,21 @@ internal class ClusterConfigManager : ConfigManagerBase, IClusterConfigManager
 
     #region TryRenameCluster
 
+    /// <inheritdoc/>
     public async Task<RouteOperationResult> TryRenameCluster(string oldClusterId, string newClusterId,
         Dictionary<string, string> destinations, string? loadBalancingPolicy,
         Models.HealthCheckConfig? healthCheck, string source, string? createdBy, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(oldClusterId) || string.IsNullOrWhiteSpace(newClusterId))
-        { AuditLog.RecordFailure("UpdateCluster", oldClusterId ?? "", "Cluster ID cannot be empty"); return new RouteOperationResult(false, "Cluster ID cannot be empty"); }
+        {
+            AuditLog.RecordFailure("UpdateCluster", oldClusterId ?? "", "Cluster ID cannot be empty");
+            return new RouteOperationResult(false, "Cluster ID cannot be empty");
+        }
         if (string.Equals(oldClusterId, newClusterId, StringComparison.OrdinalIgnoreCase))
-        { AuditLog.RecordFailure("UpdateCluster", oldClusterId, "Old and new cluster IDs are the same"); return new RouteOperationResult(false, "Old and new cluster IDs are the same"); }
+        {
+            AuditLog.RecordFailure("UpdateCluster", oldClusterId, "Old and new cluster IDs are the same");
+            return new RouteOperationResult(false, "Old and new cluster IDs are the same");
+        }
 
         return await ExecuteWithLockAsync(
             "UpdateCluster", oldClusterId, async config =>
@@ -300,10 +349,16 @@ internal class ClusterConfigManager : ConfigManagerBase, IClusterConfigManager
             var oldDc = config.Clusters.FirstOrDefault(c =>
                 string.Equals(c.Config.ClusterId, oldClusterId, StringComparison.OrdinalIgnoreCase));
             if (oldDc == null)
-            { AuditLog.RecordFailure("UpdateCluster", oldClusterId, $"Cluster '{oldClusterId}' not found"); return new RouteOperationResult(false, $"Cluster '{oldClusterId}' not found"); }
+            {
+                AuditLog.RecordFailure("UpdateCluster", oldClusterId, $"Cluster '{oldClusterId}' not found");
+                return new RouteOperationResult(false, $"Cluster '{oldClusterId}' not found");
+            }
             if (config.Clusters.Any(c =>
                 string.Equals(c.Config.ClusterId, newClusterId, StringComparison.OrdinalIgnoreCase)))
-            { AuditLog.RecordFailure("UpdateCluster", oldClusterId, $"Cluster '{newClusterId}' already exists"); return new RouteOperationResult(false, $"Cluster '{newClusterId}' already exists"); }
+            {
+                AuditLog.RecordFailure("UpdateCluster", oldClusterId, $"Cluster '{newClusterId}' already exists");
+                return new RouteOperationResult(false, $"Cluster '{newClusterId}' already exists");
+            }
 
             var newCluster = oldDc.Config with
             {
@@ -330,6 +385,7 @@ internal class ClusterConfigManager : ConfigManagerBase, IClusterConfigManager
 
             // Update all referencing routes
             int updatedRouteCount = 0;
+
             foreach (var dr in config.Routes.Where(r =>
                 string.Equals(r.Config.ClusterId, oldClusterId, StringComparison.OrdinalIgnoreCase)))
             {
@@ -338,7 +394,7 @@ internal class ClusterConfigManager : ConfigManagerBase, IClusterConfigManager
                 updatedRouteCount++;
             }
 
-            if (_logger.IsEnabled(global::Microsoft.Extensions.Logging.LogLevel.Information))
+            if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("Cluster '{OldId}' renamed to '{NewId}', updated {Count} routes", oldClusterId, newClusterId, updatedRouteCount);
             }
@@ -353,8 +409,10 @@ internal class ClusterConfigManager : ConfigManagerBase, IClusterConfigManager
 
     #region Query methods (lock-free reads via volatile provider snapshot)
 
+    /// <inheritdoc/>
     public IReadOnlyList<ClusterConfig> GetClusters() => _configProvider.GetClusters();
 
+    /// <inheritdoc/>
     public ClusterConfig? GetCluster(string clusterId) => _configProvider.GetCluster(clusterId);
 
     #endregion

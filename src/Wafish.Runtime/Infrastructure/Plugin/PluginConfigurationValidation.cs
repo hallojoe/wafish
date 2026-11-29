@@ -4,14 +4,27 @@ using System.Text.Json;
 
 namespace Wafish.Dashboard.Infrastructure.Plugin;
 
-/// <summary>Validates plugin configuration instances against manifest-provided JSON schemas.</summary>
+/// <summary>
+/// Validates plugin configuration instances against manifest-provided JSON schemas.
+/// </summary>
 public interface IPluginConfigurationSchemaValidator
 {
+    /// <summary>
+    /// Attempts to validate and reports whether it succeeds.
+    /// </summary>
+    /// <param name="configJson">The config JSON used for plugin configuration schema validator.</param>
+    /// <param name="schemaJson">The schema JSON used for plugin configuration schema validator.</param>
+    /// <param name="normalizedJson">Receives the normalized JSON when the operation succeeds.</param>
+    /// <param name="error">Receives the reason the operation failed.</param>
     bool TryValidate(string configJson, string schemaJson, out string normalizedJson, out string error);
 }
 
+/// <summary>
+/// Checks plugin configuration schema rules before callers use the result.
+/// </summary>
 public sealed class PluginConfigurationSchemaValidator : IPluginConfigurationSchemaValidator
 {
+    /// <inheritdoc/>
     public bool TryValidate(string configJson, string schemaJson, out string normalizedJson, out string error)
     {
         normalizedJson = string.Empty;
@@ -42,6 +55,13 @@ public sealed class PluginConfigurationSchemaValidator : IPluginConfigurationSch
         }
     }
 
+    /// <summary>
+    /// Checks the supplied value before it is used by plugin configuration schema validator.
+    /// </summary>
+    /// <param name="value">The value to check before use.</param>
+    /// <param name="schema">The schema to check before use.</param>
+    /// <param name="path">The path to check before use.</param>
+    /// <param name="error">Receives the reason the operation failed.</param>
     private static bool Validate(JsonElement value, JsonElement schema, string path, out string error)
     {
         error = string.Empty;
@@ -113,6 +133,13 @@ public sealed class PluginConfigurationSchemaValidator : IPluginConfigurationSch
         return true;
     }
 
+    /// <summary>
+    /// Validates object before it is used.
+    /// </summary>
+    /// <param name="value">The value to check before use.</param>
+    /// <param name="schema">The schema to check before use.</param>
+    /// <param name="path">The path to check before use.</param>
+    /// <param name="error">Receives the reason the operation failed.</param>
     private static bool ValidateObject(JsonElement value, JsonElement schema, string path, out string error)
     {
         error = string.Empty;
@@ -167,6 +194,13 @@ public sealed class PluginConfigurationSchemaValidator : IPluginConfigurationSch
         return true;
     }
 
+    /// <summary>
+    /// Validates array before it is used.
+    /// </summary>
+    /// <param name="value">The value to check before use.</param>
+    /// <param name="schema">The schema to check before use.</param>
+    /// <param name="path">The path to check before use.</param>
+    /// <param name="error">Receives the reason the operation failed.</param>
     private static bool ValidateArray(JsonElement value, JsonElement schema, string path, out string error)
     {
         error = string.Empty;
@@ -210,6 +244,13 @@ public sealed class PluginConfigurationSchemaValidator : IPluginConfigurationSch
         return true;
     }
 
+    /// <summary>
+    /// Validates string before it is used.
+    /// </summary>
+    /// <param name="value">The value to check before use.</param>
+    /// <param name="schema">The schema to check before use.</param>
+    /// <param name="path">The path to check before use.</param>
+    /// <param name="error">Receives the reason the operation failed.</param>
     private static bool ValidateString(JsonElement value, JsonElement schema, string path, out string error)
     {
         error = string.Empty;
@@ -261,9 +302,17 @@ public sealed class PluginConfigurationSchemaValidator : IPluginConfigurationSch
             error = $"{path} must contain an IP address, wildcard, or valid CIDR prefix.";
             return false;
         }
+
         return true;
     }
 
+    /// <summary>
+    /// Validates number before it is used.
+    /// </summary>
+    /// <param name="value">The value to check before use.</param>
+    /// <param name="schema">The schema to check before use.</param>
+    /// <param name="path">The path to check before use.</param>
+    /// <param name="error">Receives the reason the operation failed.</param>
     private static bool ValidateNumber(JsonElement value, JsonElement schema, string path, out string error)
     {
         error = string.Empty;
@@ -287,6 +336,11 @@ public sealed class PluginConfigurationSchemaValidator : IPluginConfigurationSch
         return true;
     }
 
+    /// <summary>
+    /// Tests whether the supplied value matches type.
+    /// </summary>
+    /// <param name="value">The value used for plugin configuration schema validator.</param>
+    /// <param name="type">The JSON value that declares one or more accepted types.</param>
     private static bool MatchesType(JsonElement value, JsonElement type)
     {
         if (type.ValueKind == JsonValueKind.String)
@@ -298,6 +352,11 @@ public sealed class PluginConfigurationSchemaValidator : IPluginConfigurationSch
             candidate.ValueKind == JsonValueKind.String && MatchesType(value, candidate.GetString()));
     }
 
+    /// <summary>
+    /// Tests whether the supplied value matches type.
+    /// </summary>
+    /// <param name="value">The value used for plugin configuration schema validator.</param>
+    /// <param name="type">The JSON value that declares one or more accepted types.</param>
     private static bool MatchesType(JsonElement value, string? type) => type switch
     {
         "object" => value.ValueKind == JsonValueKind.Object,
@@ -310,6 +369,11 @@ public sealed class PluginConfigurationSchemaValidator : IPluginConfigurationSch
         _ => false
     };
 
+    /// <summary>
+    /// Checks the conditions for JSON equals.
+    /// </summary>
+    /// <param name="left">The left used for plugin configuration schema validator.</param>
+    /// <param name="right">The right used for plugin configuration schema validator.</param>
     private static bool JsonEquals(JsonElement left, JsonElement right)
     {
         if (left.ValueKind != right.ValueKind)
@@ -329,6 +393,11 @@ public sealed class PluginConfigurationSchemaValidator : IPluginConfigurationSch
         };
     }
 
+    /// <summary>
+    /// Checks the conditions for object equals.
+    /// </summary>
+    /// <param name="left">The left used for plugin configuration schema validator.</param>
+    /// <param name="right">The right used for plugin configuration schema validator.</param>
     private static bool ObjectEquals(JsonElement left, JsonElement right)
     {
         var leftProperties = left.EnumerateObject().ToDictionary(property => property.Name, property => property.Value, StringComparer.Ordinal);
@@ -337,17 +406,33 @@ public sealed class PluginConfigurationSchemaValidator : IPluginConfigurationSch
             rightProperties.TryGetValue(property.Key, out var rightValue) && JsonEquals(property.Value, rightValue));
     }
 
+    /// <summary>
+    /// Coordinates JSON element comparer operations for the gateway runtime.
+    /// </summary>
     private sealed class JsonElementComparer : IEqualityComparer<JsonElement>
     {
         public static readonly JsonElementComparer Instance = new();
+
+        /// <inheritdoc/>
         public bool Equals(JsonElement x, JsonElement y) => JsonEquals(x, y);
+
+        /// <inheritdoc/>
         public int GetHashCode(JsonElement obj) => obj.GetRawText().GetHashCode(StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Formats the schema type definition for validation messages.
+    /// </summary>
+    /// <param name="type">The JSON value that declares one or more accepted types.</param>
     private static string TypeDescription(JsonElement type) => type.ValueKind == JsonValueKind.String
         ? type.GetString() ?? string.Empty
         : type.GetRawText();
 
+    /// <summary>
+    /// Appends a property to the path used in configuration validation messages.
+    /// </summary>
+    /// <param name="path">The path to the object that contains the property.</param>
+    /// <param name="propertyName">The JSON property name to append.</param>
     private static string AppendProperty(string path, string propertyName)
     {
         if (propertyName.All(character => char.IsLetterOrDigit(character) || character == '_'))
@@ -359,17 +444,24 @@ public sealed class PluginConfigurationSchemaValidator : IPluginConfigurationSch
     }
 }
 
-/// <summary>Service that coordinates plugin configuration migrations.</summary>
+/// <summary>
+/// Service that coordinates plugin configuration migrations.
+/// </summary>
 public sealed class PluginConfigurationMigrationService : IPluginConfigurationMigrationService
 {
     private readonly Dictionary<(string PluginId, int FromVersion, int ToVersion), IPluginConfigurationMigrator> _migrators;
 
+    /// <summary>
+    /// Creates an instance of <see cref="PluginConfigurationMigrationService"/> with the supplied inputs.
+    /// </summary>
+    /// <param name="migrators">The migrators used for plugin configuration migration.</param>
     public PluginConfigurationMigrationService(IEnumerable<IPluginConfigurationMigrator> migrators)
     {
         _migrators = migrators.ToDictionary(
             migrator => (migrator.PluginId.ToUpperInvariant(), migrator.FromVersion, migrator.ToVersion));
     }
 
+    /// <inheritdoc/>
     public bool TryMigrate(string pluginId, int fromVersion, int toVersion, string configJson, out string migratedConfigJson, out string error)
     {
         migratedConfigJson = configJson;
@@ -381,6 +473,7 @@ public sealed class PluginConfigurationMigrationService : IPluginConfigurationMi
 
         var direction = Math.Sign(toVersion - fromVersion);
         var currentVersion = fromVersion;
+
         while (currentVersion != toVersion)
         {
             var nextVersion = currentVersion + direction;

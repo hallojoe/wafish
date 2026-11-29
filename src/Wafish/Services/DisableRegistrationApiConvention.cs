@@ -9,6 +9,7 @@ namespace Wafish.Services;
 /// </summary>
 internal sealed class DisableRegistrationApiConvention : IApplicationModelConvention
 {
+    /// <inheritdoc/>
     public void Apply(ApplicationModel application)
     {
         var toRemove = application.Controllers

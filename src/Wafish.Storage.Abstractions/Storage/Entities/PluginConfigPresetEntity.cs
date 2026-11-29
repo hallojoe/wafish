@@ -1,6 +1,8 @@
 namespace Wafish.Storage.Entities;
 
-/// <summary>A saved plugin configuration preset that can be applied to any binding of the same plugin.</summary>
+/// <summary>
+/// A saved plugin configuration preset that can be applied to any binding of the same plugin.
+/// </summary>
 public class PluginConfigPresetEntity
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
