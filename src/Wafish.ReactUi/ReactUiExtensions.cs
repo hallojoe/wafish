@@ -110,20 +110,11 @@ public static class ReactUiExtensions
 
             await using var stream = assembly.GetManifestResourceStream(index)!;
             using var reader = new StreamReader(stream, Encoding.UTF8);
-            var features = context.RequestServices.GetService<AdministrationFeatures>();
             var configuration = JsonSerializer.Serialize(new
             {
+                protocol = 1,
                 uiBase = context.Request.PathBase.Add(new PathString(uiBase)).ToUriComponent(),
                 apiBase = context.Request.PathBase.Add(new PathString(apiBase)).ToUriComponent(),
-                authMode = dashboard.Auth.AuthMode.ToString(),
-                apiKeyHeader = dashboard.Auth.ApiKeyHeaderName,
-                locale = "en-US",
-                ai = features?.Ai ?? false,
-                mcp = features?.Mcp ?? false,
-                mediaSources = Administration.Management.MediaSourceEndpoints.Available(context.RequestServices),
-                visitorProviders = context.RequestServices.GetService<Administration.Management.VisitorProviderAdministrationOptions>() != null,
-                controller = context.RequestServices.GetService<Runtime.Management.ControllerProcessRole>() != null,
-                webAuthn = dashboard.Auth.WebAuthn.Enabled,
                 build = ReactUiBuildInfo.Current
             });
             var html = (await reader.ReadToEndAsync(context.RequestAborted))

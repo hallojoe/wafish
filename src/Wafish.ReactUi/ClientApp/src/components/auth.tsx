@@ -11,6 +11,7 @@ import {
   config,
   field,
   onSessionExpired,
+  loadConsoleCapabilities,
   setCredential,
   write,
 } from "@/api/client";
@@ -31,6 +32,10 @@ const schema = z.object({
   twoFactorCode: z.string(),
 });
 type Login = z.infer<typeof schema>;
+async function checkAccess(signal?: AbortSignal) {
+  await api("api/auth/status", { signal });
+  if (config.protocol) await loadConsoleCapabilities();
+}
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<"loading" | "in" | "out">(() =>
     ["ApiKey", "BasicAuth"].includes(config.authMode) ? "out" : "loading",
@@ -55,7 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setError(new Error("Session expired. Sign in again."));
     });
     if (!["ApiKey", "BasicAuth"].includes(config.authMode))
-      void api("api/auth/status")
+      void checkAccess()
         .then(() => {
           if (live) setState("in");
         })
@@ -92,7 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return;
         }
       }
-      await api("api/auth/status");
+      await checkAccess();
       query.clear();
       setState("in");
       form.reset();
@@ -125,7 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         values.twoFactorCode,
         controller.signal,
       );
-      await api("api/auth/status", { signal: controller.signal });
+      await checkAccess(controller.signal);
       query.clear();
       setState("in");
       form.reset();

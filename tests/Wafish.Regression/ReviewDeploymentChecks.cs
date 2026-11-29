@@ -12,6 +12,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Wafish.Administration;
 using Wafish.Dashboard.Infrastructure.Plugin;
 using Wafish.Plugin.Cache;
 using Wafish.Plugin.Compression;
@@ -75,6 +76,7 @@ internal static class ReviewDeploymentChecks
             await using var app = builder.Build();
             app.Urls.Add("http://127.0.0.1:0");
             app.UsePathBase("/edge");
+            app.MapWafishAdministration();
             app.MapWafishReactUi();
             await app.StartAsync();
 
@@ -84,6 +86,11 @@ internal static class ReviewDeploymentChecks
 
                 foreach (var prefix in new[] { "", "/edge" })
                 {
+                    using var bootstrap = JsonDocument.Parse(await client.GetStringAsync(prefix + "/manage/api/api/console/v1/bootstrap"));
+                    Check(bootstrap.RootElement.GetProperty("protocol").GetInt32() == 1 && !bootstrap.RootElement.TryGetProperty("identity", out _),
+                        "Bootstrap must expose only sign-in metadata.");
+                    using var capabilities = JsonDocument.Parse(await client.GetStringAsync(prefix + "/manage/api/api/console/v1/capabilities"));
+                    Check(capabilities.RootElement.GetProperty("role").GetString() == "standalone", "Wrong console role.");
                     using var version = await client.GetAsync(prefix + "/manage/ui/version");
                     using var metadata = JsonDocument.Parse(await version.Content.ReadAsStringAsync());
                     Check(version.Headers.CacheControl?.NoStore == true && metadata.RootElement.GetProperty("assetSha256").GetString() == ReactUiBuildInfo.Current.AssetSha256,

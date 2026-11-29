@@ -173,7 +173,19 @@ internal static class ControllerChecks
             using var client = identity.Http(host.Address);
             using (var anonymous = await client.GetAsync("/ops/api/fleet"))
                 Check(anonymous.StatusCode == HttpStatusCode.Unauthorized, "Administration exposed state.");
+            using (var bootstrap = await client.GetFromJsonAsync<JsonDocument>("/ops/api/console/v1/bootstrap"))
+            {
+                Check(bootstrap!.RootElement.GetProperty("authMode").GetString() == "ApiKey", "Console bootstrap omitted sign-in settings.");
+            }
+            using (var denied = await client.GetAsync("/ops/api/console/v1/capabilities"))
+            {
+                Check(denied.StatusCode == HttpStatusCode.Unauthorized, "Console exposed features before authentication.");
+            }
             client.DefaultRequestHeaders.Add("X-Api-Key", Fixture.Key);
+            using (var capabilities = await client.GetFromJsonAsync<JsonDocument>("/ops/api/console/v1/capabilities"))
+            {
+                Check(capabilities!.RootElement.GetProperty("role").GetString() == "controller", "Console did not identify its controller.");
+            }
             using (var status = await client.GetAsync("/ops/api/fleet"))
                 Check(status.IsSuccessStatusCode, "Authorized status rejected.");
             using (var status = await client.GetAsync("/ops/api/fleet/status"))

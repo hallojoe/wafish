@@ -1,5 +1,8 @@
 export type JsonObject = Record<string, unknown>;
 export interface AppConfig {
+  protocol?: number;
+  identity?: string;
+  role?: string;
   uiBase: string;
   apiBase: string;
   authMode: string;
@@ -152,3 +155,29 @@ export function saveBlob(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 export const idPath = (id: string) => encodeURIComponent(id);
+
+export async function loadConsoleBootstrap() {
+  const login = await api<Pick<AppConfig, "protocol" | "authMode" | "apiKeyHeader" | "webAuthn" | "locale">>(
+    "api/console/v1/bootstrap",
+  );
+  if (login.protocol !== 1 || typeof login.authMode !== "string")
+    throw new Error("This target does not support console protocol 1.");
+  config.protocol = login.protocol;
+  config.authMode = login.authMode;
+  config.apiKeyHeader = login.apiKeyHeader;
+  config.webAuthn = login.webAuthn;
+  config.locale = login.locale;
+}
+
+export async function loadConsoleCapabilities() {
+  const result = await api<AppConfig>("api/console/v1/capabilities");
+  if (result.protocol !== 1 || typeof result.identity !== "string")
+    throw new Error("This target does not support console protocol 1.");
+  config.identity = result.identity;
+  config.role = result.role;
+  config.controller = result.controller;
+  config.mediaSources = result.mediaSources;
+  config.visitorProviders = result.visitorProviders;
+  config.ai = result.ai;
+  config.mcp = result.mcp;
+}

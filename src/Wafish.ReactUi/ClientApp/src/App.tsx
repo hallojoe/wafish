@@ -76,7 +76,7 @@ const Assistant = lazy(() =>
 );
 const MediaSources = lazy(() => import("@/pages/media-sources").then(m => ({ default: m.MediaSourcesPage })));
 const VisitorProviders = lazy(() => import("@/pages/visitor-providers").then(m => ({ default: m.VisitorProvidersPage })));
-const navigation = config.controller ? [{ label: "Settings", path: "/settings", items: [
+const getNavigation = () => config.controller ? [{ label: "Settings", path: "/settings", items: [
   ...(config.visitorProviders ? [["Visitor providers", "visitor-providers"]] : []),
   ...(config.mediaSources ? [["Media sources", "media-sources"]] : []),
 ] }] : [
@@ -125,6 +125,7 @@ const navigation = config.controller ? [{ label: "Settings", path: "/settings", 
   },
 ];
 function Shell() {
+  const navigation = getNavigation();
   const { t } = useLocale();
   const { resolvedTheme, setTheme } = useTheme();
   const { logout } = useAuth();
@@ -162,7 +163,7 @@ function Shell() {
             <span className="brand-mark">
               <WafishMark className="size-5" />
             </span>
-            <span>Wafish</span>
+            <span>{config.identity ?? "Wafish"}</span>
           </Link>
           <span className="environment-label">{t("Administration")}</span>
           <div className="header-actions">
@@ -288,7 +289,7 @@ function Shell() {
             </Routes>
           </Suspense>
           <footer className="workspace-footer">
-            <span>Wafish</span>
+            <span>{config.identity ?? "Wafish"}</span>
             <span>{t("Manage traffic. Understand every change.")}</span>
           </footer>
         </main>
