@@ -5,6 +5,14 @@ using Wafish.Runtime;
 using Wafish.Storage.Sqlite;
 using Wafish.Storage;
 using Wafish.Services;
+#if S3 || AZUREBLOB
+using Wafish.Plugin.Media;
+#endif
+#if S3
+using Wafish.Plugin.Media.S3;
+#elif AZUREBLOB
+using Wafish.Plugin.Media.AzureBlob;
+#endif
 #if ADMIN || UI
 using Wafish.Administration;
 #endif
@@ -27,6 +35,11 @@ try
         ["Gateway:Dashboard:RoutePrefix"] = "manage"
     });
     builder.Services.AddWafishStorage().AddWafishRuntime();
+#if S3
+    builder.Services.AddWafishMedia().AddWafishS3Media();
+#elif AZUREBLOB
+    builder.Services.AddWafishMedia().AddWafishAzureBlobMedia();
+#endif
 #if UI
     builder.Services.AddWafishReactUi();
 #elif ADMIN

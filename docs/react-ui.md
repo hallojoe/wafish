@@ -33,6 +33,8 @@ Register AI and MCP explicitly when required. See [architecture](architecture.md
 The old Razor package, hosting wrappers, and `RazorFallbackEnabled` setting are removed.
 Use the registration example above when migrating existing hosts.
 
+See [media delivery](media.md) for source management and route bindings.
+
 ## Build and development
 
 Use .NET 10 and Node.js 24 or later with npm.

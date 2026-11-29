@@ -91,12 +91,19 @@ public sealed class ManagedGatewayActivator(IServiceProvider services, ManagedGa
             }
 
             await using var providers = config.VisitorProviders == null ? null : providerManager!.Prepare(config.VisitorProviders);
+            var media = services.GetService<Plugin.Media.MediaCatalog>();
+            if (config.MediaSources != null && media?.AllowManagedSources != true)
+            {
+                throw new ArgumentException("Managed media sources are disabled on this gateway.");
+            }
+            var sources = media?.Prepare(config.MediaSources ?? []);
             var publisher = services.GetRequiredService<IGatewaySnapshotPublisher>();
             var coordinator = GatewayPublicationCoordinator.For(publisher);
             await coordinator.Gate.WaitAsync(cancellationToken);
 
             try
             {
+                media?.Stage(sources);
                 var snapshot = await services.GetRequiredService<IGatewaySnapshotCompiler>().CompileAsync(config.Routes, config.Clusters,
                     Math.Max(revision.Revision, publisher.Current.Version + 1), cancellationToken, config.Bindings,
                     ManagedConfigurationRules.Uids(config.RouteUids, config.Routes.Select(r => r.RouteId), "route"),
@@ -123,6 +130,7 @@ public sealed class ManagedGatewayActivator(IServiceProvider services, ManagedGa
                 cancellationToken.ThrowIfCancellationRequested();
                 await preparation.CommitAsync(CancellationToken.None);
                 providers?.Commit();
+                media?.Activate(sources!);
                 publisher.Publish(snapshot);
                 coordinator.Published(snapshot);
                 services.GetRequiredService<WafishProxyConfigProvider>().ApplyFromDynamic(
@@ -137,6 +145,7 @@ public sealed class ManagedGatewayActivator(IServiceProvider services, ManagedGa
             }
             finally
             {
+                media?.Stage(null);
                 coordinator.Gate.Release();
             }
         }

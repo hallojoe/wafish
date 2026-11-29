@@ -1,3 +1,5 @@
+using Wafish.Plugin.Media;
+using Wafish.Plugin.Media.AzureBlob;
 using Wafish.Administration;
 using Wafish.ReactUi;
 using Wafish.Runtime;
@@ -112,6 +114,17 @@ internal sealed class UiTestFixture : IAsyncDisposable
             }
             builder.Services.AddWafishStorage();
             builder.Services.AddWafishRuntime();
+            if (settings.Profile == "plugins")
+            {
+                builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Gateway:Media:AllowManagedSources"] = "true",
+                    ["Gateway:Media:Profiles:catalog:Provider"] = "AzureBlob",
+                    ["Gateway:Media:Profiles:catalog:Endpoint"] = "https://catalog.invalid",
+                    ["Gateway:Media:Profiles:catalog:Container"] = "catalog"
+                });
+                builder.Services.AddWafishMedia().AddWafishAzureBlobMedia();
+            }
             builder.Services.AddWafishReactUi();
             builder.Services.AddWafishAI();
             builder.Services.AddSingleton(new UiTestFaults(settings.Profile));

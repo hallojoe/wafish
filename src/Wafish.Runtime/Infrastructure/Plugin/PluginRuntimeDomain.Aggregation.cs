@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Wafish.Dashboard.Infrastructure.Yarp;
 using Wafish.Plugin.Aggregation;
+using Wafish.Plugin.Media;
 using Wafish.Plugins;
 using Wafish.Services;
 using Yarp.ReverseProxy.Model;
@@ -11,24 +12,24 @@ namespace Wafish.Dashboard.Infrastructure.Plugin;
 
 public sealed partial class PluginRuntimeDomainManager
 {
-    private static readonly object AggregateConfigKey = new();
+    private static readonly object TerminalConfigKey = new();
 
     /// <summary>
-    /// Handles invoke aggregation pipeline.
+    /// Invokes the terminal handler for the matched media or aggregation route.
     /// </summary>
     /// <param name="context">The HTTP context that carries the request and response.</param>
     /// <param name="next">The next component in the HTTP request pipeline.</param>
-    internal Task InvokeAggregationPipelineAsync(HttpContext context, RequestDelegate next) =>
-        InvokeCurrentPipelineAsync(context, domain => domain.AggregationPipeline, next);
+    internal Task InvokeTerminalRoutePipelineAsync(HttpContext context, RequestDelegate next) =>
+        InvokeCurrentPipelineAsync(context, domain => domain.TerminalRoutePipeline, next);
 
     /// <summary>
-    /// Builds aggregation pipeline from the supplied inputs.
+    /// Applies route policies before a media or aggregation handler writes a response.
     /// </summary>
     /// <param name="services">The service provider used to resolve dependencies.</param>
     /// <param name="plugins">The plugins used for plugin runtime domain manager.</param>
-    private static RequestDelegate BuildAggregationPipeline(IServiceProvider services, Dictionary<string, IGatewayPlugin> plugins)
+    private static RequestDelegate BuildTerminalRoutePipeline(IServiceProvider services, Dictionary<string, IGatewayPlugin> plugins)
     {
-        if (!plugins.ContainsKey("request-aggregation"))
+        if (!plugins.ContainsKey("request-aggregation") && !plugins.ContainsKey("media"))
         {
             return ContinueHostPipelineAsync;
         }
@@ -40,17 +41,22 @@ public sealed partial class PluginRuntimeDomainManager
             var routeId = context.GetEndpoint()?.Metadata.GetMetadata<RouteModel>()?.Config.RouteId;
             var snapshot = RequestExecutionSnapshot.Current ?? snapshots.Current;
             if (routeId == null || !snapshot.TryGetRouteExecutionPlan(routeId, out var plan) ||
-                plan!.Plugins.FirstOrDefault(p => p.Binding.PluginId.Equals("request-aggregation", StringComparison.OrdinalIgnoreCase)) is not { } aggregate)
+                plan!.Plugins.FirstOrDefault(p => p.RuntimeConfig is CompiledAggregation or MediaRoute) is not { } terminal)
             {
                 await ContinueHostPipelineAsync(context);
                 return;
             }
+            if (!plugins.ContainsKey(terminal.Binding.PluginId))
+            {
+                context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                return;
+            }
             context.Response.OnStarting(() =>
-{
-    context.Response.Headers.CacheControl = "no-store";
-    return Task.CompletedTask;
-});
-            context.Items[AggregateConfigKey] = aggregate.GetRuntimeConfig<CompiledAggregation>();
+            {
+                context.Response.Headers.CacheControl = "no-store";
+                return Task.CompletedTask;
+            });
+            context.Items[TerminalConfigKey] = terminal.RuntimeConfig;
 
             try
             {
@@ -58,7 +64,7 @@ public sealed partial class PluginRuntimeDomainManager
             }
             finally
             {
-                context.Items.Remove(AggregateConfigKey);
+                context.Items.Remove(TerminalConfigKey);
             }
         });
         builder.UseMiddleware<BuiltinTransformMiddleware>();
@@ -71,7 +77,9 @@ public sealed partial class PluginRuntimeDomainManager
             }
         }
 
-        builder.Run(context => services.GetRequiredService<AggregationHandler>().InvokeAsync(context, (CompiledAggregation)context.Items[AggregateConfigKey]!));
+        builder.Run(context => context.Items[TerminalConfigKey] is MediaRoute media
+            ? MediaDelivery.ServeAsync(context, media, services.GetRequiredService<MediaCatalog>(), services.GetRequiredService<TimeProvider>())
+            : services.GetRequiredService<AggregationHandler>().InvokeAsync(context, (CompiledAggregation)context.Items[TerminalConfigKey]!));
         return builder.Build();
     }
 }

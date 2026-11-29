@@ -1,0 +1,5 @@
+[
+  "Base: global::Wafish.Plugin.Media.S3.S3MediaRegistration : object",
+  "Method: public static global::Microsoft.Extensions.DependencyInjection.IServiceCollection global::Wafish.Plugin.Media.S3.S3MediaRegistration.AddWafishS3Media(global::Microsoft.Extensions.DependencyInjection.IServiceCollection services)",
+  "NamedType: global::Wafish.Plugin.Media.S3.S3MediaRegistration"
+]

@@ -28,3 +28,7 @@ Existing snapshot constructors and plugin interfaces remain compatible.
 
 The aggregation addition records its new plugin API and `wafish.request-aggregation` host capability.
 Existing plugin interfaces and constructors remain supported. Child execution uses the additive internal route contracts.
+
+Media adds an optional route plugin and independent S3 and Azure Blob provider registration.
+The provider contract exposes object metadata, conditional range reads, and signed URLs.
+Managed configurations carry optional named source references. Gateway hosts retain credentials.

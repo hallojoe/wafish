@@ -23,6 +23,7 @@ public static class ControllerEndpoints
     public static IEndpointRouteBuilder MapWafishController(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapControllers();
+        MediaSourceEndpoints.Map(endpoints);
         endpoints.MapWafishVisitorProviders();
         var prefix = "/" + endpoints.ServiceProvider.GetRequiredService<IOptions<DashboardOptions>>().Value.RoutePrefix.Trim('/') + "/api/fleet";
         endpoints.MapGet(prefix, (HttpContext context, ControllerService controller) => AdminAsync(context, DashboardPermission.Read,

@@ -120,6 +120,7 @@ public static class ReactUiExtensions
                 locale = "en-US",
                 ai = features?.Ai ?? false,
                 mcp = features?.Mcp ?? false,
+                mediaSources = Administration.Management.MediaSourceEndpoints.Available(context.RequestServices),
                 visitorProviders = context.RequestServices.GetService<Administration.Management.VisitorProviderAdministrationOptions>() != null,
                 controller = context.RequestServices.GetService<Runtime.Management.ControllerProcessRole>() != null,
                 webAuthn = dashboard.Auth.WebAuthn.Enabled,

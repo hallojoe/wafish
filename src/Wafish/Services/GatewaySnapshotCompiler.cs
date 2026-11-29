@@ -70,7 +70,7 @@ public sealed class GatewaySnapshotCompiler : IGatewaySnapshotCompiler
                 .ToDictionary(x => x.ClusterUid, x => x.ClusterId, StringComparer.Ordinal));
         var routeUidsById = routeUidMap.ToDictionary(pair => pair.Value, pair => pair.Key, StringComparer.Ordinal);
         var sourceBindings = candidateBindings ?? await _plugins.GetBindingsAsync(ct);
-        var endpointBindings = sourceBindings.Where(b => b.Enabled && (b.PluginId.Equals("redirect", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("claims-transform", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("route-authorization", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("request-aggregation", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("external-login", StringComparison.OrdinalIgnoreCase)))
+        var endpointBindings = sourceBindings.Where(b => b.Enabled && (b.PluginId.Equals("media", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("redirect", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("claims-transform", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("route-authorization", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("request-aggregation", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("external-login", StringComparison.OrdinalIgnoreCase)))
             .Select(b => ToSnapshot(b, routeUidMap, clusterUidMap)).Where(b => b.Scope == PluginBindingScope.Route && routeIds.Contains(b.ScopeId));
         if (endpointBindings.GroupBy(b => (b.ScopeId, PluginId: b.PluginId.ToLowerInvariant())).Any(g => g.Count() > 1))
         {
@@ -80,7 +80,7 @@ public sealed class GatewaySnapshotCompiler : IGatewaySnapshotCompiler
         var drafts = new List<CompiledRoutePlugin>();
 
         // Route policies validate drafts before persistence, including when the plugin is disabled.
-        foreach (var draft in sourceBindings.Where(b => (b.PluginId.Equals("redirect", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("claims-transform", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("route-authorization", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("request-aggregation", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("external-login", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("rate-limit", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("compression", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("rate-limit-redis", StringComparison.OrdinalIgnoreCase)) &&
+        foreach (var draft in sourceBindings.Where(b => (b.PluginId.Equals("media", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("redirect", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("claims-transform", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("route-authorization", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("request-aggregation", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("external-login", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("rate-limit", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("compression", StringComparison.OrdinalIgnoreCase) || b.PluginId.Equals("rate-limit-redis", StringComparison.OrdinalIgnoreCase)) &&
                      (!b.Enabled || !_activationState.IsPluginEnabled(b.PluginId))))
         {
             var binding = ToSnapshot(draft, routeUidMap, clusterUidMap);

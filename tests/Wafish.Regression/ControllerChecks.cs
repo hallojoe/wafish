@@ -304,11 +304,12 @@ internal static class ControllerChecks
         /// <param name="certificates">The certificates used for fixture.</param>
         /// <param name="configure">The optional configure for this operation.</param>
         /// <param name="map">The optional map for this operation.</param>
-        public static async Task<Fixture> Controller(Certificates certificates, Action<IServiceCollection>? configure = null, Action<WebApplication>? map = null)
+        public static async Task<Fixture> Controller(Certificates certificates, Action<IServiceCollection>? configure = null, Action<WebApplication>? map = null, Action<ConfigurationManager>? settings = null)
         {
             var directory = Path.Combine(Path.GetTempPath(), "wafish-controller-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(directory);
             var builder = Builder(directory);
+            settings?.Invoke(builder.Configuration);
             builder.WebHost.ConfigureKestrel(server => server.Listen(IPAddress.Loopback, 0, listen => listen.UseHttps(https =>
             {
                 https.ServerCertificate = certificates.Server;
@@ -336,11 +337,12 @@ internal static class ControllerChecks
         /// <param name="controller">The controller used for fixture.</param>
         /// <param name="stateDirectory">The state directory used for fixture.</param>
         /// <param name="configure">The optional configure for this operation.</param>
-        public static async Task<Fixture> Gateway(Certificates certificates, Uri controller, string stateDirectory, Action<IServiceCollection>? configure = null)
+        public static async Task<Fixture> Gateway(Certificates certificates, Uri controller, string stateDirectory, Action<IServiceCollection>? configure = null, Action<ConfigurationManager>? settings = null)
         {
             var directory = Path.Combine(Path.GetTempPath(), "wafish-gateway-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(directory);
             var builder = Builder(directory);
+            settings?.Invoke(builder.Configuration);
             builder.WebHost.UseUrls("http://127.0.0.1:0");
             builder.Services.AddWafishManagedGateway(new()
             {

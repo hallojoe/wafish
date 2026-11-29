@@ -9,6 +9,7 @@ export interface AppConfig {
   mcp: boolean;
   webAuthn?: boolean;
   visitorProviders?: boolean;
+  mediaSources?: boolean;
   controller?: boolean;
 }
 export const config: AppConfig = JSON.parse(

@@ -253,7 +253,7 @@ internal static partial class RedirectChecks
         /// <param name="trustedForwarding">The trusted forwarding used for fixture.</param>
         /// <param name="directory">The optional directory for this operation.</param>
         /// <param name="beforeGateway">The optional before gateway for this operation.</param>
-        public static async Task<Fixture> Start(Action<IServiceCollection>? configure = null, bool trustedForwarding = false, string? directory = null, Action<WebApplication>? beforeGateway = null)
+        public static async Task<Fixture> Start(Action<IServiceCollection>? configure = null, bool trustedForwarding = false, string? directory = null, Action<WebApplication>? beforeGateway = null, Action<ConfigurationManager>? settings = null)
         {
             var ownsDirectory = directory is null;
             directory ??= Path.Combine(Path.GetTempPath(), "wafish-redirect-" + Guid.NewGuid().ToString("N"));
@@ -268,6 +268,7 @@ internal static partial class RedirectChecks
                 ["Gateway:Dashboard:Auth:AuthMode"] = "ApiKey",
                 ["Gateway:Dashboard:Auth:ApiKey"] = "redirect-test-key"
             });
+            settings?.Invoke(builder.Configuration);
             builder.Services.AddWafishStorage().AddWafishRuntime().AddWafishAdministration();
             configure?.Invoke(builder.Services);
             var app = builder.Build();

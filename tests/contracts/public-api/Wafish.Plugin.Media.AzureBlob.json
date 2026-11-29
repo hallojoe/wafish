@@ -1,0 +1,5 @@
+[
+  "Base: global::Wafish.Plugin.Media.AzureBlob.AzureBlobMediaRegistration : object",
+  "Method: public static global::Microsoft.Extensions.DependencyInjection.IServiceCollection global::Wafish.Plugin.Media.AzureBlob.AzureBlobMediaRegistration.AddWafishAzureBlobMedia(global::Microsoft.Extensions.DependencyInjection.IServiceCollection services)",
+  "NamedType: global::Wafish.Plugin.Media.AzureBlob.AzureBlobMediaRegistration"
+]

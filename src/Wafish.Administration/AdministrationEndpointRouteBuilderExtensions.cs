@@ -21,6 +21,7 @@ public static class AdministrationEndpointRouteBuilderExtensions
     {
         var prefix = endpoints.ServiceProvider.GetRequiredService<IOptions<DashboardOptions>>().Value.RoutePrefix.Trim('/');
         endpoints.MapControllers();
+        Management.MediaSourceEndpoints.Map(endpoints);
         Management.VisitorProviderEndpoints.MapWafishVisitorProviders(endpoints);
         Protect(endpoints.MapHub<TrafficHub>($"/{prefix}/hubs/traffic"));
         Protect(endpoints.MapHub<OverviewHub>($"/{prefix}/hubs/overview"));

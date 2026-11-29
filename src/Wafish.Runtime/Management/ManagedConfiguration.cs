@@ -21,6 +21,8 @@ public sealed class ControllerProcessRole;
 public sealed record ManagedConfiguration(int Protocol, int Schema, RouteConfig[] Routes, ClusterConfig[] Clusters, PluginBindingEntity[] Bindings)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Plugin.Media.MediaSource[]? MediaSources { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string[]? VisitorSites { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Plugin.ExternalLogin.VisitorProviderProfiles? VisitorProviders { get; init; }
@@ -79,6 +81,11 @@ public static class ManagedConfigurationRules
             config.Routes.Length > 1000 || config.Clusters.Length > 1000 || config.Bindings.Length > 4000)
         {
             throw new ArgumentException("Unsupported or oversized managed configuration.");
+        }
+
+        if (config.MediaSources != null)
+        {
+            Plugin.Media.MediaCatalog.ValidateDefinitions(config.MediaSources);
         }
 
         if (config.VisitorSites is { } sites && (sites.Length > 32 || sites.Distinct().Count() != sites.Length || sites.Any(s => !Storage.VisitorIdentityRules.Origin(s))))

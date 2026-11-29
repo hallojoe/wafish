@@ -35,6 +35,7 @@ Do not load the whole archive into prompts or generated instructions.
 ## Working conventions
 
 - Use `wafish-csharp-style` for C# layout and declarations. Use `wafish-csharp-commenting` for C# documentation and inline comments.
+- Use `wafish-project-readme` when creating a project under `src/` or updating its README.
 - Select the relevant Wafish skill for build, test, diagnostics, plugin, benchmark, or package work.
 - Follow scoped verification requirements. The .NET regression projects are executable runners, not `dotnet test` projects.
 - Keep generated build output, dependency caches, private credentials, and unreviewed runtime artifacts out of commits.
