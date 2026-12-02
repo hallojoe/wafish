@@ -255,9 +255,10 @@ public sealed class ManagedGatewayActivator(IServiceProvider services, ManagedGa
 /// <param name="options">The options included in this managed gateway worker.</param>
 /// <param name="state">The state included in this managed gateway worker.</param>
 /// <param name="activator">The activator included in this managed gateway worker.</param>
+/// <param name="inspections">The independent snapshot collector.</param>
 /// <param name="logger">The logger used to record events and failures.</param>
 internal sealed class ManagedGatewayWorker(ManagedGatewayOptions options, ManagedGatewayState state, ManagedGatewayActivator activator,
-    ILogger<ManagedGatewayWorker> logger) : BackgroundService
+    GatewayInspectionWorker inspections, ILogger<ManagedGatewayWorker> logger) : BackgroundService
 {
     /// <summary>
     /// Validates server before it is used.
@@ -311,20 +312,8 @@ internal sealed class ManagedGatewayWorker(ManagedGatewayOptions options, Manage
             {
                 await activator.RetrySaveAsync();
                 using var certificate = options.ClientCertificate();
-                if (!certificate.HasPrivateKey)
-                {
-                    throw new InvalidOperationException("Managed gateway certificate needs a private key.");
-                }
-
-                using var handler = new HttpClientHandler { AllowAutoRedirect = false };
-                handler.ClientCertificates.Add(certificate);
-                if (options.ControllerTrustRoots.Length > 0)
-                {
-                    handler.ServerCertificateCustomValidationCallback = (_, server, chain, errors) =>
-                        ValidateServer(server, chain, errors, options);
-                }
-
-                using var client = new HttpClient(handler) { BaseAddress = options.Controller, Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = ManagedConfigurationRules.MaximumBytes + 4096 };
+                using var client = GatewayInspectionWorker.CreateClient(options, certificate);
+                client.DefaultRequestHeaders.Add("Wafish-Inspection-Version", "1");
                 using var response = await client.PostAsJsonAsync("_wafish/management/v1/gateways/" + options.GatewayId + "/poll", state.Report, ManagedConfigurationRules.Json, stoppingToken);
                 if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
                 {
@@ -348,6 +337,11 @@ internal sealed class ManagedGatewayWorker(ManagedGatewayOptions options, Manage
                 }
 
                 state.Set(state.Report with { Desired = poll.Desired, Observation = poll.Observation });
+                if (response.Headers.TryGetValues("Wafish-Inspection-Request", out var requests) &&
+                    Guid.TryParseExact(requests.FirstOrDefault(), "D", out var request))
+                {
+                    inspections.Request(request);
+                }
                 if (poll.Update is { } update)
                 {
                     state.Set(state.Report with { Downloaded = update.Revision });
@@ -401,6 +395,8 @@ public static class ManagedGatewayExtensions
         services.AddSingleton<ManagedGatewayState>();
         services.AddSingleton<ManagedGatewayActivator>();
         GatewayRuntimeExtensions.AddManagedRuntime(services);
+        services.AddSingleton<GatewayInspectionWorker>();
+        services.AddHostedService(services => services.GetRequiredService<GatewayInspectionWorker>());
         services.AddHostedService<ManagedGatewayWorker>();
         Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.Replace(services,
             ServiceDescriptor.Singleton<Storage.IVisitorAccountRepository, ManagedVisitorAccountRepository>());

@@ -90,6 +90,16 @@ if (builder.Configuration.GetValue<bool>("EnableNetworkFaults"))
 }
 
 var gateway = AddGateway("gateway", true);
+var console = builder.AddProject<Projects.Wafish_Console>("console", project =>
+{
+    project.ExcludeLaunchProfile = true;
+    project.ExcludeKestrelEndpoints = true;
+})
+    .WithHttpEndpoint(name: "http", isProxied: false)
+    .WithEnvironment("ASPNETCORE_ENVIRONMENT", "Development")
+    .WithEnvironment("Console__Targets__gateway__Address", ReferenceExpression.Create($"{gateway.GetEndpoint("http")}/wafish"))
+    .WaitFor(gateway);
+console.WithEnvironment("Console__Targets__gateway__Origin", console.GetEndpoint("http"));
 var backends = new List<IResourceBuilder<ProjectResource>>();
 
 foreach (var instance in new[] { "backend-one", "backend-two" })

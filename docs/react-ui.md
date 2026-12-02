@@ -50,13 +50,13 @@ npm run dev
 ```
 
 For frontend development, set `GATEWAY_URL` to the running gateway HTTP endpoint.
-Set `VITE_AUTH_MODE` to match its configured mode when using the Vite development server.
-Production bootstrap metadata comes from the host, including prefixes, locale, authentication mode, and enabled integrations.
+The client discovers sign-in settings and installed features through the gateway administration API.
+For a production standalone host, configure trusted target origins as described in the [console host guide](../tools/Wafish.Console/README.md).
 Development requests use Vite's same-origin proxy. Keep the administration network policy enabled.
 Do not place credentials in Vite variables or committed environment files.
 
 ```bash
-GATEWAY_URL=http://127.0.0.1:5200 VITE_AUTH_MODE=DefaultJwt npm run dev
+GATEWAY_URL=http://127.0.0.1:5200 npm run dev
 npm test
 npm run lint
 npm run build

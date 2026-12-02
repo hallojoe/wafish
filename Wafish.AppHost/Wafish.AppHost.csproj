@@ -16,6 +16,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../tools/Wafish.Console/Wafish.Console.csproj" />
     <ProjectReference Include="../tests/Wafish.Performance/Backend/Backend.csproj" />
     <ProjectReference Include="../samples/SampleExternalLogin/SampleExternalLogin.csproj" />
     <ProjectReference Include="../samples/SampleDiscoveryCatalog/SampleDiscoveryCatalog.csproj" />

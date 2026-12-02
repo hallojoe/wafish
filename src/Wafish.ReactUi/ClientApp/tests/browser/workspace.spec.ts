@@ -408,6 +408,22 @@ for (const [mode, port] of [
 test("plugin bindings and presets use real administration APIs", async ({
   page,
 }) => {
+  test.slow(); // This scenario commits several independent binding and preset changes.
+  async function saveChanges(endpoint: "plugin-bindings" | "presets") {
+    const saved = page.waitForResponse((response) => {
+      const path = new URL(response.url()).pathname;
+      const prefix = "/wafish/api/" + endpoint;
+      return (
+        response.request().method() !== "GET" &&
+        (path === prefix || path.startsWith(prefix + "/"))
+      );
+    });
+    await page
+      .getByRole("button", { name: "Save changes", exact: true })
+      .click();
+    expect((await saved).ok()).toBeTruthy();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
   await login(page);
   await open(page, "/extensions/bindings", "Bindings");
   await page.getByRole("button", { name: "New binding", exact: true }).click();
@@ -423,16 +439,14 @@ test("plugin bindings and presets use real administration APIs", async ({
     .getByRole("dialog")
     .getByLabel("Target", { exact: true })
     .selectOption("demo");
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await saveChanges("plugin-bindings");
   const row = page.getByRole("row").filter({ hasText: "response-cache" });
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: "Edit", exact: true }).click();
   await page
     .getByRole("textbox", { name: "Configuration JSON" })
     .fill('{"enabled":true,"ttlSeconds":25}');
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await saveChanges("plugin-bindings");
   const bindings = await (
     await page.request.get("/wafish/api/plugin-bindings")
   ).json();
@@ -454,8 +468,7 @@ test("plugin bindings and presets use real administration APIs", async ({
       schemaVersion: 1,
     }),
   );
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await saveChanges("presets");
   const preset = page.getByRole("row").filter({ hasText: "Browser preset" });
   await preset
     .getByRole("button", { name: "Apply preset", exact: true })
@@ -464,8 +477,7 @@ test("plugin bindings and presets use real administration APIs", async ({
     .getByRole("dialog")
     .getByLabel("Binding", { exact: true })
     .selectOption(binding.id ?? binding.Id);
-  await page.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await saveChanges("presets");
   await preset.getByRole("button", { name: "Delete", exact: true }).click();
   await page
     .getByRole("dialog")
@@ -496,24 +508,31 @@ test("plugin bindings and presets use real administration APIs", async ({
 });
 
 test("plugin activation uses real administration APIs", async ({ page }) => {
+  test.slow(); // Two encrypted storage writes each rebuild the active plugin configuration.
   await login(page);
+  async function confirmToggle() {
+    const response = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/plugins/response-cache/toggle") &&
+        r.request().method() === "POST",
+    );
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Confirm", exact: true })
+      .click();
+    expect((await response).ok()).toBeTruthy();
+  }
   await open(page, "/extensions/plugins", "Plugins");
   const card = page.locator('[data-slot="card"]').filter({
     has: page.getByRole("heading", { name: "Response Cache", exact: true }),
   });
   await card.getByRole("button", { name: "Disable", exact: true }).click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Confirm", exact: true })
-    .click();
+  await confirmToggle();
   await expect(
     card.getByRole("button", { name: "Enable", exact: true }),
   ).toBeVisible();
   await card.getByRole("button", { name: "Enable", exact: true }).click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Confirm", exact: true })
-    .click();
+  await confirmToggle();
   await expect(
     card.getByRole("button", { name: "Disable", exact: true }),
   ).toBeVisible();

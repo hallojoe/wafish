@@ -22,7 +22,7 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
-  webServer: [
+  webServer: [...[
     "DefaultJwt",
     "BasicAuth",
     "ApiKey",
@@ -70,5 +70,18 @@ export default defineConfig({
     },
     stdout: "ignore",
     stderr: "pipe",
-  })),
+  } as const)), {
+    command: "dotnet run --project tools/Wafish.Console -c Release --no-launch-profile" + (process.env.UI_TEST_NO_BUILD === "true" ? " --no-build" : ""),
+    cwd: "../../..",
+    url: "http://127.0.0.1:5235/",
+    reuseExistingServer: false,
+    env: {
+      ASPNETCORE_ENVIRONMENT: "Development",
+      ASPNETCORE_URLS: "http://127.0.0.1:5235",
+      Console__Targets__east__Origin: "http://127.0.0.1:5235",
+      Console__Targets__east__Address: "http://127.0.0.1:5220/wafish",
+      Console__Targets__west__Origin: "http://localhost:5235",
+      Console__Targets__west__Address: "http://127.0.0.1:5224/edge/manage/api",
+    },
+  }],
 });

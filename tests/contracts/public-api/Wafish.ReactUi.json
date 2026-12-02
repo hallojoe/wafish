@@ -14,6 +14,7 @@
   "Method: public override string global::Wafish.ReactUi.ReactUiBuildMetadata.ToString()",
   "Method: public static bool global::Wafish.ReactUi.ReactUiBuildMetadata.operator !=(global::Wafish.ReactUi.ReactUiBuildMetadata? left, global::Wafish.ReactUi.ReactUiBuildMetadata? right)",
   "Method: public static bool global::Wafish.ReactUi.ReactUiBuildMetadata.operator ==(global::Wafish.ReactUi.ReactUiBuildMetadata? left, global::Wafish.ReactUi.ReactUiBuildMetadata? right)",
+  "Method: public static global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder global::Wafish.ReactUi.ReactUiExtensions.MapStandaloneWafishConsole(global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints)",
   "Method: public static global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder global::Wafish.ReactUi.ReactUiExtensions.MapWafishReactUi(global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints)",
   "Method: public static global::Microsoft.Extensions.DependencyInjection.IServiceCollection global::Wafish.ReactUi.ReactUiExtensions.AddWafishReactUi(global::Microsoft.Extensions.DependencyInjection.IServiceCollection services, global::System.Action\u003Cglobal::Wafish.ReactUi.ReactUiOptions\u003E? configure = null)",
   "Method: public static global::Wafish.ReactUi.ReactUiBuildMetadata global::Wafish.ReactUi.ReactUiBuildInfo.Current.get",

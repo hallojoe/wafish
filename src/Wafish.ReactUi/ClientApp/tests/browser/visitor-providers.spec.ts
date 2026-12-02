@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 test("provider workspace retains rejected drafts and requires explicit activation", async ({ page }) => {
-  await page.route("**/console", async route => {
+  await page.route("**/api/console/v1/capabilities", async route => {
     const response = await route.fetch();
     await route.fulfill({ response, body: (await response.text()).replace('"visitorProviders":false', '"visitorProviders":true') });
   });

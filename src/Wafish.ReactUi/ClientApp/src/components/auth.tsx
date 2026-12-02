@@ -11,6 +11,7 @@ import {
   config,
   field,
   onSessionExpired,
+  loadConsoleCapabilities,
   setCredential,
   write,
 } from "@/api/client";
@@ -31,6 +32,10 @@ const schema = z.object({
   twoFactorCode: z.string(),
 });
 type Login = z.infer<typeof schema>;
+async function checkAccess(signal?: AbortSignal) {
+  if (config.protocol) await loadConsoleCapabilities(signal);
+  else await api("api/auth/status", { signal });
+}
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<"loading" | "in" | "out">(() =>
     ["ApiKey", "BasicAuth"].includes(config.authMode) ? "out" : "loading",
@@ -55,7 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setError(new Error("Session expired. Sign in again."));
     });
     if (!["ApiKey", "BasicAuth"].includes(config.authMode))
-      void api("api/auth/status")
+      void checkAccess()
         .then(() => {
           if (live) setState("in");
         })
@@ -92,7 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return;
         }
       }
-      await api("api/auth/status");
+      await checkAccess();
       query.clear();
       setState("in");
       form.reset();
@@ -125,7 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         values.twoFactorCode,
         controller.signal,
       );
-      await api("api/auth/status", { signal: controller.signal });
+      await checkAccess(controller.signal);
       query.clear();
       setState("in");
       form.reset();
@@ -160,6 +165,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             <WafishMark />
           </div>
           <p className="eyebrow mt-6">Wafish / YARP</p>
+          {config.standalone && <p><a href="/">Switch target</a> · {window.location.host}</p>}
           <h1 className="mt-2 text-3xl font-semibold">{t("Sign in")}</h1>
           <p className="mt-3 text-muted-foreground">
             {t("Use your gateway credentials to continue.")}

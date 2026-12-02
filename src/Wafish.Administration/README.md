@@ -189,3 +189,7 @@ It supports combined hosts and dedicated controllers. See [provider management](
 
 Controller account read/change endpoints require enrolled client certificates and assigned website scope.
 See [visitor account linking](../../docs/visitor-account-linking.md).
+
+## Console discovery
+
+The console reads sign-in settings from `api/console/v1/bootstrap` under the administration prefix. After sign-in, `api/console/v1/capabilities` returns the target identity, role, and installed features. Set `Gateway:Console:DisplayName` to label a target.

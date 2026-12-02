@@ -11,7 +11,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider, useTheme } from "next-themes";
 import { Menu, Moon, Sun, LogOut, ChevronRight } from "lucide-react";
 import { WafishMark } from "@/components/wafish-mark";
-import { config, ApiError } from "@/api/client";
+import { config, ApiError, targetLabel } from "@/api/client";
 import { LocaleProvider, useLocale } from "@/locales/i18n";
 import { AuthProvider, useAuth } from "@/components/auth";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,8 @@ import {
 } from "@/components/ui/sheet";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+const Deployments = lazy(() => import("@/pages/fleet-deployments").then(m => ({ default: m.FleetDeploymentsPage })));
+const Fleet = lazy(() => import("@/pages/fleet").then(m => ({ default: m.FleetPage })));
 const Overview = lazy(() =>
   import("@/pages/observe").then((m) => ({ default: m.OverviewPage })),
 );
@@ -76,10 +78,21 @@ const Assistant = lazy(() =>
 );
 const MediaSources = lazy(() => import("@/pages/media-sources").then(m => ({ default: m.MediaSourcesPage })));
 const VisitorProviders = lazy(() => import("@/pages/visitor-providers").then(m => ({ default: m.VisitorProvidersPage })));
-const navigation = config.controller ? [{ label: "Settings", path: "/settings", items: [
-  ...(config.visitorProviders ? [["Visitor providers", "visitor-providers"]] : []),
-  ...(config.mediaSources ? [["Media sources", "media-sources"]] : []),
-] }] : [
+const getNavigation = () => config.controller ? [
+  {
+    label: "Fleet",
+    path: "/fleet",
+    items: [["Gateways", "gateways"], ["Deployments", "deployments"]],
+  },
+  {
+    label: "Settings",
+    path: "/settings",
+    items: [
+      ...(config.visitorProviders ? [["Visitor providers", "visitor-providers"]] : []),
+      ...(config.mediaSources ? [["Media sources", "media-sources"]] : []),
+    ],
+  },
+].filter(group => group.items.length > 0) : [
   { label: "Overview", path: "/", items: [] },
   {
     label: "Configuration",
@@ -125,6 +138,7 @@ const navigation = config.controller ? [{ label: "Settings", path: "/settings", 
   },
 ];
 function Shell() {
+  const navigation = getNavigation();
   const { t } = useLocale();
   const { resolvedTheme, setTheme } = useTheme();
   const { logout } = useAuth();
@@ -162,10 +176,11 @@ function Shell() {
             <span className="brand-mark">
               <WafishMark className="size-5" />
             </span>
-            <span>Wafish</span>
+            <span>{targetLabel()}</span>
           </Link>
-          <span className="environment-label">{t("Administration")}</span>
+          <span className="environment-label">{config.role ?? t("Administration")}</span>
           <div className="header-actions">
+            {config.standalone && <a href="/">Switch target</a>}
             <Button
               variant="ghost"
               size="icon"
@@ -244,9 +259,12 @@ function Shell() {
         <main id="main" tabIndex={-1} ref={main} className="main-content">
           <Suspense fallback={<div role="status">{t("Loading")}</div>}>
             <Routes>
-              <Route path="/" element={config.controller ? (config.mediaSources && !config.visitorProviders ? <MediaSources /> : <VisitorProviders />) : <Overview />} />
+              <Route path="/" element={config.controller ? <Fleet /> : <Overview />} />
+              {config.controller && <Route path="/fleet/gateways" element={<Fleet />} />}
+              {config.controller && <Route path="/fleet/deployments" element={<Deployments />} />}
               {config.mediaSources && <Route path="/settings/media-sources" element={<MediaSources />} />}
               {config.visitorProviders && <Route path="/settings/visitor-providers" element={<VisitorProviders />} />}
+              {!config.controller && <>
               <Route
                 path="/configuration/routes"
                 element={<Configuration key="routes" kind="routes" />}
@@ -276,6 +294,7 @@ function Shell() {
               <Route path="/settings/account" element={<Account />} />
               <Route path="/settings/integrations" element={<Integrations />} />
               <Route path="/assistant" element={<Assistant />} />
+              </>}
               <Route
                 path="*"
                 element={
@@ -288,7 +307,7 @@ function Shell() {
             </Routes>
           </Suspense>
           <footer className="workspace-footer">
-            <span>Wafish</span>
+            <span>{targetLabel()}</span>
             <span>{t("Manage traffic. Understand every change.")}</span>
           </footer>
         </main>

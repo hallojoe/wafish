@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 test("aggregation editor selects named routes and serves combined JSON", async ({
   page,
 }) => {
+  test.slow(); // The scenario publishes three configuration changes and removes them after verification.
   const backend = createServer((request, response) => {
     response.setHeader("Content-Type", "application/json");
     response.end(JSON.stringify({ path: request.url }));

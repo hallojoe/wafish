@@ -136,3 +136,7 @@ See [operator views](../../docs/operator-views.md) for account support and limit
 The visitor-provider workspace appears after explicit provider-management registration.
 It preserves rejected drafts and separates persisted configuration from active gateway observations.
 Dedicated controllers can use the same console for provider deployment groups.
+
+## Console discovery
+
+The console reads sign-in settings from `api/console/v1/bootstrap` under the administration prefix. After sign-in, `api/console/v1/capabilities` returns the target identity, role, and installed features. Set `Gateway:Console:DisplayName` to label a target.

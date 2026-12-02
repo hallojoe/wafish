@@ -4,6 +4,9 @@ import {
   api,
   ApiError,
   authHeaders,
+  config,
+  loadConsoleBootstrap,
+  loadConsoleCapabilities,
   field,
   rows,
   setCredential,
@@ -18,6 +21,22 @@ afterEach(() => {
   localStorage.clear();
 });
 describe("administration contract adapter", () => {
+  it("discovers login settings and target features without changing request destinations", async () => {
+    const previous = { ...config };
+    const payload = { protocol: 1, apiBase: "/other", authMode: "BasicAuth", apiKeyHeader: "X-Key", identity: "east", role: "standalone", mediaSources: true };
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(Response.json(payload))));
+    try {
+      await loadConsoleBootstrap();
+      await loadConsoleCapabilities();
+      expect(config).toMatchObject({ authMode: "BasicAuth", identity: "east", mediaSources: true, apiBase: previous.apiBase });
+      vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(Response.json({ protocol: 2 }))));
+      await expect(loadConsoleBootstrap()).rejects.toThrow("protocol 1");
+      await expect(loadConsoleCapabilities()).rejects.toThrow("protocol 1");
+    } finally {
+      Object.assign(config, previous);
+      delete config.protocol;
+    }
+  });
   it("accepts wrapped and unwrapped contracts and PascalCase rows", async () => {
     vi.stubGlobal(
       "fetch",

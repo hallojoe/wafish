@@ -1,5 +1,9 @@
 export type JsonObject = Record<string, unknown>;
 export interface AppConfig {
+  protocol?: number;
+  standalone?: boolean;
+  identity?: string;
+  role?: string;
   uiBase: string;
   apiBase: string;
   authMode: string;
@@ -152,3 +156,40 @@ export function saveBlob(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 export const idPath = (id: string) => encodeURIComponent(id);
+
+export async function loadConsoleBootstrap() {
+  const login = await api<Pick<AppConfig, "protocol" | "authMode" | "apiKeyHeader" | "webAuthn" | "locale">>(
+    "api/console/v1/bootstrap",
+  ).catch(error => {
+    if (error instanceof ApiError && error.status === 404)
+      throw new Error("This target does not support console protocol 1. Check its version and administration prefix.");
+    throw error;
+  });
+  if (login.protocol !== 1 || typeof login.authMode !== "string")
+    throw new Error("This target does not support console protocol 1.");
+  config.protocol = login.protocol;
+  config.authMode = login.authMode;
+  config.apiKeyHeader = login.apiKeyHeader;
+  config.webAuthn = login.webAuthn;
+  config.locale = login.locale;
+}
+
+export async function loadConsoleCapabilities(signal?: AbortSignal) {
+  const result = await api<AppConfig>("api/console/v1/capabilities", { signal });
+  if (result.protocol !== 1 || typeof result.identity !== "string")
+    throw new Error("This target does not support console protocol 1.");
+  config.identity = result.identity;
+  config.role = result.role;
+  config.controller = result.controller;
+  config.mediaSources = result.mediaSources;
+  config.visitorProviders = result.visitorProviders;
+  config.ai = result.ai;
+  config.mcp = result.mcp;
+}
+
+
+export function targetLabel() {
+  return config.standalone
+    ? [config.identity, window.location.host].filter(Boolean).join(" · ")
+    : config.identity ?? "Wafish";
+}
