@@ -3,13 +3,20 @@ using System.Security.Claims;
 using Wafish.Plugin.ExternalLogin;
 using Wafish.Runtime;
 using Wafish.Services;
+using Wafish.Serialization;
 using Wafish.Storage;
 using Wafish.Storage.Entities;
 using Wafish.Storage.Sqlite;
 
 var builder = WebApplication.CreateBuilder(args);
 var role = builder.Configuration["Sample:Role"] ?? "gateway";
+var meetup = builder.Configuration.GetValue<bool>("Sample:Meetup");
 var supportEnabled = builder.Configuration.GetValue("Sample:EnableSupportApi", true);
+if (meetup && role == "gateway")
+{
+    builder.ConfigureOpenTelemetry();
+}
+
 if (role == "gateway" && builder.Configuration["Sample:SigningKeyPath"] is { } keyPath)
 {
     if (!builder.Environment.IsDevelopment() || !Path.IsPathFullyQualified(keyPath))
@@ -60,6 +67,13 @@ else if (role == "gateway")
     builder.Services.AddAuthorization(options =>
     {
         options.AddPolicy("visitor-initializing", policy => policy.RequireAssertion(_ => false));
+        if (meetup)
+        {
+            options.AddPolicy("meetup-host", policy => policy.RequireAuthenticatedUser().RequireAssertion(context =>
+                context.User.FindAll("sub").Any(claim => claim.Value == builder.Configuration["Sample:HostSubject"] &&
+                    claim.Issuer == builder.Configuration["Sample:HostIssuer"])));
+        }
+
         options.AddPolicy("support-user", policy => policy.RequireAuthenticatedUser());
     });
 }
@@ -100,6 +114,19 @@ else
 
 if (role == "gateway")
 {
+    var authority = new Uri(builder.Configuration["Gateway:ExternalLogin:Sites:0:Origin"]!).Authority;
+
+    var routes = new[] { ("private", "/logged-in/{**catch-all}", "static", "page", 0), ("support", "/api/support/{**catch-all}", "support", "api", 0), ("public", "/{**catch-all}", "static", "", 100) };
+    if (meetup)
+    {
+        routes = [("private", "/logged-in/{**path}", "static", "page", 0),
+            ("host-page", "/logged-in/host/{**path}", "static", "page", -1),
+            ("events", "/api/events", "support", "", 0),
+            ("bookings", "/api/me/{**path}", "support", "api", 0),
+            ("hosts", "/api/host/{**path}", "support", "api", 0),
+            ("public", "/{**path}", "static", "", 100)];
+    }
+
     // Aspire assigns new backend ports on restart. Reconcile sample-owned destinations before persisted routes are validated.
     var clusters = app.Services.GetRequiredService<IClusterRepository>();
 
@@ -115,10 +142,30 @@ if (role == "gateway")
             await clusters.SaveDestinationsAsync(id, [new() { DestinationId = id, ClusterId = id, Address = address }]);
         }
     }
-}
-await app.StartAsync();
-if (role == "gateway")
-{
+
+    if (meetup)
+    {
+        // Persist the selected authority before startup validates the existing visitor login bindings.
+        var routeStore = app.Services.GetRequiredService<IRouteRepository>();
+        var ownedIds = routes.Select(route => route.Item1).ToHashSet(StringComparer.Ordinal);
+        var changed = new List<RouteEntity>();
+        foreach (var stored in await routeStore.GetAllRoutesAsync())
+        {
+            if (ownedIds.Contains(stored.RouteId) && YarpJsonConfig.DeserializeRoute(stored.ConfigJson) is { } route &&
+                route.Match.Hosts is [var previous] && !string.Equals(previous, authority, StringComparison.OrdinalIgnoreCase))
+            {
+                stored.ConfigJson = YarpJsonConfig.SerializeRoute(route with { Match = route.Match with { Hosts = [authority] } });
+                changed.Add(stored);
+            }
+        }
+
+        if (changed.Count > 0)
+        {
+            await routeStore.SaveRoutesAsync(changed);
+        }
+    }
+
+    await app.StartAsync();
     var config = app.Services.GetRequiredService<IDynamicYarpConfigService>();
 
     foreach (var (id, address) in new[] { ("static", builder.Configuration["Sample:StaticOrigin"]!), ("support", builder.Configuration["Sample:ApiOrigin"]!) })
@@ -135,9 +182,7 @@ if (role == "gateway")
         }
     }
 
-    var authority = new Uri(builder.Configuration["Gateway:ExternalLogin:Sites:0:Origin"]!).Authority;
-
-    foreach (var (id, path, cluster, mode, order) in new[] { ("private", "/logged-in/{**catch-all}", "static", "page", 0), ("support", "/api/support/{**catch-all}", "support", "api", 0), ("public", "/{**catch-all}", "static", "", 100) })
+    foreach (var (id, path, cluster, mode, order) in routes)
     {
         if (id == "support" && !supportEnabled)
         {
@@ -166,13 +211,17 @@ if (role == "gateway")
             Scope = PluginBindingScope.Route,
             ScopeId = id,
             RouteUid = stored.RouteUid,
-            ConfigJson = System.Text.Json.JsonSerializer.Serialize(new { site = "website", mode, apiTarget = mode == "api" ? "support" : null })
+            ConfigJson = System.Text.Json.JsonSerializer.Serialize(new { site = "website", mode, apiTarget = mode == "api" ? (id == "hosts" ? "hosts" : "support") : null })
         });
-        if (!(await config.TryAddRouteConfig(route with { AuthorizationPolicy = null })).Success)
+        if (!(await config.TryAddRouteConfig(route with { AuthorizationPolicy = id == "host-page" ? "meetup-host" : null })).Success)
         {
             throw new InvalidOperationException("Could not activate the protected sample route.");
         }
     }
+}
+else
+{
+    await app.StartAsync();
 }
 ready = true;
 await app.WaitForShutdownAsync();

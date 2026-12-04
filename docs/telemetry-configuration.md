@@ -56,7 +56,7 @@ python3 scripts/check-telemetry-configuration.py
 ```
 
 The check owns an isolated topology, temporary database directory, and generated credential.
-It checks all five eligible resources with diagnostics enabled, then the default topology with diagnostics disabled.
+It checks all five eligible resources with diagnostics enabled, then the gateway profile with diagnostics disabled.
 It stops its resources and removes its generated credential and temporary data.
 
 Focused checks cover exporter-free startup, environment restrictions, secret redaction, and stable registration snapshots:

@@ -15,7 +15,7 @@ Proposals do not authorize implementation outside the current user request.
 
 - Use Aspire CLI commands for lifecycle changes.
 - Preserve separate HTTP and HTTP/2 endpoints and stable backend instance identities.
-- Keep Redis, the second gateway, and SonarQube opt-in.
+- The meetup profile uses Redis for visitor sessions. Keep Redis, the second gateway, and SonarQube opt-in for the lightweight gateway profile.
 - Keep generated secrets out of committed files and diagnostic output.
 - Do not remove data volumes to fix a routine startup failure.
 

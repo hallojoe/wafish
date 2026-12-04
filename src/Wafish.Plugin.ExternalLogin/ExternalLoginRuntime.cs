@@ -132,11 +132,13 @@ public sealed partial class ExternalLoginRuntime : IDisposable
             if (path == Prefix + "/session" && HttpMethods.IsGet(context.Request.Method))
             {
                 var session = await AuthenticateAsync(context, site);
-                await context.Response.WriteAsJsonAsync(session == null ? new { authenticated = false, name = (string?)null, csrfToken = (string?)null, providerLogoutEnabled = false } :
+                await context.Response.WriteAsJsonAsync(session == null ? new { authenticated = false, provider = (string?)null, name = (string?)null, githubLogin = (string?)null, csrfToken = (string?)null, providerLogoutEnabled = false } :
                     new
                     {
                         authenticated = true,
+                        provider = session.Ticket.Properties.Items.GetItem(RedisVisitorSessionStore.ProviderKey),
                         name = session.Ticket.Principal.FindFirst("name")?.Value,
+                        githubLogin = session.Ticket.Principal.FindAll("github_login").FirstOrDefault(c => c.Issuer == GitHubLoginAdapter.Issuer)?.Value,
                         csrfToken = session.Ticket.Properties.Items.GetItem(CsrfKey),
                         providerLogoutEnabled = site.Providers.Any(provider => provider.Id == session.Ticket.Properties.Items.GetItem(RedisVisitorSessionStore.ProviderKey) && provider.EnableProviderLogout)
                     }, context.RequestAborted);

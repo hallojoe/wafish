@@ -1,0 +1,139 @@
+---
+const food = process.env.Community !== "DeveloperGroup";
+const community = food ? "Neighbourhood Food Club" : "Developer Group";
+const { title } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>{title} · {community}</title>
+  </head>
+  <body data-edition={food ? "food" : "developers"}>
+    <header>
+      <a href="/">{community}</a>
+      <nav aria-label="Main">
+        <a href="/blog/">Journal</a>
+        <a href="/events/">Events</a>
+        <a href="/logged-in/events/">My events</a>
+        <a href="/logged-in/account/">Account</a>
+      </nav>
+    </header>
+    <main>
+      <h1>{title}</h1>
+      <slot />
+      <p id="status" role="status"></p>
+    </main>
+    <script src="/meetup.js" is:inline type="module"></script>
+  </body>
+</html>
+<style is:global>
+  :root {
+    color-scheme: light;
+    font: 1.04rem/1.6 system-ui;
+    color: #292e23;
+    background: #fbfaf4;
+  }
+  body {
+    margin: 0;
+    --accent: #425d35;
+  }
+  body[data-edition="developers"] {
+    --accent: #22567b;
+    background: #f6fafc;
+    min-height: 100vh;
+  }
+  header,
+  main {
+    max-width: 60rem;
+    margin: auto;
+    padding: 1.25rem;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid #bbc3af;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+  nav {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+  a {
+    color: var(--accent);
+  }
+  header > a {
+    font-weight: bold;
+    text-decoration: none;
+  }
+  h1,
+  h2 {
+    font-family: Georgia, serif;
+    line-height: 1.12;
+  }
+  h1 {
+    font-size: clamp(2.4rem, 7vw, 4.6rem);
+    max-width: 18ch;
+  }
+  section,
+  article {
+    margin: 2rem 0;
+  }
+  article {
+    padding: 1rem 0;
+    border-top: 1px solid #bbc3af;
+  }
+  button {
+    color: white;
+    background: var(--accent);
+    border: 0;
+    border-radius: 0.3rem;
+    cursor: pointer;
+    padding: 0.6rem 1rem;
+    font: inherit;
+  }
+  input {
+    display: block;
+    font: inherit;
+    max-width: 100%;
+    margin-bottom: 0.8rem;
+  }
+  label {
+    display: block;
+  }
+  li {
+    margin: 0.5rem 0;
+  }
+  .month-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 2px;
+    list-style: none;
+    padding: 0;
+  }
+  .month-grid li {
+    border: 1px solid #c9cdbd;
+    padding: 0.4rem;
+    margin: 0;
+    min-height: 3rem;
+    overflow-wrap: anywhere;
+  }
+  .month-grid a {
+    display: block;
+    font-size: 0.85rem;
+    line-height: 1.2;
+  }
+  @media (max-width: 38rem) {
+    .month-grid li {
+      padding: 0.15rem;
+    }
+    .month-grid a {
+      font-size: 0.72rem;
+    }
+  }
+</style>

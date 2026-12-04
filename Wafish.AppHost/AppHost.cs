@@ -6,6 +6,21 @@ var builder = DistributedApplication.CreateBuilder(args);
 var telemetryDiagnostics = builder.Configuration.GetValue<bool>("EnableTelemetryDiagnostics") ? "true" : "false";
 var topology = TopologyState.Read(builder.Configuration, builder.AppHostDirectory);
 using var topologyLease = topology.Acquire();
+var legacyOptions = new[] { "EnableSonarQube", "EnableExternalLogin", "EnableGitHubLogin", "EnableGoogleLogin",
+    "EnableRedis", "EnableSecondGateway", "EnableNetworkFaults", "EnableServiceDiscovery", "EnableTelemetryDiagnostics", "UseLegacyTopologyState" };
+var profile = builder.Configuration["SampleProfile"] ?? (legacyOptions.Any(key => builder.Configuration.GetValue<bool>(key)) ? "Gateway" : "Meetup");
+if (profile.Equals("Meetup", StringComparison.OrdinalIgnoreCase))
+{
+    builder.AddMeetup(topology);
+    await builder.Build().RunAsync();
+    return;
+}
+
+if (!profile.Equals("Gateway", StringComparison.OrdinalIgnoreCase))
+{
+    throw new ArgumentException("SampleProfile must be Meetup or Gateway.");
+}
+
 if (builder.Configuration.GetValue<bool>("EnableSonarQube"))
 {
     builder.AddSonarQube(topology);

@@ -1,0 +1,20 @@
+---
+import Site from "../layouts/Site.astro";
+import { getCollection } from "astro:content";
+const [latest] = (await getCollection("posts")).sort(
+  (a, b) => +b.data.date - +a.data.date,
+);
+---
+
+<Site
+  title={
+    process.env.Community === "DeveloperGroup"
+      ? "Build something together."
+      : "Gather around the table."
+  }
+>
+  <h2>Coming up</h2>
+  <div data-agenda="upcoming"></div>
+  <h2>From the journal</h2>
+  <a href={"/blog/" + latest.id + "/"}>{latest.data.title}</a>
+</Site>

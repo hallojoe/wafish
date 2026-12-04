@@ -381,6 +381,8 @@ Wafish.AppHost/.data/
 
 # React frontend build products
 **/node_modules/
+/samples/Meetup/Site/.astro/
+/samples/Meetup/Site/dist/
 src/Wafish.ReactUi/wwwroot/
 src/Wafish.ReactUi/ClientApp/coverage/
 **/playwright-report/
@@ -394,5 +396,18 @@ src/Wafish.ReactUi/ClientApp/coverage/
 
 # APM dependency and generated skill installations
 apm_modules/
-/.agents/skills/
-.venv-visitor-redis/
+
+# Downloaded dependencies and machine-local APM state.
+/apm_modules/
+/.apm-local/
+
+# Generated agent skills, plugins and local configuration.
+# Keep team-authored APM content in .apm/, not these output folders.
+/.agents/
+/.claude/
+/.codex/
+/.github/copilot/
+
+
+# APM dependencies
+apm_modules/

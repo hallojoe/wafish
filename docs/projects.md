@@ -35,6 +35,7 @@ Arrows show main dependencies or labeled runtime relationships, not every projec
 
 | Project | Purpose | Documentation |
 | --- | --- | --- |
+| `Meetup` | Astro community website, PostgreSQL event registration, and SMTP notifications. | [README](../samples/Meetup/README.md) |
 | `SampleGateway` | This executable combines the gateway runtime, SQLite storage, administration APIs, and the React workspace. | [README](../samples/SampleGateway/README.md) · [AGENTS](../samples/SampleGateway/AGENTS.md) |
 | `SampleDiscoveryCatalog` | Bounded local HTTP JSON discovery catalog with membership and failure controls. | [README](../samples/SampleDiscoveryCatalog/README.md) · [AGENTS](../samples/SampleDiscoveryCatalog/AGENTS.md) |
 | `SampleLocalService` | This executable is a small backend that registers itself with a gateway. | [README](../samples/SampleLocalService/README.md) · [AGENTS](../samples/SampleLocalService/AGENTS.md) |

@@ -4,7 +4,19 @@
 
 ## Intro
 
-This Aspire AppHost runs the local sample topology and optional development infrastructure.
+The default [community meetup sample](../samples/Meetup/README.md) runs an Astro site, booking API, worker, PostgreSQL, Mailpit, Redis, and Keycloak.
+
+Start the meetup sample from the repository root:
+
+```bash
+aspire start --apphost Wafish.AppHost/Wafish.AppHost.csproj --non-interactive
+```
+
+Open **Meetup homepage** in Aspire. Food Club uses `foodclub.dev.localhost:7443`. Developer Group uses `developergroup.dev.localhost:7443`. See the [walkthrough](../samples/Meetup/README.md#book-the-last-seat) for local credentials and waitlist promotion.
+
+## Lightweight gateway profile
+
+Select `SampleProfile=Gateway` for the following topology.
 
 ```mermaid
 flowchart TD
@@ -50,11 +62,11 @@ Direct project references: [SampleGateway](../samples/SampleGateway/README.md), 
 Start from the repository root:
 
 ```bash
-aspire start --apphost Wafish.AppHost/Wafish.AppHost.csproj --non-interactive
+SampleProfile=Gateway aspire start --apphost Wafish.AppHost/Wafish.AppHost.csproj --non-interactive
 ```
 
 See [topology options](../docs/aspire.md) and [SonarQube analysis](../docs/sonarqube.md).
-The default topology needs no container runtime. Redis and SonarQube require one.
+The lightweight gateway profile needs no container runtime. Redis and SonarQube require one.
 
 The resource table links to the gateway console at `/console` and backend details at `/api/local-service/instance`.
 The gRPC endpoint appears only in resource details. It requires an HTTP/2 client and cannot open in a browser.

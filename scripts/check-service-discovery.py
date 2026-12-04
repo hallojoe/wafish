@@ -62,7 +62,7 @@ def main():
             nonlocal owned
             owned = True
             command('aspire', 'start', '--apphost', str(APPHOST), '--non-interactive', '--format', 'Json', '--',
-                    '--TopologyId=' + topology, '--GatewayDataDirectory=' + directory,
+                    '--SampleProfile=Gateway', '--TopologyId=' + topology, '--GatewayDataDirectory=' + directory,
                     '--EnableServiceDiscovery=' + str(enabled).lower(), '--EnableNetworkFaults=false', '--EnableRedis=false',
                     '--EnableSecondGateway=false', '--EnableExternalLogin=false', '--EnableSonarQube=false')
             for name in ['gateway', 'backend-one', 'backend-two'] + (['discovery-catalog'] if enabled else []):

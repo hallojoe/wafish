@@ -133,7 +133,7 @@ internal static class GitHubLoginChecks
                     Check(response.StatusCode == HttpStatusCode.BadRequest, "Unverified GitHub identity accepted.");
                 }
 
-                remote.User = "{\"id\":42,\"login\":\"octocat\",\"name\":null}";
+                remote.User = "{\"id\":42,\"login\":\"octocat\",\"name\":\"Octo Cat\"}";
                 var login = await Challenge();
                 using var completed = await Callback(login.State, login.Cookies);
                 Check(completed.StatusCode == HttpStatusCode.Redirect && completed.Headers.Location!.OriginalString == "/logged-in/", "GitHub login failed.");
@@ -142,7 +142,7 @@ internal static class GitHubLoginChecks
                 var cookieOptions = fixture.App.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(ExternalLoginCatalog.CookieScheme("website"));
                 var handle = cookieOptions.TicketDataFormat.Unprotect(cookie.Split(';')[0].Split('=', 2)[1])!;
                 var session = await cookieOptions.SessionStore!.RetrieveAsync(handle.Principal.FindFirst("Microsoft.AspNetCore.Authentication.Cookies-SessionId")!.Value);
-                Check(session!.Principal.FindFirst("sub")?.Value == "42" && session.Principal.Identity!.Name == "octocat", "GitHub subject or name mapping failed.");
+                Check(session!.Principal.FindFirst("sub")?.Value == "42" && session.Principal.Identity!.Name == "Octo Cat", "GitHub subject or name mapping failed.");
                 Check(!session.Properties.GetTokens().Any(), "Provider tokens persisted in the visitor session.");
                 using (var replay = await Callback(login.State, login.Cookies))
                     Check(replay.StatusCode == HttpStatusCode.BadRequest, "Authorization code replay accepted.");
@@ -150,6 +150,8 @@ internal static class GitHubLoginChecks
                 using var status = await fixture.Client.GetAsync("/_wafish/auth/session");
                 var body = await status.Content.ReadAsStringAsync();
                 using var json = JsonDocument.Parse(body);
+                Check(json.RootElement.GetProperty("githubLogin").GetString() == "octocat" &&
+                    json.RootElement.GetProperty("provider").GetString() == "github", "Session did not distinguish GitHub login from display name.");
                 Check(json.RootElement.GetProperty("authenticated").GetBoolean() && !body.Contains("github-access"), "Session failed or leaked token.");
                 using (var denied = await fixture.Client.PostAsync("/_wafish/auth/logout", null))
                     Check(denied.StatusCode == HttpStatusCode.Forbidden, "Logout omitted CSRF validation.");

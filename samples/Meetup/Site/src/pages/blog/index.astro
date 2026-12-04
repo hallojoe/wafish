@@ -1,0 +1,15 @@
+---
+import Site from "../../layouts/Site.astro";
+import { getCollection } from "astro:content";
+const posts = (await getCollection("posts")).sort(
+  (a, b) => +b.data.date - +a.data.date,
+);
+---
+
+<Site title="Journal">
+  {posts.map((p) => (
+    <article>
+      <a href={"/blog/" + p.id + "/"}>{p.data.title}</a>
+    </article>
+  ))}
+</Site>

@@ -109,12 +109,18 @@ internal static class GitHubLoginAdapter
                 throw new InvalidOperationException("GitHub display name exceeds the limit.");
             }
 
+            var githubLogin = root.TryGetProperty("login", out var handle) && handle.ValueKind == JsonValueKind.String
+                ? handle.GetString() : null;
             context.Principal = new ClaimsPrincipal(new ClaimsIdentity([
                 new("sub", subject, ClaimValueTypes.String, Issuer),
                 new(ClaimTypes.NameIdentifier, subject, ClaimValueTypes.String, Issuer),
                 new("name", name ?? subject, ClaimValueTypes.String, Issuer),
                 new("iss", Issuer, ClaimValueTypes.String, Issuer)
             ], context.Scheme.Name, "name", ClaimTypes.Role));
+            if (githubLogin is { Length: > 0 and <= 39 } && githubLogin.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'))
+            {
+                ((ClaimsIdentity)context.Principal.Identity!).AddClaim(new("github_login", githubLogin, ClaimValueTypes.String, Issuer));
+            }
         };
         oauth.Events.OnTicketReceived = async context =>
         {

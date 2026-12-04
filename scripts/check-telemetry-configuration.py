@@ -59,7 +59,7 @@ def main():
             for enabled in (True, False):
                 flag = str(enabled).lower()
                 owned = True
-                command('aspire', 'start', '--apphost', str(APPHOST), '--non-interactive', '--format', 'Json', '--', '--TopologyId=' + topology,
+                command('aspire', 'start', '--apphost', str(APPHOST), '--non-interactive', '--format', 'Json', '--', '--SampleProfile=Gateway', '--TopologyId=' + topology,
                        '--GatewayDataDirectory=' + directory, '--EnableTelemetryDiagnostics=' + flag,
                        '--EnableServiceDiscovery=' + flag, '--EnableSecondGateway=' + flag,
                        '--EnableNetworkFaults=false', '--EnableRedis=false', '--EnableExternalLogin=false', '--EnableSonarQube=false')

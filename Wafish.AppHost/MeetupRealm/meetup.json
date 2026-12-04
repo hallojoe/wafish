@@ -1,0 +1,98 @@
+{
+  "realm": "wafish",
+  "enabled": true,
+  "registrationAllowed": false,
+  "accessTokenLifespan": 120,
+  "clients": [
+    {
+      "clientId": "wafish",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "${WAFISH_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "${WAFISH_GATEWAY_ORIGIN}/_wafish/auth/callback/website/keycloak"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "defaultClientScopes": [
+        "profile"
+      ],
+      "optionalClientScopes": []
+    }
+  ],
+  "clientScopes": [
+    {
+      "name": "profile",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "full-name",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-full-name-mapper",
+          "config": {
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "id": "21cbefa3-0914-46db-8377-6bfb8d655001",
+      "username": "sam",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Sam",
+      "lastName": "Meetup",
+      "email": "sam@example.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${MEETUP_SAM_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "21cbefa3-0914-46db-8377-6bfb8d655002",
+      "username": "alex",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Alex",
+      "lastName": "Meetup",
+      "email": "alex@example.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${MEETUP_ALEX_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "21cbefa3-0914-46db-8377-6bfb8d655003",
+      "username": "host",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Host",
+      "lastName": "Meetup",
+      "email": "host@example.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${MEETUP_HOST_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}

@@ -26,7 +26,7 @@ It creates a separate `discovery-demo` cluster and route with a real `service-di
 It verifies both backends, membership changes, stable destination IDs, stale handling, health diagnostics, and recovery.
 A healthy empty response removes destinations without being classified as a registry failure.
 It also checks that the ordinary gRPC route remains available.
-Finally, it removes its configuration, stops its AppHost, removes its credential and temporary data, and verifies the default topology.
+Finally, it removes its configuration, stops its AppHost, removes its credential and temporary data, and verifies the lightweight gateway profile.
 
 ## Configure the demo manually
 
