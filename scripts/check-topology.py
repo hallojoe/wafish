@@ -52,7 +52,7 @@ def main():
             nonlocal owned
             owned = True
             command("aspire", "start", "--apphost", str(APPHOST), "--non-interactive", "--format", "Json", "--",
-                    "--TopologyId=" + topology, "--GatewayDataDirectory=" + directory)
+                    "--SampleProfile=Gateway", "--TopologyId=" + topology, "--GatewayDataDirectory=" + directory)
             for resource in ("gateway", "backend-one", "backend-two"):
                 aspire("wait", resource)
 

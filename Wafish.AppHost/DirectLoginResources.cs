@@ -57,7 +57,15 @@ internal static class DirectLoginResources
     url.DisplayText = github && google ? "GitHub and Google visitor login" : github ? "GitHub visitor login" : "Google visitor login";
 })
             .WaitFor(sessions).WaitFor(site).WaitFor(api);
-        var index = 0;
+        AddDirectProviders(builder, gateway, github, google, 0);
+    }
+
+    /// <summary>
+    /// Registers the selected external providers after any local identity provider.
+    /// </summary>
+    internal static void AddDirectProviders(IDistributedApplicationBuilder builder, IResourceBuilder<Aspire.Hosting.ApplicationModel.ProjectResource> gateway,
+        bool github, bool google, int index)
+    {
         if (github)
         {
             AddProvider("github", "GitHub", index++);

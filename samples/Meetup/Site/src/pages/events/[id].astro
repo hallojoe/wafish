@@ -1,0 +1,17 @@
+---
+import Site from "../../layouts/Site.astro";
+import { getCollection, render } from "astro:content";
+export async function getStaticPaths() {
+  return (await getCollection("events")).map((event) => ({
+    params: { id: event.data.id },
+    props: { event },
+  }));
+}
+const { event } = Astro.props;
+const { Content } = await render(event);
+---
+
+<Site title={event.data.title}>
+  <Content />
+  <section data-event={event.data.id}></section>
+</Site>

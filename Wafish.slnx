@@ -5,6 +5,7 @@
     <Platform Name="x86" />
   </Configurations>
   <Folder Name="/samples/">
+    <Project Path="samples/Meetup/Meetup.csproj" />
     <Project Path="samples/MinimalGateway/MinimalGateway.csproj" />
     <Project Path="samples/SampleExternalLogin/SampleExternalLogin.csproj" />
     <Project Path="samples/SampleGateway/SampleGateway.csproj" />

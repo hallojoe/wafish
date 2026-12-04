@@ -89,6 +89,6 @@ Check both status and complete body delivery. A received HTTP 200 header does no
 
 For manual cleanup, remove only your scenario routes, clusters, and bindings.
 Stop the AppHost normally, then restart without `EnableNetworkFaults` to remove the optional resource.
-The default topology remains one gateway and two registered sample backends.
+The lightweight gateway profile runs one gateway and two registered sample backends.
 
 Source: [AppHost](../Wafish.AppHost/AppHost.cs), [fault backend](../tests/Wafish.Performance/Backend/Program.cs), and [verification script](../scripts/check-network-faults.py).

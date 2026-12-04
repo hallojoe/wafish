@@ -1,7 +1,7 @@
 # SonarQube analysis
 
 The optional Aspire resources run SonarQube Community Build with a dedicated PostgreSQL database.
-The gateway does not depend on SonarQube. The default topology still requires no containers.
+The gateway does not depend on SonarQube. The lightweight gateway profile requires no containers.
 
 ## Start the server
 

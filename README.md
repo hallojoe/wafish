@@ -109,7 +109,7 @@ Serve private S3 objects and Azure blobs through [named media sources](docs/medi
 ---
 
 The sample serves the [React workspace](docs/react-ui.md) at `/console`. The old Razor interface has been removed.
-Use the [Aspire guide](docs/aspire.md) to start the gateway with two backend instances.
+Start the [community meetup sample](samples/Meetup/README.md) with Aspire. The [gateway profile](docs/aspire.md) runs two backend instances.
 Use the [SonarQube guide](docs/sonarqube.md) for local analysis, .NET coverage, and CI quality gates.
 
 ## Quick Start
@@ -299,7 +299,7 @@ See [saved-view ownership, persistence, and limits](docs/operator-views.md).
 
 | Scenario | What it demonstrates |
 |:---------|:---------------------|
-| [Aspire topology](docs/aspire.md) | Gateway and two backend instances, with optional development profiles |
+| [Aspire topology](docs/aspire.md) | Community meetups, lightweight gateway, and optional development profiles |
 | [External login](samples/SampleExternalLogin/README.md) | Direct Google or GitHub login, optional Keycloak, protected static pages, application API tokens, and shared Redis sessions |
 | [Blue-green deployment](docs/blue-green.md) | Health-checked cutover and targeted rollback |
 | [Cancellable streaming](docs/cancellable-streaming.md) | Early delivery, cancellation, cache exclusion, compression, and retry deadlines |

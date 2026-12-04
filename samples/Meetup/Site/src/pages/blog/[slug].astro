@@ -1,0 +1,17 @@
+---
+import Site from "../../layouts/Site.astro";
+import { getCollection, render } from "astro:content";
+export async function getStaticPaths() {
+  return (await getCollection("posts")).map((post) => ({
+    params: { slug: post.id },
+    props: { post },
+  }));
+}
+const { post } = Astro.props;
+const { Content } = await render(post);
+---
+
+<Site title={post.data.title}>
+  <Content />
+  <a href={"/events/" + post.data.event + "/"}>View the event</a>
+</Site>

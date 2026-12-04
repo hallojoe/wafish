@@ -1,6 +1,10 @@
 # Local Aspire topology
 
-Requires .NET 10, Node.js for the React UI build, and the Aspire CLI.
+The default [meetup profile](../samples/Meetup/README.md) runs Astro, visitor login, PostgreSQL, and Mailpit.
+
+## Lightweight gateway profile
+
+Requires .NET 10, Node.js 24, and the Aspire CLI.
 The basic topology requires no container runtime.
 The optional Redis topology requires Docker or Podman.
 The optional [SonarQube setup](sonarqube.md) also requires Docker or Podman.
@@ -8,7 +12,7 @@ The optional [SonarQube setup](sonarqube.md) also requires Docker or Podman.
 Start the sample:
 
 ```bash
-aspire start --apphost Wafish.AppHost/Wafish.AppHost.csproj --non-interactive
+SampleProfile=Gateway aspire start --apphost Wafish.AppHost/Wafish.AppHost.csproj --non-interactive
 aspire wait gateway --apphost Wafish.AppHost/Wafish.AppHost.csproj
 aspire wait backend-one --apphost Wafish.AppHost/Wafish.AppHost.csproj
 aspire wait backend-two --apphost Wafish.AppHost/Wafish.AppHost.csproj
@@ -144,7 +148,7 @@ A directory lock rejects simultaneous use of the same topology data directory.
 Normal shutdown releases the lock and preserves persisted state.
 
 ```bash
-aspire start --apphost Wafish.AppHost/Wafish.AppHost.csproj --non-interactive -- --TopologyId=team-a
+aspire start --apphost Wafish.AppHost/Wafish.AppHost.csproj --non-interactive -- --SampleProfile=Gateway --TopologyId=team-a
 ```
 
 `--UseLegacyTopologyState=true` preserves the previous database path, parameter names, and volume names.
@@ -163,7 +167,7 @@ It removes only its generated test parameter and temporary local directory.
 Set `EnableExternalLogin=true` to add Keycloak, shared Redis sessions, a static site, and a protected support API.
 The visitor gateway uses a fixed HTTPS endpoint for registered OIDC callbacks.
 Set `EnableSecondVisitorGateway=true` to verify shared sessions with a second gateway.
-The default topology remains container-free.
+The lightweight gateway profile requires no containers.
 See the [external login sample](../samples/SampleExternalLogin/README.md) for configuration and browser checks.
 
 ## Optional network faults
