@@ -1,7 +1,7 @@
 # Website messaging
 
 Wafish stores the audience, consent, template versions, immutable deliveries, and outbox in its SQLite business database.
-Besitos uses PostgreSQL for queued work and its recipient journal. SMTP providers transport the email.
+The adapter pins Besitos `1.0.1-pre` and uses PostgreSQL for queued work and its recipient journal. SMTP providers transport the email.
 
 ## Run locally
 
@@ -118,6 +118,8 @@ Backend imports require `CanImportContacts` on the trusted client. Send `{ email
 - A campaign freezes its audience and content. Workers recheck suppression, opt-out, list membership, and cancellation before submitting.
 - A verified complaint suppresses marketing. A bounce or operator block suppresses both purposes. Enter the report evidence in **Suppression**.
 - Retention removes expired tokens, stale request limits, old consent evidence, and terminal message content. Uncertain deliveries remain available for investigation.
+- Retention uses each delivery’s creation date. It preserves campaign counts after removing recipient addresses, links, sender profiles, and content.
+- Contact memberships, withdrawals, and suppression records persist across campaigns. They prevent imports from restoring withdrawn consent.
 - Keep recipient reservations and idempotency receipts throughout replay. Back up the Wafish database, PostgreSQL queue, and journal together.
 - Restore a consistent backup with workers stopped. Reconcile ambiguous provider outcomes before permitting another submission.
 

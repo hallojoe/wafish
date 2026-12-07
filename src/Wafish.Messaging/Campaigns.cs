@@ -62,31 +62,19 @@ public sealed class Campaigns(MessagingStore store)
             INSERT INTO messaging_campaigns(id,site,title,lists,due,template,version) VALUES($p0,$p1,$p2,$p3,$p4,$p5,$p6)
             """, key, site, request.Title, json, due, request.Template, preview.Version);
         await campaign.ExecuteNonQueryAsync(ct);
-        // Page by mailbox inside one transaction. Other writes cannot change this audience snapshot.
-        var after = "";
-        while (true)
+        // Stream one deduplicated audience. All writes below target tables outside this query.
+        using var select = MessagingStore.Command(db, tx, """
+            SELECT DISTINCT m.email FROM json_each($p1) AS lists
+            CROSS JOIN messaging_members m ON m.site=$p0 AND m.list=lists.value
+            JOIN messaging_contacts c ON c.site=m.site AND c.email=m.email
+            WHERE c.opted_out=0 AND NOT EXISTS(
+                SELECT 1 FROM messaging_suppression s WHERE s.site=m.site AND s.email=m.email)
+            """, site, json);
+        using (var row = await select.ExecuteReaderAsync(ct))
         {
-            using var select = MessagingStore.Command(db, tx, """
-                SELECT c.email FROM messaging_contacts c WHERE c.site=$p0 AND c.email>$p1 AND c.opted_out=0
-                AND EXISTS(SELECT 1 FROM messaging_members m WHERE m.site=c.site AND m.email=c.email
-                    AND m.list IN (SELECT value FROM json_each($p2)))
-                AND NOT EXISTS(SELECT 1 FROM messaging_suppression s WHERE s.site=c.site AND s.email=c.email)
-                ORDER BY c.email LIMIT 256
-                """, site, after, json);
-            var page = new List<string>();
-            using (var row = await select.ExecuteReaderAsync(ct))
+            while (await row.ReadAsync(ct))
             {
-                while (await row.ReadAsync(ct))
-                {
-                    page.Add(row.GetString(0));
-                }
-            }
-            if (page.Count == 0)
-            {
-                break;
-            }
-            foreach (var email in page)
-            {
+                var email = row.GetString(0);
                 var lifetime = Math.Max(0, due - DateTimeOffset.UtcNow.ToUnixTimeSeconds()) + 90L * 86400;
                 var token = await Subscriptions.TokenAsync(db, tx, site, email, "unsubscribe", lists, lifetime, ct);
                 var url = site + "/_wafish/messaging/unsubscribe?token=" + token;
@@ -100,7 +88,6 @@ public sealed class Campaigns(MessagingStore store)
                     """, delivery.ToString("N"), key, email, url, due);
                 await audience.ExecuteNonQueryAsync(ct);
             }
-            after = page[^1];
         }
         tx.Commit();
         return id;

@@ -100,6 +100,15 @@ internal static class AppWorkflow
                 await replay.ExecuteNonQueryAsync(ct);
                 await WaitAsync(deliveries, accepted.Id, "accepted", ct);
                 await CapturedAsync(client, recipient, "alpha", ct);
+                replay.CommandText = "UPDATE messaging_deliveries SET created=0 WHERE id=$id";
+                await replay.ExecuteNonQueryAsync(ct);
+                await host.Services.GetRequiredService<MessagingAdministration>().PruneAsync(ct);
+                var retained = await messages.SubmitAsync("alpha", "booking", request, ct);
+                if (retained.Id != accepted.Id || retained.State != "accepted" ||
+                    (await deliveries.ReadAsync(retained.Id, ct))?.Recipient != "")
+                {
+                    throw new Exception("Retention must preserve the original receipt and redact its content.");
+                }
             }
 
             var subscriptions = host.Services.GetRequiredService<Subscriptions>();
@@ -165,6 +174,13 @@ internal static class AppWorkflow
                 var rejected = await messages.SubmitAsync("alpha", "booking", request with { IdempotencyKey = "rejected" }, ct);
                 await rejection;
                 await WaitAsync(deliveries, rejected.Id, "rejected", ct);
+
+                var temporary = await messages.SubmitAsync("alpha", "booking", request with { IdempotencyKey = "temporary" }, ct);
+                for (var attemptNumber = 0; attemptNumber < 5; attemptNumber++)
+                {
+                    await ReceiveSubmissionAsync(listener, 450, ct);
+                }
+                await WaitAsync(deliveries, temporary.Id, "failed", ct);
 
                 var lost = ReceiveSubmissionAsync(listener, null, ct);
                 var retry = await messages.SubmitAsync("alpha", "booking", request with { IdempotencyKey = "operator-retry" }, ct);
