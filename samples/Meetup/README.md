@@ -5,7 +5,7 @@ Astro publishes Markdown. A separate worker delivers emails to Mailpit.
 
 ## Start the sample
 
-Install .NET 10, Node.js 24 with npm, Aspire CLI, and Docker or Podman.
+Install the .NET 11 SDK, ASP.NET Core 10 runtime, Node.js 24 with npm, Aspire CLI, and Docker or Podman.
 Trust the ASP.NET Core development certificate. The gateway and identity provider use HTTPS.
 
 ```bash

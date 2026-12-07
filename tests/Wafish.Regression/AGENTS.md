@@ -38,7 +38,7 @@ Proposals do not authorize implementation outside the current user request.
 
 ## Repository conventions
 
-- Target .NET 10; SDK selection is in [../../global.json](../../global.json).
+- Use .NET 10 by default. Set `WafishTestFramework=net11.0` for .NET 11. SDK selection is in [../../global.json](../../global.json).
 - Package versions are centralized in [Directory.Packages.props](../../Directory.Packages.props).
 - Do not edit generated `bin`, `obj`, `node_modules`, `coverage`, or `wwwroot` output.
 - Follow [security boundaries](../../docs/security.md) when changing access, secrets, or request handling.

@@ -1,0 +1,16 @@
+<Project>
+  <ItemGroup>
+    <FrontendSource Include="src/**/*;index.html;vite.config.ts;tsconfig*.json;package.json;package-lock.json;public/**/*;scripts/**/*" />
+  </ItemGroup>
+  <Target Name="InstallFrontendDependencies" Inputs="package.json;package-lock.json" Outputs="node_modules/.package-lock.json">
+    <Exec Command="npm ci --no-fund" />
+  </Target>
+  <Target Name="TrackFrontendInputs">
+    <MakeDir Directories="../obj/" />
+    <WriteLinesToFile File="../obj/frontend.inputs" Lines="@(FrontendSource->'%(FullPath)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup><FileWrites Include="../obj/frontend.inputs" /></ItemGroup>
+  </Target>
+  <Target Name="GenerateFrontend" DependsOnTargets="InstallFrontendDependencies;TrackFrontendInputs" Inputs="$(MSBuildProjectFullPath);@(FrontendSource);../obj/frontend.inputs" Outputs="../wwwroot/index.html;../wwwroot/.vite/manifest.json">
+    <Exec Command="npm run build" />
+  </Target>
+</Project>

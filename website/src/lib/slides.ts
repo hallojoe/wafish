@@ -174,7 +174,7 @@ export const slides: Slide[] = [
     kicker: "16 / HOSTING",
     points: [
       "Runtime-only, combined, or split roles.",
-      "Linux, Windows, and macOS with .NET 10.",
+      "Linux, Windows, and macOS with .NET 10 and .NET 11.",
       "Aspire for local orchestration and observation.",
     ],
     time: 60,

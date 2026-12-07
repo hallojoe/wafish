@@ -1,6 +1,6 @@
 # Public package release scope
 
-Use matching package versions and the .NET 10 SDK and runtime.
+Use matching Wafish package versions on .NET 10 or .NET 11.
 Check [release reconciliation](https://github.com/hallojoe/wafish/issues/77) before publication or claims about feed availability.
 Historical candidate scope and platform results are in [the archive](../ARCHIVE.md#archive-docs-public-release-md).
 Reviewed API snapshots define the first-release contract until publication.

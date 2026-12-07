@@ -5,7 +5,7 @@ The gateway does not depend on SonarQube. The lightweight gateway profile requir
 
 ## Start the server
 
-Install .NET 10, Node.js 24, the Aspire CLI, and Docker or Podman.
+Install the .NET 11 SDK, ASP.NET Core 10 runtime, Node.js 24, the Aspire CLI, and Docker or Podman.
 Check the Linux container host before startup:
 
 ```bash

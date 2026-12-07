@@ -2,14 +2,14 @@
 [![NuGet](https://img.shields.io/nuget/v/Wafish.ReactUi.svg)](https://www.nuget.org/packages/Wafish.ReactUi)
 [![NuGet](https://img.shields.io/nuget/v/Wafish.Client.svg)](https://www.nuget.org/packages/Wafish.Client)
 [![YARP](https://img.shields.io/badge/YARP-2.3.0-blue.svg)](https://github.com/microsoft/reverse-proxy)
-[![.NET](https://img.shields.io/badge/.NET-10.0-purple.svg)](https://dotnet.microsoft.com/)
+[![.NET](https://img.shields.io/badge/.NET-10%20%7C%2011-purple.svg)](https://dotnet.microsoft.com/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 <img src="brand/cover-en.png" alt="Wafish — The reverse proxy & API gateway for .NET" width="100%"/>
 
 ---
 
-**Wafish** is a .NET 10 API gateway built on [Microsoft YARP](https://microsoft.github.io/reverse-proxy/) 2.3.0.
+**Wafish** is an API gateway for .NET 10 and .NET 11 built on [Microsoft YARP](https://microsoft.github.io/reverse-proxy/) 2.3.0.
 It includes 16 built-in plugins, a management dashboard, an optional AI assistant, service discovery, and client registration.
 
 - [Website](https://hallojoe.github.io/wafish/)
@@ -210,10 +210,11 @@ See the [solution project guide](docs/projects.md) for project READMEs, architec
 | **Wafish.Plugin.Abstractions** | Plugin contract (`IGatewayPlugin`) | ❌ |
 | **Wafish.Plugin.\*** | 16 first-party plugins across 15 implementation packages; see the catalog below | via core |
 
-**.NET 10.0**.
+**.NET 10 and .NET 11**.
 
-Install the .NET 10 SDK to build this repository. Use the .NET 10 ASP.NET Core runtime for deployment.
-`global.json` selects stable .NET 10 SDK feature bands. .NET 8 and .NET 9 targets are no longer supported.
+Build with the .NET 11 SDK selected by `global.json`. Install both ASP.NET Core runtimes for repository verification.
+Applications can reference the Wafish packages from either `net10.0` or `net11.0`.
+The gateway and administration regression runners use .NET 10 by default. Set `WafishTestFramework=net11.0` to run them on .NET 11.
 
 ---
 
@@ -374,7 +375,7 @@ Report bugs and feature requests via GitHub Issues. All first-party packages are
 | **Wafish.Plugin.ServiceDiscovery** | [![NuGet](https://img.shields.io/nuget/v/Wafish.Plugin.ServiceDiscovery.svg)](https://www.nuget.org/packages/Wafish.Plugin.ServiceDiscovery) |
 | **Wafish.Plugin.Waf** | [![NuGet](https://img.shields.io/nuget/v/Wafish.Plugin.Waf.svg)](https://www.nuget.org/packages/Wafish.Plugin.Waf) |
 
-**.NET 10.0** · **YARP 2.3.0**
+**.NET 10 and .NET 11** · **YARP 2.3.0**
 
 ---
 
@@ -392,7 +393,7 @@ The administration UI and API labels use English.
 
 ## Development tools and agent skills
 
-Use the .NET 10 SDK selected by `global.json`, Node.js 24, and npm.
+Use the .NET 11 SDK selected by `global.json`, Node.js 24, and npm.
 Use Python 3 for repository verification scripts.
 Aspire CLI is optional for AppHost orchestration. APM CLI is required for agent skill setup.
 APM 0.38.1 was used to validate this setup.

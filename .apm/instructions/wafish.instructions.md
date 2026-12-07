@@ -12,7 +12,7 @@ Use current source as authority. Branch history and previous conversations do no
 
 ## Tools
 
-- Use the stable .NET 10 SDK selected by `global.json`. Check `dotnet --version` and `dotnet --list-sdks`.
+- Use the stable .NET 11 SDK selected by `global.json`. Check `dotnet --version` and `dotnet --list-sdks`.
 - Use Node.js 24 and npm for the React UI, website, and solution builds that embed frontend assets.
 - Use Aspire CLI for AppHost orchestration. Match capabilities to the AppHost SDK and installed CLI.
 - Use APM CLI for skill installation and compilation. The initial verified version is 0.38.1.

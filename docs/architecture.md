@@ -43,8 +43,8 @@ Storage failure preserves the active version. Activation failure reports separat
 
 ## Migration requirements
 
-All packages now target .NET 10. Consumers need a .NET 10 SDK and runtime.
-The SDK is selected through `global.json`. Containers use the .NET 10 SDK and ASP.NET Core images.
+All Wafish libraries target `net10.0` and `net11.0`. Use the ASP.NET Core runtime matching your application.
+The repository and sample container build with the .NET 11 SDK. The sample container runs ASP.NET Core 10.
 SQLite consumers must use `Microsoft.Data.Sqlite.Core` with `SQLite3MC.PCLRaw.bundle` 2.7.0.
 Adding `Microsoft.Data.Sqlite` also adds a competing native bundle and can break encrypted storage.
 The storage factory preserves the SQLCipher 4 format when a database password is configured.
