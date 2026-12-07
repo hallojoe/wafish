@@ -1,6 +1,6 @@
 # Wafish Messaging implementation plan
 
-**Status:** Implementation in progress. Checked milestones have acceptance evidence below.
+**Status:** All eleven email milestones are complete. The optional Messaging App is ready for local use and review.
 
 The first release lets a trusted application send transactional email through Wafish. The second adds subscriptions and campaigns.
 
@@ -65,9 +65,19 @@ Complete milestones in order. Check each item when its acceptance tests pass. Ad
   - Verify an authorized operator can configure SMTP, preview a template, send a test, schedule a campaign, and cancel pending deliveries.
   - Test read-only access, website isolation, denied actions, credential redaction, and audited reconciliation.
   - Evidence: The browser created a list through the console, configured SMTP, sent a test, and scheduled and cancelled a campaign. The packaged read-only host returned HTTP 403 for writes on both frameworks. The real journal test exercised reconciliation. The messaging workspace reached 93.24% line coverage.
-- [ ] **M11 — Verify and document the release.** Document host setup, trusted submission, static signup, operational recovery, and local testing.
+- [x] **M11 — Verify and document the release.** Document host setup, trusted submission, static signup, operational recovery, and local testing.
   - Run the Release solution build, executable regression suites, React checks, browser tests, and package consumer checks.
   - Test runtime-only and Messaging-enabled consumers on .NET 10 and 11. Complete the documented Aspire walkthrough from a fresh checkout.
+
+  - Release build: zero warnings and errors. The core runner passed 409 checks. The administration runner passed 71 checks.
+  - Packages: six consumer profiles passed on .NET 10 and 11. Both target frameworks passed API compatibility checks. All seven negative package checks passed.
+  - Messaging: both executable runners passed on .NET 10 and 11. The SMTP fixture exhausted five temporary failures and verified protected retry after operator review.
+  - Coverage: the merged .NET 11 runs covered 91.0% of core lines, 84.7% of adapter lines, and 83.3% of administration lines.
+  - Aspire: the Meetup and Messaging browser walkthroughs passed from a fresh checkout of `0570f4d` on topology `meetup-verification-msg05`. The verification AppHost was stopped.
+  - Browser suite: 39 of 41 cases passed on the first run. The two timed-out cases passed on an isolated rerun.
+  - React: build and 129 unit tests passed. Lint reported one existing immutability warning in `App.tsx`.
+
+Implementation commits: `0570f4d` implements M01–M10. `0b7e606` improves large-audience selection and extends SMTP and retention verification.
 
 ## Local verification and release gates
 
