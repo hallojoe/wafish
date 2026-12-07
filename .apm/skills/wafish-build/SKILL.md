@@ -8,7 +8,7 @@ description: Build Wafish projects, embedded React assets, or the website; diagn
 Paths below are relative to the repository root. Read the affected project's `AGENTS.md` first.
 
 1. Inspect `global.json`, `Directory.Packages.props`, and the affected project before choosing tools or changing versions.
-   Confirm `dotnet --version` resolves a stable .NET 10 SDK. A newer installed major does not satisfy this repository.
+   Confirm `dotnet --version` resolves a stable .NET 11 SDK. A newer installed major does not satisfy this repository.
    Use `setup-local-sdk` if a suitable SDK is missing; keep installation and environment changes local to the task.
 2. Use Node.js 24 and the committed npm lockfiles. Locate the frontend from the project being built.
    The embedded console is `src/Wafish.ReactUi/ClientApp`; the public site is `website`.

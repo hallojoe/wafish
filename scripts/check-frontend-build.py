@@ -17,10 +17,12 @@ with tempfile.TemporaryDirectory(prefix='wafish-build-inputs-') as temporary:
     for group in project.getroot().findall('ItemGroup'):
         for item in group.findall('ProjectReference'):
             group.remove(item)
+    project.getroot().find('PropertyGroup').append(ET.fromstring('<TargetFrameworks>net10.0;net11.0</TargetFrameworks>'))
     project.write(root / 'Probe.csproj', encoding='unicode')
     client = root / 'ClientApp'
     (client / 'scripts').mkdir(parents=True)
     (client / 'src').mkdir()
+    shutil.copyfile(source / 'ClientApp/Frontend.proj', client / 'Frontend.proj')
     shutil.copyfile(source / 'ClientApp/scripts/verify-assets.mjs', client / 'scripts/verify-assets.mjs')
     (client / 'index.html').write_text('<!--APP_CONFIG-->')
     (client / 'vite.config.ts').write_text('export {};')

@@ -6,7 +6,7 @@ with tempfile.TemporaryDirectory(prefix='wafish-api-negative-') as temporary:
  (p/'Wafish.Probe.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>')
  source=p/'Contract.cs';source.write_text('public class Contract { public void RequiredMethod() {} }')
  def build():subprocess.run(['dotnet','build','-c','Release','--nologo'],cwd=p,check=True,capture_output=True)
- check=['dotnet',str(root/'tests/Wafish.PackageChecks/bin/Release/net10.0/Wafish.PackageChecks.dll'),str(p/'bin/Release/net10.0'),str(p/'baseline')]
+ check=['dotnet',str(root/'tests/Wafish.PackageChecks/bin/Release/net11.0/Wafish.PackageChecks.dll'),str(p/'bin/Release/net10.0'),str(p/'baseline')]
  build();subprocess.run(check+['--update'],check=True,capture_output=True)
  subprocess.run(check+['--version','1.0.0'],check=True,capture_output=True)
  failed=subprocess.run(check+['--version','1.1.0-rc.1'],text=True,capture_output=True)

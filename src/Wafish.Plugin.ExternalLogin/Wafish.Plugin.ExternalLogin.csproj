@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><Description>OIDC and GitHub visitor sessions and controlled API token forwarding for Wafish.</Description></PropertyGroup>
+  <PropertyGroup><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><Description>OIDC and GitHub visitor sessions and controlled API token forwarding for Wafish.</Description></PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../Wafish/Wafish.csproj" />

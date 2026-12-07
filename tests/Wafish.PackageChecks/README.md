@@ -1,7 +1,7 @@
 # Package API checks
 
 Run `python3 scripts/verify-packages.py` from the repository root after a Release solution build.
-The script packs public libraries, checks APIs, and runs three isolated package consumers.
+The script packs public libraries, checks both target assemblies against the same API baseline, and runs five consumer profiles on each runtime.
 Run `python3 tests/Wafish.PackageChecks/check-negative.py` to verify rejection of a removed public method.
 
 The tool reads public and protected declarations from compiled package assemblies through Roslyn.

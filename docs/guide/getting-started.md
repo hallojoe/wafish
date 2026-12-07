@@ -1,7 +1,7 @@
 # Run your first gateway
 
 This guide uses source code. Candidate NuGet packages have not been published.
-Install .NET 10 and Git. Use Node 24 when building the administration UI or website.
+Install the .NET 11 SDK, ASP.NET Core 10 runtime, and Git. Use Node 24 when building the administration UI or website.
 
 ## Get the source
 

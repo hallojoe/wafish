@@ -25,16 +25,26 @@ for project in sorted((root/'src').glob('*/*.csproj')):
  for extension in ('nupkg','snupkg'):
   check_archive(packages/f'{package_id}.{version}.{extension}',package_id,version)
 with tempfile.TemporaryDirectory(prefix='wafish-package-consumers-') as temporary:
- temp=Path(temporary);assemblies=temp/'assemblies';assemblies.mkdir()
- for package in packages.glob(f'*.{version}.nupkg'):
-  with zipfile.ZipFile(package) as archive:
-   for name in archive.namelist():
-    if name.startswith('lib/net10.0/') and name.endswith('.dll'):(assemblies/Path(name).name).write_bytes(archive.read(name))
- run(['dotnet','run','--project',str(root/'tests/Wafish.PackageChecks'),'-c','Release','--',str(assemblies),str(root/'tests/contracts/public-api'),'--version',version]+(['--update'] if args.update_api else []),cwd=root)
+ temp = Path(temporary)
+ frameworks = ('net10.0', 'net11.0')
+ for framework in frameworks:
+  assemblies = temp / framework
+  assemblies.mkdir()
+  for package in packages.glob(f'*.{version}.nupkg'):
+   with zipfile.ZipFile(package) as archive:
+    for name in archive.namelist():
+     if name.startswith(f'lib/{framework}/') and name.endswith('.dll'):
+      (assemblies / Path(name).name).write_bytes(archive.read(name))
+  # Both targets must satisfy the same public API. Update it only from the lowest target.
+  update = ['--update'] if args.update_api and framework == frameworks[0] else []
+  run(['dotnet', 'run', '--project', str(root/'tests/Wafish.PackageChecks'), '-c', 'Release',
+       '--', str(assemblies), str(root/'tests/contracts/public-api'), '--version', version, *update], cwd=root)
  for profile,extra in [('runtime',[]),('admin',['Wafish.Administration']),('ui',['Wafish.ReactUi']),('s3',['Wafish.Plugin.Media.S3']),('azureblob',['Wafish.Plugin.Media.AzureBlob'])]:
   work=temp/profile;work.mkdir();shutil.copyfile(root/'tests/PackageConsumer/Program.cs',work/'Program.cs')
   refs=''.join(f'<PackageReference Include="{name}" Version="{version}" />' for name in ['Wafish.Runtime','Wafish.Storage.Sqlite']+extra)
-  (work/'Consumer.csproj').write_text(f'<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><DefineConstants>{profile.upper()}</DefineConstants></PropertyGroup><ItemGroup>{refs}</ItemGroup></Project>')
+  targets = ";".join(frameworks)
+  (work/'Consumer.csproj').write_text(f'<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup><TargetFrameworks>{targets}</TargetFrameworks><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><DefineConstants>{profile.upper()}</DefineConstants></PropertyGroup><ItemGroup>{refs}</ItemGroup></Project>')
   (work/'NuGet.Config').write_text(f'''<configuration><packageSources><clear/><add key="local" value="{packages.as_posix()}"/><add key="nuget" value="https://api.nuget.org/v3/index.json"/></packageSources><packageSourceMapping><packageSource key="local"><package pattern="Wafish*"/></packageSource><packageSource key="nuget"><package pattern="*"/></packageSource></packageSourceMapping></configuration>''')
   env=dict(os.environ,NUGET_PACKAGES=str(temp/'cache'))
-  run(['dotnet','run','--project','Consumer.csproj','-c','Release'],cwd=work,env=env)
+  for framework in frameworks:
+   run(['dotnet', 'run', '--project', 'Consumer.csproj', '-c', 'Release', '-f', framework], cwd=work, env=env)

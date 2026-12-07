@@ -2,6 +2,7 @@
   <Import Project="../Directory.Build.props" />
 
   <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <Version Condition="'$(Version)' == ''">0.0.0-dev</Version>
     <Authors>Wafish Team</Authors>
     <Company>Wafish</Company>
