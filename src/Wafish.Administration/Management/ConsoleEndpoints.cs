@@ -57,6 +57,7 @@ internal static class ConsoleEndpoints
                     controller,
                     ai = features?.Ai ?? false,
                     mcp = features?.Mcp ?? false,
+                    messaging = services.GetRequiredService<LinkGenerator>().GetPathByName("Wafish.Messaging.Websites", values: null) != null,
                     mediaSources = MediaSourceEndpoints.Available(services),
                     visitorProviders = services.GetService<VisitorProviderAdministrationOptions>() != null
                 });

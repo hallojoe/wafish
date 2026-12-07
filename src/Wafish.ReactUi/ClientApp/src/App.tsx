@@ -76,6 +76,7 @@ const Integrations = lazy(() =>
 const Assistant = lazy(() =>
   import("@/pages/assistant").then((m) => ({ default: m.AssistantPage })),
 );
+const Messaging = lazy(() => import("@/pages/messaging").then(m => ({ default: m.MessagingPage })));
 const MediaSources = lazy(() => import("@/pages/media-sources").then(m => ({ default: m.MediaSourcesPage })));
 const VisitorProviders = lazy(() => import("@/pages/visitor-providers").then(m => ({ default: m.VisitorProvidersPage })));
 const getNavigation = () => config.controller ? [
@@ -89,6 +90,7 @@ const getNavigation = () => config.controller ? [
     path: "/settings",
     items: [
       ...(config.visitorProviders ? [["Visitor providers", "visitor-providers"]] : []),
+      ...(config.messaging ? [["Messaging", "messaging"]] : []),
       ...(config.mediaSources ? [["Media sources", "media-sources"]] : []),
     ],
   },
@@ -131,6 +133,7 @@ const getNavigation = () => config.controller ? [
       ["System", "system"],
       ["Notifications", "notifications"],
       ["Account", "account"],
+      ...(config.messaging ? [["Messaging", "messaging"]] : []),
       ...(config.mediaSources ? [["Media sources", "media-sources"]] : []),
       ...(config.visitorProviders ? [["Visitor providers", "visitor-providers"]] : []),
       ...(config.ai ? [["AI configuration", "integrations"]] : []),
@@ -262,6 +265,7 @@ function Shell() {
               <Route path="/" element={config.controller ? <Fleet /> : <Overview />} />
               {config.controller && <Route path="/fleet/gateways" element={<Fleet />} />}
               {config.controller && <Route path="/fleet/deployments" element={<Deployments />} />}
+              {config.messaging && <Route path="/settings/messaging" element={<Messaging />} />}
               {config.mediaSources && <Route path="/settings/media-sources" element={<MediaSources />} />}
               {config.visitorProviders && <Route path="/settings/visitor-providers" element={<VisitorProviders />} />}
               {!config.controller && <>

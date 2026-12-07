@@ -14,6 +14,7 @@ export interface AppConfig {
   webAuthn?: boolean;
   visitorProviders?: boolean;
   mediaSources?: boolean;
+  messaging?: boolean;
   controller?: boolean;
 }
 export const config: AppConfig = JSON.parse(
@@ -182,6 +183,7 @@ export async function loadConsoleCapabilities(signal?: AbortSignal) {
   config.role = result.role;
   config.controller = result.controller;
   config.mediaSources = result.mediaSources;
+  config.messaging = result.messaging;
   config.visitorProviders = result.visitorProviders;
   config.ai = result.ai;
   config.mcp = result.mcp;

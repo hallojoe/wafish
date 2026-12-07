@@ -1,0 +1,5 @@
+[
+  "Base: global::Wafish.Messaging.Besitos.MessagingQueue : object",
+  "Method: public static global::Microsoft.Extensions.DependencyInjection.IServiceCollection global::Wafish.Messaging.Besitos.MessagingQueue.AddWafishMessagingBesitos(global::Microsoft.Extensions.DependencyInjection.IServiceCollection services, string connectionString)",
+  "NamedType: global::Wafish.Messaging.Besitos.MessagingQueue"
+]

@@ -88,6 +88,8 @@ See [package boundaries and hosting APIs](docs/architecture.md).
 
 ---
 
+Enable [Wafish Messaging](docs/messaging.md) for website-scoped transactional email, subscriptions, and campaigns.
+
 Serve private S3 objects and Azure blobs through [named media sources](docs/media.md).
 
 ## Highlights

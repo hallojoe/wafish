@@ -80,3 +80,9 @@ Arrows show main dependencies or labeled runtime relationships, not every projec
 
 [Wafish.Storage.Tool](../tools/Wafish.Storage.Tool/README.md) inspects and verifies standalone backups through private copies.
 It belongs to the solution and is exercised by the main regression runner.
+
+## Website messaging
+
+- [Wafish.Messaging](../src/Wafish.Messaging/README.md)
+- [Wafish.Messaging.Besitos](../src/Wafish.Messaging.Besitos/README.md)
+- [Wafish.Messaging.Administration](../src/Wafish.Messaging.Administration/README.md)

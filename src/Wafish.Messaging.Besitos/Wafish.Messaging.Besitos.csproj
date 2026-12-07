@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Description>Durable PostgreSQL execution and protected SMTP transport for Wafish Messaging.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Wafish.Messaging/Wafish.Messaging.csproj" />
+    <PackageReference Include="Besitos.Email" />
+    <PackageReference Include="Besitos.Postgres" />
+  </ItemGroup>
+</Project>

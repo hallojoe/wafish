@@ -2,6 +2,11 @@ using Wafish.Dashboard.Infrastructure.Plugin;
 using System.Security.Claims;
 using Wafish.Plugin.ExternalLogin;
 using Wafish.Runtime;
+using Wafish.Messaging;
+using Wafish.Messaging.Besitos;
+using Wafish.Administration;
+using Wafish.Messaging.Administration;
+using Wafish.ReactUi;
 using Wafish.Services;
 using Wafish.Serialization;
 using Wafish.Storage;
@@ -24,20 +29,12 @@ if (role == "gateway" && builder.Configuration["Sample:SigningKeyPath"] is { } k
         throw new InvalidOperationException("Generated sample signing keys require Development and an absolute path.");
     }
 
-    Directory.CreateDirectory(Path.GetDirectoryName(keyPath)!);
-    if (!File.Exists(keyPath))
+    var secretValues = new Dictionary<string, string?> { ["Secrets:VisitorSigningKey"] = ReadSampleKey(keyPath) };
+    if (meetup)
     {
-        using var rsa = System.Security.Cryptography.RSA.Create(3072);
-        using var stream = new FileStream(keyPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(keyPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        }
-
-        using var writer = new StreamWriter(stream);
-        writer.Write(rsa.ExportRSAPrivateKeyPem());
+        secretValues["Secrets:MeetupMailSigning"] = ReadSampleKey(Path.Combine(Path.GetDirectoryName(keyPath)!, "mail-signing.pem"));
     }
-    builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Secrets:VisitorSigningKey"] = File.ReadAllText(keyPath) });
+    builder.Configuration.AddInMemoryCollection(secretValues);
 }
 if (role == "api")
 {
@@ -63,6 +60,12 @@ if (role == "api")
 else if (role == "gateway")
 {
     builder.Services.AddWafishStorage().AddWafishRuntime();
+    if (meetup)
+    {
+        builder.Services.AddWafishReactUi();
+        builder.Services.AddWafishMessaging().AddWafishMessagingBesitos(builder.Configuration.GetConnectionString("meetup")
+            ?? throw new InvalidOperationException("Set the Meetup PostgreSQL connection."));
+    }
     builder.Services.AddWafishExternalLogin(builder.Configuration, builder.Environment);
     builder.Services.AddAuthorization(options =>
     {
@@ -105,6 +108,26 @@ else if (role == "api")
 }
 else if (role == "gateway")
 {
+    if (meetup)
+    {
+        app.MapWafishAdministration();
+        app.MapWafishReactUi();
+        app.MapWafishMessagingAdministration();
+        app.MapWafishMessaging();
+        var templates = app.Services.GetRequiredService<EmailTemplates>();
+        var mailpit = new EmailProvider(app.Configuration["Sample:SmtpHost"]!, app.Configuration.GetValue<int>("Sample:SmtpPort"),
+            "Loopback", "meetup@example.test", "Meetup");
+        var existing = await templates.GetProviderAsync("meetup", MessagePurpose.Transactional);
+        // Aspire can assign a new port when the local Mailpit resource restarts.
+        if (existing == null || existing == (mailpit with { Port = existing.Port }))
+        {
+            await templates.SetProviderAsync("meetup", MessagePurpose.Transactional, mailpit);
+        }
+        if (await templates.LatestVersionAsync("meetup", "booking.notification", "en") == 0)
+        {
+            await templates.PublishAsync("meetup", "booking.notification", "en", new("{{subject}}", "{{details}}"));
+        }
+    }
     app.UseWafishGateway();
 }
 else
@@ -124,7 +147,7 @@ if (role == "gateway")
             ("events", "/api/events", "support", "", 0),
             ("bookings", "/api/me/{**path}", "support", "api", 0),
             ("hosts", "/api/host/{**path}", "support", "api", 0),
-            ("public", "/{**path}", "static", "", 100)];
+            ("public", "/{**path}", "static", "", int.MaxValue)];
     }
 
     // Aspire assigns new backend ports on restart. Reconcile sample-owned destinations before persisted routes are validated.
@@ -225,3 +248,21 @@ else
 }
 ready = true;
 await app.WaitForShutdownAsync();
+
+static string ReadSampleKey(string keyPath)
+{
+    Directory.CreateDirectory(Path.GetDirectoryName(keyPath)!);
+    if (!File.Exists(keyPath))
+    {
+        using var rsa = System.Security.Cryptography.RSA.Create(3072);
+        using var stream = new FileStream(keyPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(keyPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+
+        using var writer = new StreamWriter(stream);
+        writer.Write(rsa.ExportRSAPrivateKeyPem());
+    }
+    return File.ReadAllText(keyPath);
+}

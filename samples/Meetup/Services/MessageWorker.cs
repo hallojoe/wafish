@@ -1,13 +1,13 @@
 using System.Diagnostics;
-using System.Net.Mail;
+using System.Net.Http.Json;
 using Npgsql;
 
 namespace Meetup.Services;
 
 /// <summary>
-/// Delivers committed notifications through SMTP with bounded retry delays.
+/// Delivers committed notifications to Wafish Messaging with bounded retry delays.
 /// </summary>
-internal sealed class MessageWorker(NpgsqlDataSource data, IConfiguration config, ILogger<MessageWorker> logger) : BackgroundService
+internal sealed class MessageWorker(NpgsqlDataSource data, IHttpClientFactory clients, ILogger<MessageWorker> logger) : BackgroundService
 {
     private static readonly ActivitySource Source = new("Meetup");
 
@@ -51,19 +51,27 @@ internal sealed class MessageWorker(NpgsqlDataSource data, IConfiguration config
         }
 
         var id = row.GetInt64(0);
-        using var message = new MailMessage("meetup@example.test", row.GetString(1), row.GetString(2), row.GetString(3));
+        var message = new
+        {
+            Template = "booking.notification",
+            Recipient = row.GetString(1),
+            Locale = "en",
+            Variables = new { subject = row.GetString(2), details = row.GetString(3) },
+            IdempotencyKey = "meetup-notification-" + id
+        };
         using var activity = Source.StartActivity("Deliver meetup email", ActivityKind.Consumer, row.GetString(4));
         await row.CloseAsync();
         try
         {
-            using var smtp = new SmtpClient(config["SmtpHost"], config.GetValue<int>("SmtpPort"));
+            using var client = clients.CreateClient("messaging");
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(15));
-            await smtp.SendMailAsync(message, timeout.Token);
+            using var response = await client.PostAsJsonAsync("/_wafish/messaging/transactional/", message, timeout.Token);
+            response.EnsureSuccessStatusCode();
             await BookingStore.Execute(db, "UPDATE messages SET attempts=attempts+1,delivered=now() WHERE id=$1", id);
-            logger.LogInformation("Delivered message {MessageId}", id);
+            logger.LogInformation("Submitted message {MessageId}", id);
         }
-        catch (Exception error) when (!ct.IsCancellationRequested && error is SmtpException or OperationCanceledException)
+        catch (Exception error) when (!ct.IsCancellationRequested && error is HttpRequestException or OperationCanceledException)
         {
             await BookingStore.Execute(db, """
                 UPDATE messages SET due=now()+make_interval(secs=>power(2,least(attempts+1,8))),

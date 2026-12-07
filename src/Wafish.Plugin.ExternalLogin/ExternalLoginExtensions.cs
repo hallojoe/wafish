@@ -132,6 +132,7 @@ public static class ExternalLoginExtensions
 
         services.AddHttpClient("Wafish.ExternalLogin.Tokens", client => client.Timeout = TimeSpan.FromSeconds(10))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        services.AddSingleton<Plugins.IWebsiteVisitorAccount>(sp => sp.GetRequiredService<ExternalLoginRuntime>());
         services.AddSingleton(sp => new ExternalLoginRuntime(catalog, sp.GetRequiredService<RedisVisitorSessionStore>(), sp.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<OpenIdConnectOptions>>(), sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<TimeProvider>()));
         if (options.EnableLiveProviders)
         {
