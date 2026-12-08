@@ -40,12 +40,44 @@ internal static class HttpChecks
             await ExpectAsync(client.PostAsJsonAsync(admin + "preview", new { name = "http", locale = "en", variables }), HttpStatusCode.OK);
             await ExpectAsync(client.PostAsJsonAsync(admin + "test", new { name = "http", locale = "en", variables,
                 recipient = "test@example.test" }), HttpStatusCode.OK);
+            await ExpectAsync(client.GetAsync(admin + "overview"), HttpStatusCode.OK);
+            var original = await client.GetFromJsonAsync<System.Text.Json.JsonElement>(admin + "templates/http/en/1");
+            if (original.GetProperty("content").GetProperty("subject").GetString() != "HTTP")
+            {
+                throw new Exception("The published template was not returned.");
+            }
+            await templates.PublishAsync("a", "http", "en", new EmailContent("New {{name}}", "{{name}}"));
+            var localized = await templates.ReadVersionAsync("a", "http", "en", 2, default);
+            if (!localized.Variables.SequenceEqual(["name"]))
+            {
+                throw new Exception("Repeated variables must produce one input.");
+            }
+            var pinned = new { name = "http", locale = "en", version = 1, variables, recipient = "test@example.test" };
+            using var preview = await client.PostAsJsonAsync(admin + "preview", pinned);
+            var rendered = await preview.Content.ReadFromJsonAsync<EmailPreview>();
+            if (rendered?.Version != 1 || rendered.Content.Subject != "HTTP")
+            {
+                throw new Exception("Preview used a different published version.");
+            }
+            using var sent = await client.PostAsJsonAsync(admin + "test", pinned);
+            sent.EnsureSuccessStatusCode();
+            var delivery = await sent.Content.ReadFromJsonAsync<Guid>();
+            await ExpectAsync(client.GetAsync(admin + "deliveries/" + delivery), HttpStatusCode.OK);
+            await ExpectAsync(client.GetAsync(admin.Replace("/a/", "/b/") + "deliveries/" + delivery), HttpStatusCode.NotFound);
+            await app.Services.GetRequiredService<MessagingDeliveryStore>().RecordAsync(delivery, "uncertain", default);
+            var overview = await client.GetFromJsonAsync<System.Text.Json.JsonElement>(admin + "overview");
+            if (overview.GetProperty("sender").GetString() != configured.FromAddress || overview.GetProperty("uncertain").GetInt64() != 1 ||
+                overview.GetProperty("recent").GetArrayLength() > 5 || overview.GetProperty("mailpit").ValueKind != System.Text.Json.JsonValueKind.Null)
+            {
+                throw new Exception("The website overview returned an incorrect sender, review count, inbox, or recent history.");
+            }
+            await ExpectAsync(client.GetAsync(admin + "templates/http/en/99"), HttpStatusCode.NotFound);
             await ExpectAsync(client.PostAsJsonAsync(admin + "lists", new SubscriptionList("http", "HTTP audience")), HttpStatusCode.NoContent);
             await ExpectAsync(client.PostAsJsonAsync(admin + "contacts", new { email = "import@example.test", lists = new[] { "http" },
                 evidence = "Confirmed import record" }), HttpStatusCode.NoContent);
             await ExpectAsync(client.PostAsJsonAsync(admin + "suppression", new { email = "invalid@example.test", reason = "bounce",
                 evidence = "Verified report" }), HttpStatusCode.NoContent);
-            var campaign = await client.PostAsJsonAsync(admin + "campaigns", new CampaignRequest("HTTP", ["http"], "http", "en", variables, DateTimeOffset.UtcNow));
+            var campaign = await client.PostAsJsonAsync(admin + "campaigns", new CampaignRequest("HTTP", ["http"], "http", "en", new() { ["name"] = "visitor" }, DateTimeOffset.UtcNow));
             campaign.EnsureSuccessStatusCode();
             var id = await campaign.Content.ReadFromJsonAsync<Guid>();
             await ExpectAsync(client.GetAsync(admin + "campaigns/" + id), HttpStatusCode.OK);

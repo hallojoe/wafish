@@ -65,6 +65,7 @@ Complete milestones in order. Check each item when its acceptance tests pass. Ad
   - Verify an authorized operator can configure SMTP, preview a template, send a test, schedule a campaign, and cancel pending deliveries.
   - Test read-only access, website isolation, denied actions, credential redaction, and audited reconciliation.
   - Evidence: The browser created a list through the console, configured SMTP, sent a test, and scheduled and cancelled a campaign. The packaged read-only host returned HTTP 403 for writes on both frameworks. The real journal test exercised reconciliation. The messaging workspace reached 93.24% line coverage.
+  - Overview and test-send follow-up: the operator can select a published template, fill its variables, preview it, and follow its delivery receipt. The Aspire browser check opened Mailpit and found the matching subject and body. Both .NET targets verified version pinning and website isolation.
 - [x] **M11 — Verify and document the release.** Document host setup, trusted submission, static signup, operational recovery, and local testing.
   - Run the Release solution build, executable regression suites, React checks, browser tests, and package consumer checks.
   - Test runtime-only and Messaging-enabled consumers on .NET 10 and 11. Complete the documented Aspire walkthrough from a fresh checkout.

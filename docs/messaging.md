@@ -8,7 +8,9 @@ The adapter pins Besitos `1.0.1-pre` and uses PostgreSQL for queued work and its
 Start the [Meetup Aspire profile](../samples/Meetup/README.md). Open the Meetup homepage and Mailpit inbox from the Aspire dashboard.
 Open `/console/settings/messaging` on the website. Use the generated `<topology>-meetup-<edition>-console-key` parameter to sign in.
 
-The sample configures the transactional sender and the `booking.notification` template.
+The overview shows the transactional sender, recent deliveries, and uncertain outcomes.
+Select **Send test email** and choose **booking.notification**. Enter a subject, details, and a test recipient.
+Check the rendered preview and select **Send test**. Use **View delivery** for its status or **Open Mailpit** for the inbox.
 Bookings and waitlist promotions use the trusted API. The booking transaction commits its own pending notification before submission.
 
 To test newsletters, select **Providers**, then **Subscription**. Use the SMTP host and port from Aspire.

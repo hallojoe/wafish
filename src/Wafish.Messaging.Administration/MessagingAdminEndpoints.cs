@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using Wafish.Dashboard.Infrastructure;
 using Wafish.Dashboard.Infrastructure.Auth;
@@ -70,6 +71,22 @@ public static class MessagingAdminEndpoints
         var site = group.MapGroup("/{website}");
         site.MapGet("/records/{collection}", (string website, string collection, int? offset, MessagingAdministration admin, CancellationToken ct) =>
             admin.ReadAsync(website, collection, offset ?? 0, ct));
+        site.MapGet("/overview", async (string website, MessagingAdministration admin, IConfiguration config, CancellationToken ct) =>
+        {
+            var (sender, uncertain, recent) = await admin.OverviewAsync(website, ct);
+            var url = config[$"Gateway:Messaging:Websites:{website}:MailpitInbox"];
+            var mailpit = Uri.TryCreate(url, UriKind.Absolute, out var inbox) && inbox.IsLoopback &&
+                inbox.Scheme is "http" or "https" && inbox.UserInfo.Length == 0 ? inbox.AbsoluteUri : null;
+            return new { sender, uncertain, recent, mailpit };
+        });
+        site.MapGet("/templates/{name}/{locale}/{version:long}", async (string website, string name, string locale, long version,
+            EmailTemplates templates, CancellationToken ct) =>
+        {
+            var (content, variables) = await templates.ReadVersionAsync(website, name, locale, version, ct);
+            return new { content, variables };
+        });
+        site.MapGet("/deliveries/{id:guid}", async (string website, Guid id, MessagingAdministration admin, CancellationToken ct) =>
+            await admin.ReceiptAsync(website, id, ct) is { } receipt ? Results.Ok(receipt) : Results.NotFound());
         site.MapPut("/providers/{purpose}", async (string website, MessagePurpose purpose, EmailProvider value, EmailTemplates templates, CancellationToken ct) =>
         {
             await templates.SetProviderAsync(website, purpose, value, ct);
@@ -79,9 +96,9 @@ public static class MessagingAdminEndpoints
         site.MapPost("/templates", (string website, TemplateInput value, EmailTemplates templates, CancellationToken ct) =>
             templates.PublishAsync(website, value.Name, value.Locale, value.Content, ct)).WithMetadata(write);
         site.MapPost("/preview", (string website, PreviewInput value, EmailTemplates templates, CancellationToken ct) =>
-            templates.PreviewAsync(website, value.Name, value.Locale, value.Variables, ct));
+            templates.PreviewAsync(website, value.Name, value.Locale, value.Variables, value.Version, ct));
         site.MapPost("/test", (string website, TestInput value, HttpContext http, MessagingAdministration admin, CancellationToken ct) =>
-            admin.TestAsync(website, value.Name, value.Locale, value.Variables, value.Recipient, DashboardPermissionService.Actor(http), ct)).WithMetadata(write);
+            admin.TestAsync(website, value.Name, value.Locale, value.Variables, value.Recipient, DashboardPermissionService.Actor(http), value.Version, ct)).WithMetadata(write);
         site.MapPost("/lists", async (string website, SubscriptionList value, Subscriptions subscriptions, CancellationToken ct) =>
         {
             await subscriptions.SaveListAsync(website, value, ct);
@@ -143,7 +160,8 @@ public static class MessagingAdminEndpoints
     /// <param name="Name">The website template or list identifier.</param>
     /// <param name="Locale">The template language tag.</param>
     /// <param name="Variables">The named template substitutions.</param>
-    private sealed record PreviewInput(string Name, string Locale, Dictionary<string, string> Variables);
+    /// <param name="Version">The selected published version, or null for the latest.</param>
+    private sealed record PreviewInput(string Name, string Locale, Dictionary<string, string> Variables, long? Version = null);
     /// <summary>
     /// Identifies the template and mailbox for an operator test.
     /// </summary>
@@ -151,7 +169,8 @@ public static class MessagingAdminEndpoints
     /// <param name="Locale">The template language tag.</param>
     /// <param name="Variables">The named template substitutions.</param>
     /// <param name="Recipient">The destination mailbox.</param>
-    private sealed record TestInput(string Name, string Locale, Dictionary<string, string> Variables, string Recipient);
+    /// <param name="Version">The selected published version, or null for the latest.</param>
+    private sealed record TestInput(string Name, string Locale, Dictionary<string, string> Variables, string Recipient, long? Version = null);
     /// <summary>
     /// Carries the import memberships and permission evidence.
     /// </summary>

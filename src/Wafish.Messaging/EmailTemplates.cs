@@ -143,8 +143,41 @@ public sealed partial class EmailTemplates(MessagingStore store)
     /// <param name="ct">The operation cancellation token.</param>
     public async Task<EmailPreview> PreviewAsync(string website, string name, string locale, Dictionary<string, string> variables, CancellationToken ct = default)
     {
+        return await PreviewAsync(website, name, locale, variables, null, ct);
+    }
+
+    /// <summary>
+    /// Renders the same published version that the operator selected for the test.
+    /// </summary>
+    /// <param name="website">The configured website key.</param>
+    /// <param name="name">The published template name.</param>
+    /// <param name="locale">The template language tag.</param>
+    /// <param name="variables">The values used for template substitutions.</param>
+    /// <param name="version">The selected version, or null for the latest.</param>
+    /// <param name="ct">The operation cancellation token.</param>
+    public async Task<EmailPreview> PreviewAsync(string website, string name, string locale, Dictionary<string, string> variables, long? version, CancellationToken ct)
+    {
         using var db = await store.OpenAsync(ct);
-        return await RenderAsync(db, null, store.Site(website).Origin, name, Locale(locale), variables, ct);
+        return await RenderAsync(db, null, store.Site(website).Origin, name, Locale(locale), variables, ct, version);
+    }
+
+    /// <summary>
+    /// Reads the source and variable names for an immutable website template.
+    /// </summary>
+    /// <param name="website">The configured website key.</param>
+    /// <param name="name">The template name.</param>
+    /// <param name="locale">The template language tag.</param>
+    /// <param name="version">The published version to display.</param>
+    /// <param name="ct">The operation cancellation token.</param>
+    public async Task<(EmailContent Content, string[] Variables)> ReadVersionAsync(string website, string name, string locale, long version, CancellationToken ct)
+    {
+        using var db = await store.OpenAsync(ct);
+        var source = await ReadSourceAsync(db, null, store.Site(website).Origin, name, Locale(locale), version, ct);
+        var content = source.Content;
+        var variables = new[] { content.Subject, content.Text, content.Html ?? "" }
+            .SelectMany(part => Variable().Matches(part).Select(match => match.Groups[1].Value))
+            .Distinct(StringComparer.Ordinal).ToArray();
+        return (content, variables);
     }
 
     /// <summary>
@@ -157,19 +190,11 @@ public sealed partial class EmailTemplates(MessagingStore store)
     /// <param name="locale">The template language tag.</param>
     /// <param name="variables">The named template substitutions.</param>
     /// <param name="ct">The operation cancellation token.</param>
+    /// <param name="version">The selected version, or null for the latest.</param>
     internal static async Task<EmailPreview> RenderAsync(SqliteConnection db, SqliteTransaction? tx, string origin,
-        string name, string locale, Dictionary<string, string> variables, CancellationToken ct)
+        string name, string locale, Dictionary<string, string> variables, CancellationToken ct, long? version = null)
     {
-        using var query = MessagingStore.Command(db, tx, """
-            SELECT version,subject,plain,html FROM messaging_templates WHERE site=$p0 AND name=$p1 AND locale=$p2
-            ORDER BY version DESC LIMIT 1
-            """, origin, name, locale);
-        using var row = await query.ExecuteReaderAsync(ct);
-        if (!await row.ReadAsync(ct))
-        {
-            throw new KeyNotFoundException("No published template for this locale.");
-        }
-
+        var source = await ReadSourceAsync(db, tx, origin, name, locale, version, ct);
         ArgumentNullException.ThrowIfNull(variables);
         string Expand(string source, int limit, bool html = false)
         {
@@ -196,10 +221,35 @@ public sealed partial class EmailTemplates(MessagingStore store)
             return result.Append(source, position, source.Length - position).ToString();
         }
 
-        var content = new EmailContent(Expand(row.GetString(1), 200), Expand(row.GetString(2), 16000),
-            row.IsDBNull(3) ? null : Expand(row.GetString(3), 16000, html: true));
+        var content = new EmailContent(Expand(source.Content.Subject, 200), Expand(source.Content.Text, 16000),
+            source.Content.Html == null ? null : Expand(source.Content.Html, 16000, html: true));
         ValidateContent(content);
-        return new(row.GetInt64(0), content);
+        return new(source.Version, content);
+    }
+
+    /// <summary>
+    /// Loads a published version, selecting the newest when the caller omits its number.
+    /// </summary>
+    /// <param name="db">The open business database.</param>
+    /// <param name="tx">The current transaction, when present.</param>
+    /// <param name="origin">The canonical website origin.</param>
+    /// <param name="name">The published template name.</param>
+    /// <param name="locale">The template language tag.</param>
+    /// <param name="version">The selected version, or null for the latest.</param>
+    /// <param name="ct">The operation cancellation token.</param>
+    private static async Task<EmailPreview> ReadSourceAsync(SqliteConnection db, SqliteTransaction? tx, string origin,
+        string name, string locale, long? version, CancellationToken ct)
+    {
+        using var query = MessagingStore.Command(db, tx, """
+            SELECT version,subject,plain,html FROM messaging_templates WHERE site=$p0 AND name=$p1 AND locale=$p2
+            AND ($p3 IS NULL OR version=$p3) ORDER BY version DESC LIMIT 1
+            """, origin, name, locale, version);
+        using var row = await query.ExecuteReaderAsync(ct);
+        if (!await row.ReadAsync(ct))
+        {
+            throw new KeyNotFoundException("No matching published template.");
+        }
+        return new(row.GetInt64(0), new(row.GetString(1), row.GetString(2), row.IsDBNull(3) ? null : row.GetString(3)));
     }
 
     /// <summary>

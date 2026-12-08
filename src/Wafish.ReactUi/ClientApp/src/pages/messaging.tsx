@@ -1,4 +1,12 @@
 import { useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router";
+import {
+  MessagingOverview,
+  TestEmail,
+  DeliveryStatus,
+  type TemplateChoice,
+  type Overview,
+} from "./messaging-test-email";
 import { api } from "@/api/client";
 import { useApi } from "@/hooks/api";
 import { Button } from "@/components/ui/button";
@@ -29,8 +37,11 @@ const title = (name: string) => name[0].toUpperCase() + name.slice(1);
 
 export function MessagingPage() {
   const websites = useApi<string[]>("api/messaging/websites");
-  const [selected, setSelected] = useState("");
-  const site = selected || websites.data?.[0];
+  const [params, setParams] = useSearchParams();
+  const selected = params.get("website") ?? "";
+  const site = websites.data?.includes(selected)
+    ? selected
+    : websites.data?.[0];
   return (
     <>
       <PageTitle title="Messaging" />
@@ -40,36 +51,122 @@ export function MessagingPage() {
           <select
             className="native-select"
             value={site ?? ""}
-            onChange={(event) => setSelected(event.target.value)}
+            onChange={(event) => setParams({ website: event.target.value })}
           >
             {websites.data?.map((name) => (
               <option key={name}>{name}</option>
             ))}
           </select>
         </label>
-        {site && <MessagingWorkspace key={site} website={site} />}
+        {site ? (
+          <MessagingWorkspace key={site} website={site} />
+        ) : (
+          <p>No messaging websites are available.</p>
+        )}
       </QueryState>
     </>
   );
 }
 
 export function MessagingWorkspace({ website }: { website: string }) {
-  const [section, setSection] = useState<Section>("queue");
+  const [params, setParams] = useSearchParams();
+  const requested = params.get("section");
+  const section =
+    requested === "test" || sections.includes(requested as Section)
+      ? requested
+      : "overview";
+  const navigate = (next: string, extra: Record<string, string> = {}) =>
+    setParams({ website, section: next, ...extra });
+  const base = "api/messaging/" + encodeURIComponent(website) + "/";
+  const overview = useApi<Overview>(
+    base + "overview",
+    section === "overview" || section === "test",
+    section === "overview" ? 5000 : false,
+  );
+  const choice =
+    params.get("name") &&
+    params.get("locale") &&
+    Number(params.get("version")) > 0
+      ? {
+          name: params.get("name")!,
+          locale: params.get("locale")!,
+          version: Number(params.get("version")),
+        }
+      : undefined;
+  const openTest = (template?: TemplateChoice) =>
+    navigate(
+      "test",
+      template
+        ? {
+            name: template.name,
+            locale: template.locale,
+            version: String(template.version),
+          }
+        : {},
+    );
   return (
     <div className="space-y-4">
-      <nav aria-label="Messaging sections" className="flex flex-wrap gap-2">
-        {sections.map((name) => (
+      <nav
+        aria-label="Messaging sections"
+        className="flex gap-1 overflow-x-auto border-b pb-1"
+      >
+        {(["overview", ...sections] as const).map((name) => (
           <Button
             key={name}
-            variant={section === name ? "default" : "outline"}
-            aria-pressed={section === name}
-            onClick={() => setSection(name)}
+            variant="ghost"
+            size="sm"
+            className={
+              section === name || (section === "test" && name === "templates")
+                ? "bg-muted font-semibold"
+                : "text-muted-foreground"
+            }
+            aria-pressed={
+              section === name || (section === "test" && name === "templates")
+            }
+            onClick={() => navigate(name)}
           >
             {title(name)}
           </Button>
         ))}
       </nav>
-      <MessagingSection key={section} website={website} section={section} />
+      {section === "overview" ? (
+        <QueryState query={overview}>
+          {overview.data && (
+            <MessagingOverview
+              overview={overview.data}
+              website={website}
+              onTest={() => openTest()}
+              onConfigure={() => navigate("providers")}
+              onReview={() => navigate("deliveries", { state: "uncertain" })}
+            />
+          )}
+        </QueryState>
+      ) : section === "test" ? (
+        <QueryState query={overview}>
+          {overview.data && (
+            <TestEmail
+              base={base}
+              website={website}
+              overview={overview.data}
+              initial={choice}
+              onPublish={() => navigate("templates")}
+              onConfigure={() => navigate("providers")}
+            />
+          )}
+        </QueryState>
+      ) : section === "deliveries" && params.get("delivery") ? (
+        <DeliveryStatus base={base} id={params.get("delivery")!} />
+      ) : (
+        <MessagingSection
+          key={section + (params.get("state") ?? "")}
+          website={website}
+          section={section as Section}
+          onTest={openTest}
+          uncertain={
+            section === "deliveries" && params.get("state") === "uncertain"
+          }
+        />
+      )}
     </div>
   );
 }
@@ -77,14 +174,22 @@ export function MessagingWorkspace({ website }: { website: string }) {
 function MessagingSection({
   website,
   section,
+  onTest,
+  uncertain,
 }: {
   website: string;
   section: Section;
+  onTest: (template: TemplateChoice) => void;
+  uncertain: boolean;
 }) {
   const base = "api/messaging/" + encodeURIComponent(website) + "/";
   const [offset, setOffset] = useState(0);
   const records = useApi<Row[]>(
-    base + "records/" + section + "?offset=" + offset,
+    base +
+      "records/" +
+      (uncertain ? "uncertain" : section) +
+      "?offset=" +
+      offset,
     true,
     ["queue", "deliveries", "campaigns"].includes(section) ? 5000 : false,
   );
@@ -121,8 +226,6 @@ function MessagingSection({
       .split(",")
       .map((value) => value.trim())
       .filter(Boolean);
-    const action =
-      (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") ?? "";
     try {
       if (section === "providers") {
         void send("providers/" + get("purpose"), "PUT", {
@@ -139,23 +242,15 @@ function MessagingSection({
       } else if (section === "templates") {
         const name = get("name"),
           locale = get("locale");
-        if (action === "publish")
-          void send("templates", "POST", {
-            name,
-            locale,
-            content: {
-              subject: get("subject"),
-              text: get("text"),
-              html: get("html") || null,
-            },
-          });
-        else
-          void send(action, "POST", {
-            name,
-            locale,
-            variables: JSON.parse(get("variables") || "{}"),
-            recipient: get("recipient"),
-          });
+        void send("templates", "POST", {
+          name,
+          locale,
+          content: {
+            subject: get("subject"),
+            text: get("text"),
+            html: get("html") || null,
+          },
+        });
       } else if (section === "lists") {
         void send("lists", "POST", {
           name: get("name"),
@@ -230,7 +325,7 @@ function MessagingSection({
     </label>
   );
   return (
-    <Panel title={title(section)}>
+    <Panel title={uncertain ? "Uncertain deliveries" : title(section)}>
       <QueryState query={records}>
         {rows.length ? (
           <div className="overflow-auto">
@@ -252,7 +347,22 @@ function MessagingSection({
                   <tr key={String(row.id ?? row.name ?? index)}>
                     {columns.map((col) => (
                       <td className="p-2" key={col}>
-                        {String(row[col] ?? "")}
+                        {section === "templates" && col === "name" ? (
+                          <button
+                            className="font-medium underline underline-offset-4"
+                            onClick={() =>
+                              onTest({
+                                name: String(row.name),
+                                locale: String(row.locale),
+                                version: Number(row.version),
+                              })
+                            }
+                          >
+                            {String(row.name)}
+                          </button>
+                        ) : (
+                          String(row[col] ?? "")
+                        )}
                       </td>
                     ))}
                     {section === "campaigns" && (
@@ -346,19 +456,7 @@ function MessagingSection({
             {input("Subject", "subject", "", "text", false)}
             {area("Plain text", "text")}
             {area("HTML", "html")}
-            {area("Variables (JSON)", "variables", "{}")}
-            {input("Test recipient", "recipient", "", "email", false)}
-            <div className="flex gap-2">
-              <Button value="publish" disabled={busy}>
-                Publish version
-              </Button>
-              <Button value="preview" disabled={busy}>
-                Preview published version
-              </Button>
-              <Button value="test" disabled={busy}>
-                Send test
-              </Button>
-            </div>
+            <Button disabled={busy}>Publish version</Button>
           </>
         )}
         {section === "lists" && (

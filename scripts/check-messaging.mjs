@@ -98,6 +98,41 @@ try {
       )
     ).json();
   }
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("button", { name: "Send test email" }).click();
+  await expect(page.getByLabel("Published template")).toContainText(
+    "booking.notification",
+  );
+  await page.getByLabel("Subject", { exact: true }).fill(key);
+  await page.getByLabel("Details", { exact: true }).fill("Test details");
+  await page.getByLabel("Test recipient").fill(email);
+  await expect(
+    page.getByRole("region", { name: "Email preview" }),
+  ).toContainText("Test details");
+  await page.getByRole("button", { name: "Send test", exact: true }).click();
+  await expect(
+    page.getByText("Test queued for " + email + ".", { exact: true }),
+  ).toBeVisible();
+  assert.equal(
+    new URL(
+      await page
+        .getByRole("link", { name: "Open Mailpit" })
+        .getAttribute("href"),
+    ).origin,
+    inbox.origin,
+  );
+  const popup = page.waitForEvent("popup");
+  await page.getByRole("link", { name: "Open Mailpit" }).click();
+  const mailpit = await popup;
+  await expect(mailpit.getByText(key, { exact: true }).first()).toBeVisible({
+    timeout: 30000,
+  });
+  await mailpit.close();
+  await page.getByRole("link", { name: "View delivery" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Delivery status" }),
+  ).toBeVisible();
+  assert.equal((await captured(key)).Text.trim(), "Test details");
   const confirmation = await captured("Confirm your subscription");
   const target = new URL(confirmation.Text.match(/https:\/\/\S+/)[0]);
   assert.equal(target.origin, origin.origin);
@@ -218,17 +253,6 @@ try {
     204,
   );
 
-  const test = await page.request.post(admin + "test", {
-    headers,
-    data: {
-      name: "booking.notification",
-      locale: "en",
-      variables: { subject: key, details: "Test details" },
-      recipient: email,
-    },
-  });
-  assert(test.ok());
-  assert.equal((await captured(key)).Text.trim(), "Test details");
   const scheduled = await page.request.post(admin + "campaigns", {
     headers,
     data: {

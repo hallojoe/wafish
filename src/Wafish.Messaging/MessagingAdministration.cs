@@ -5,6 +5,16 @@ using Microsoft.Extensions.Options;
 namespace Wafish.Messaging;
 
 /// <summary>
+/// Shows a recent delivery without exposing its contents or sender credentials.
+/// </summary>
+/// <param name="Id">The delivery identifier.</param>
+/// <param name="Template">The published template name.</param>
+/// <param name="Recipient">The destination mailbox, or empty after retention.</param>
+/// <param name="State">The current delivery outcome.</param>
+/// <param name="Created">The creation time in Unix seconds.</param>
+public sealed record RecentDelivery(Guid Id, string Template, string Recipient, string State, long Created);
+
+/// <summary>
 /// Queries website records and maintains suppression and retention policy.
 /// </summary>
 /// <param name="store">The website messaging store.</param>
@@ -28,6 +38,7 @@ public sealed class MessagingAdministration(MessagingStore store)
             "lists" => "SELECT l.name,l.title,l.public,(SELECT count(*) FROM messaging_members m WHERE m.site=l.site AND m.list=l.name) AS members FROM messaging_lists l WHERE site=$p0 ORDER BY name",
             "campaigns" => "SELECT id,title,due,cancelled FROM messaging_campaigns WHERE site=$p0 ORDER BY due DESC,id",
             "deliveries" => "SELECT id,purpose,recipient,template,version,state,created FROM messaging_deliveries WHERE site=$p0 ORDER BY created DESC,id",
+            "uncertain" => "SELECT id,purpose,recipient,template,version,state,created FROM messaging_deliveries WHERE site=$p0 AND state='uncertain' ORDER BY created DESC,id",
             "queue" => "SELECT purpose,state,count(*) AS total FROM messaging_deliveries WHERE site=$p0 GROUP BY purpose,state ORDER BY purpose,state",
             "suppression" => "SELECT email,reason FROM messaging_suppression WHERE site=$p0 ORDER BY email",
             _ => throw new KeyNotFoundException()
@@ -46,6 +57,49 @@ public sealed class MessagingAdministration(MessagingStore store)
             rows.Add(row);
         }
         return rows;
+    }
+
+    /// <summary>
+    /// Reads the sender, pending reviews, and five newest deliveries in one website snapshot.
+    /// </summary>
+    /// <param name="website">The configured website key.</param>
+    /// <param name="ct">The operation cancellation token.</param>
+    public async Task<(string? Sender, long Uncertain, IReadOnlyList<RecentDelivery> Recent)> OverviewAsync(string website, CancellationToken ct)
+    {
+        var site = store.Site(website).Origin;
+        using var db = await store.OpenAsync(ct);
+        using var tx = db.BeginTransaction(deferred: true);
+        using var query = MessagingStore.Command(db, tx, """
+            SELECT (SELECT json_extract(profile,'$.fromAddress') FROM messaging_providers WHERE site=$p0 AND purpose='Transactional'),
+                   (SELECT count(*) FROM messaging_deliveries WHERE site=$p0 AND state='uncertain');
+            SELECT id,template,recipient,state,created FROM messaging_deliveries WHERE site=$p0 ORDER BY created DESC,id LIMIT 5;
+            """, site);
+        using var rows = await query.ExecuteReaderAsync(ct);
+        await rows.ReadAsync(ct);
+        var sender = rows.IsDBNull(0) ? null : rows.GetString(0);
+        var uncertain = rows.GetInt64(1);
+        await rows.NextResultAsync(ct);
+        var recent = new List<RecentDelivery>(5);
+        while (await rows.ReadAsync(ct))
+        {
+            recent.Add(new(Guid.Parse(rows.GetString(0)), rows.GetString(1), rows.GetString(2), rows.GetString(3), rows.GetInt64(4)));
+        }
+        return (sender, uncertain, recent);
+    }
+
+    /// <summary>
+    /// Reads a website delivery receipt without returning its stored message or credentials.
+    /// </summary>
+    /// <param name="website">The configured website key.</param>
+    /// <param name="id">The delivery identifier.</param>
+    /// <param name="ct">The operation cancellation token.</param>
+    public async Task<DeliveryReceipt?> ReceiptAsync(string website, Guid id, CancellationToken ct)
+    {
+        using var db = await store.OpenAsync(ct);
+        using var query = MessagingStore.Command(db, null,
+            "SELECT state FROM messaging_deliveries WHERE site=$p0 AND id=$p1", store.Site(website).Origin, id.ToString("N"));
+        var state = await query.ExecuteScalarAsync(ct) as string;
+        return state == null ? null : new(id, state);
     }
 
     /// <summary>
@@ -88,6 +142,23 @@ public sealed class MessagingAdministration(MessagingStore store)
     public async Task<Guid> TestAsync(string website, string template, string locale, Dictionary<string, string> variables,
         string recipient, string actor, CancellationToken ct)
     {
+        return await TestAsync(website, template, locale, variables, recipient, actor, null, ct);
+    }
+
+    /// <summary>
+    /// Queues a test against the selected published version.
+    /// </summary>
+    /// <param name="website">The configured website key.</param>
+    /// <param name="template">The template name.</param>
+    /// <param name="locale">The template language tag.</param>
+    /// <param name="variables">The values used for template substitutions.</param>
+    /// <param name="recipient">The destination mailbox.</param>
+    /// <param name="actor">The authenticated operator.</param>
+    /// <param name="version">The selected version, or null for the latest.</param>
+    /// <param name="ct">The operation cancellation token.</param>
+    public async Task<Guid> TestAsync(string website, string template, string locale, Dictionary<string, string> variables,
+        string recipient, string actor, long? version, CancellationToken ct)
+    {
         if (!EmailTemplates.Mailbox(recipient))
         {
             throw new ArgumentException("Invalid test recipient.");
@@ -95,7 +166,7 @@ public sealed class MessagingAdministration(MessagingStore store)
         var site = store.Site(website).Origin;
         using var db = await store.OpenAsync(ct);
         using var tx = db.BeginTransaction();
-        var preview = await EmailTemplates.RenderAsync(db, tx, site, template, EmailTemplates.Locale(locale), variables, ct);
+        var preview = await EmailTemplates.RenderAsync(db, tx, site, template, EmailTemplates.Locale(locale), variables, ct, version);
         var id = await TransactionalEmail.InsertAsync(db, tx, site, "$operator/" + actor, Guid.NewGuid().ToString("N"), "test",
             MessagePurpose.Transactional, recipient, template, preview, ct);
         tx.Commit();

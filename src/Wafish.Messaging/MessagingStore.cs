@@ -56,6 +56,12 @@ public sealed class MessagingStore(SqliteConnectionFactory factory, IOptions<Mes
                         {
                             throw new InvalidOperationException("Unsupported messaging schema version.");
                         }
+                        // Older databases can add this optional index without changing their schema contract.
+                        using var reviewIndex = Command(db, tx, """
+                            CREATE INDEX IF NOT EXISTS messaging_uncertain_history ON messaging_deliveries(site,created DESC,id)
+                            WHERE state='uncertain'
+                            """);
+                        await reviewIndex.ExecuteNonQueryAsync(ct);
                         tx.Commit();
                         _initialized = true;
                     }

@@ -78,6 +78,7 @@ internal static class MeetupResources
             .WithEnvironment("Gateway__Dashboard__Auth__ApiKey", Secret("console-key"))
             .WithEnvironment("Gateway__Dashboard__Auth__JwtSecret", Secret("console-jwt"))
             .WithEnvironment("Gateway__Dashboard__Auth__TwoFactorStatePath", Path.Combine(directory, "twofactor.json"))
+            .WithEnvironment("Gateway__Messaging__Websites__meetup__MailpitInbox", mail.GetEndpoint("inbox"))
             .WithEnvironment("Sample__SmtpHost", mail.GetEndpoint("smtp").Property(EndpointProperty.Host))
             .WithEnvironment("Sample__SmtpPort", mail.GetEndpoint("smtp").Property(EndpointProperty.Port))
             .WithEnvironment("Gateway__Messaging__Websites__meetup__Origin", origin)
