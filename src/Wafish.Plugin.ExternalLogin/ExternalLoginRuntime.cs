@@ -19,7 +19,7 @@ namespace Wafish.Plugin.ExternalLogin;
 /// <summary>
 /// Handles visitor sign-in, session establishment, and sign-out for gateway routes.
 /// </summary>
-public sealed partial class ExternalLoginRuntime : IDisposable
+public sealed partial class ExternalLoginRuntime : IDisposable, Plugins.IWebsiteVisitorAccount
 {
     internal const string Prefix = "/_wafish/auth";
     internal const string CsrfHeader = "X-Wafish-CSRF";
@@ -51,6 +51,27 @@ public sealed partial class ExternalLoginRuntime : IDisposable
         _oidc = oidc;
         _clients = clients;
         _clock = clock;
+    }
+
+    /// <inheritdoc/>
+    public async Task<string?> AuthorizeChangeAsync(HttpContext context)
+    {
+        var providers = context.RequestServices.GetService<VisitorProviderManager>();
+        using var lease = providers?.Lease(context);
+        var site = (providers?.CatalogFor(context) ?? _catalog).ForOrigin(Origin(context.Request));
+        if (site == null || !HttpMethods.IsPost(context.Request.Method) || context.Request.PathBase.HasValue)
+        {
+            return null;
+        }
+
+        var session = await AuthenticateAsync(context, site);
+        if (session == null || !CsrfValid(context, site, session) ||
+            session.Ticket.Properties.Items.GetItem(VisitorAccounts.AccountSiteKey) != site.Origin)
+        {
+            return null;
+        }
+
+        return session.Ticket.Properties.Items.GetItem(VisitorAccounts.AccountKey);
     }
 
     /// <summary>

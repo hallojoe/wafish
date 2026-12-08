@@ -1,0 +1,5 @@
+[
+  "Base: global::Wafish.Messaging.Administration.MessagingAdminEndpoints : object",
+  "Method: public static void global::Wafish.Messaging.Administration.MessagingAdminEndpoints.MapWafishMessagingAdministration(global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints)",
+  "NamedType: global::Wafish.Messaging.Administration.MessagingAdminEndpoints"
+]

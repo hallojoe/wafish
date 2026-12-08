@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Description>Protected administration for Wafish Messaging.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Wafish.Administration/Wafish.Administration.csproj" />
+    <ProjectReference Include="../Wafish.Messaging/Wafish.Messaging.csproj" />
+  </ItemGroup>
+</Project>

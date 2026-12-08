@@ -133,6 +133,8 @@ The last saved selection restores after sign-in. Failed writes preserve drafts; 
 The feature stores no preferences in browser storage. Authentication changes cancel pending preference requests.
 See [operator views](../../docs/operator-views.md) for account support and limits.
 
+With Messaging enabled, operators can preview a published email, send a test, and follow its delivery status. [Messaging walkthrough](../../docs/messaging.md)
+
 The visitor-provider workspace appears after explicit provider-management registration.
 It preserves rejected drafts and separates persisted configuration from active gateway observations.
 Dedicated controllers can use the same console for provider deployment groups.

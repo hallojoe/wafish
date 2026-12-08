@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Description>Website-scoped messaging, subscriptions, and transactional email for Wafish.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../Wafish.Plugin.Abstractions/Wafish.Plugin.Abstractions.csproj" />
+    <ProjectReference Include="../Wafish.Storage.Sqlite/Wafish.Storage.Sqlite.csproj" />
+  </ItemGroup>
+</Project>

@@ -6,12 +6,13 @@ from package_version import check_archive, validate_version
 root=Path(__file__).resolve().parent.parent
 parser=argparse.ArgumentParser();parser.add_argument('--update-api',action='store_true');parser.add_argument('--skip-pack',action='store_true')
 parser.add_argument('--version', default=ET.parse(root/'src/Directory.Build.props').findtext('.//Version'), help='Version used for the preceding Release build; defaults to the local development version')
+parser.add_argument('--output', type=Path, default=root/'artifacts/package-checks', help='Directory for local package verification outputs')
 args=parser.parse_args()
 version=args.version
 try: validate_version(version)
 except ValueError as error: parser.error(str(error))
 properties=[f'-p:Version={version}', f'-p:PackageVersion={version}']
-packages=root/'artifacts/package-checks';packages.mkdir(parents=True,exist_ok=True)
+packages=args.output.resolve();packages.mkdir(parents=True,exist_ok=True)
 def run(command,**kwargs):subprocess.run(command,check=True,timeout=240,**kwargs)
 if not args.skip_pack:
  for artifact in [*packages.glob('*.nupkg'), *packages.glob('*.snupkg')]:
@@ -39,7 +40,7 @@ with tempfile.TemporaryDirectory(prefix='wafish-package-consumers-') as temporar
   update = ['--update'] if args.update_api and framework == frameworks[0] else []
   run(['dotnet', 'run', '--project', str(root/'tests/Wafish.PackageChecks'), '-c', 'Release',
        '--', str(assemblies), str(root/'tests/contracts/public-api'), '--version', version, *update], cwd=root)
- for profile,extra in [('runtime',[]),('admin',['Wafish.Administration']),('ui',['Wafish.ReactUi']),('s3',['Wafish.Plugin.Media.S3']),('azureblob',['Wafish.Plugin.Media.AzureBlob'])]:
+ for profile,extra in [('runtime',[]),('admin',['Wafish.Administration']),('ui',['Wafish.ReactUi']),('messaging',['Wafish.Messaging.Besitos','Wafish.Messaging.Administration']),('s3',['Wafish.Plugin.Media.S3']),('azureblob',['Wafish.Plugin.Media.AzureBlob'])]:
   work=temp/profile;work.mkdir();shutil.copyfile(root/'tests/PackageConsumer/Program.cs',work/'Program.cs')
   refs=''.join(f'<PackageReference Include="{name}" Version="{version}" />' for name in ['Wafish.Runtime','Wafish.Storage.Sqlite']+extra)
   targets = ";".join(frameworks)

@@ -1,7 +1,7 @@
 # Community meetups
 
 The default Aspire profile runs a community website behind Wafish. PostgreSQL stores bookings.
-Astro publishes Markdown. A separate worker delivers emails to Mailpit.
+Astro publishes Markdown. A worker submits booking notifications to Wafish Messaging. Besitos delivers them to Mailpit.
 
 ## Start the sample
 
@@ -46,7 +46,8 @@ The default topology ID is `default`. The two attendees are `sam` and `alex`. Th
 6. Sign in as the host. Open **Account**, then **Manage your events**. Update the venue and check the inbox.
 
 The signup API serializes changes per event. Its PostgreSQL transaction saves both the reservation and pending notifications.
-The worker retries SMTP failures. SMTP delivery is at least once. A crash after SMTP acceptance can duplicate an email.
+The booking worker retries with the pending notification ID. Besitos protects SMTP attempts with a durable recipient journal.
+Open the [Messaging console and verification guide](../../docs/messaging.md) for provider setup and recovery.
 
 ## Content and identities
 

@@ -15,6 +15,12 @@ if (role != "site")
 
 if (role == "worker")
 {
+    builder.Services.AddHttpClient("messaging", client =>
+    {
+        client.BaseAddress = new Uri(builder.Configuration["MessagingOrigin"]!);
+        client.DefaultRequestHeaders.Add("X-Wafish-Client", "booking");
+        client.DefaultRequestHeaders.Authorization = new("Bearer", builder.Configuration["MessagingCredential"]);
+    }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
     builder.Services.AddHostedService<MessageWorker>();
 }
 else if (role == "api")

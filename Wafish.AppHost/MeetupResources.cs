@@ -44,9 +44,7 @@ internal static class MeetupResources
         var site = Service("meetup-site", "site").WithEnvironment("SitePath", output).WaitForCompletion(build);
         var api = Service("signup-api", "api").WithReference(database).WaitFor(database)
             .WithEnvironment("SitePath", output).WithEnvironment("Issuer", origin + "/_wafish/auth").WaitForCompletion(build);
-        Service("message-worker", "worker").WithReference(database).WaitFor(api)
-            .WithEnvironment("SmtpHost", mail.GetEndpoint("smtp").Property(EndpointProperty.Host))
-            .WithEnvironment("SmtpPort", mail.GetEndpoint("smtp").Property(EndpointProperty.Port));
+        var messagingSecret = Secret("mail-key");
 
         var sessions = builder.AddRedis("meetup-sessions", password: Secret("redis-password"));
         var clientSecret = Secret("client-secret");
@@ -74,6 +72,20 @@ internal static class MeetupResources
             .WithHttpsEndpoint(port: port, isProxied: false)
             .WithEnvironment("ASPNETCORE_ENVIRONMENT", "Development")
             .WithEnvironment("Sample__Meetup", "true")
+            .WithEnvironment("Logging__LogLevel__Microsoft.AspNetCore.Hosting.Diagnostics", "Warning")
+            .WithReference(database)
+            .WithEnvironment("Gateway__Dashboard__Auth__AuthMode", "ApiKey")
+            .WithEnvironment("Gateway__Dashboard__Auth__ApiKey", Secret("console-key"))
+            .WithEnvironment("Gateway__Dashboard__Auth__JwtSecret", Secret("console-jwt"))
+            .WithEnvironment("Gateway__Dashboard__Auth__TwoFactorStatePath", Path.Combine(directory, "twofactor.json"))
+            .WithEnvironment("Gateway__Messaging__Websites__meetup__MailpitInbox", mail.GetEndpoint("inbox"))
+            .WithEnvironment("Sample__SmtpHost", mail.GetEndpoint("smtp").Property(EndpointProperty.Host))
+            .WithEnvironment("Sample__SmtpPort", mail.GetEndpoint("smtp").Property(EndpointProperty.Port))
+            .WithEnvironment("Gateway__Messaging__Websites__meetup__Origin", origin)
+            .WithEnvironment("Gateway__Messaging__Websites__meetup__CredentialReferences__mail-signing", "Secrets:MeetupMailSigning")
+            .WithEnvironment("Gateway__Messaging__Websites__meetup__Clients__booking__SecretReference", "Secrets:Booking")
+            .WithEnvironment("Gateway__Messaging__Websites__meetup__Clients__booking__Templates__0", "booking.notification")
+            .WithEnvironment("Secrets__Booking", messagingSecret)
             .WithEnvironment("Sample__HostIssuer", authority)
             .WithEnvironment("Sample__HostSubject", "21cbefa3-0914-46db-8377-6bfb8d655003")
             .WithEnvironment("Sample__SigningKeyPath", Path.Combine(directory, "signing.pem"))
@@ -102,6 +114,9 @@ internal static class MeetupResources
                 url.DisplayText = "Meetup homepage";
             })
             .WaitFor(site).WaitFor(api).WaitFor(sessions).WaitFor(keycloak);
+        Service("message-worker", "worker").WithReference(database).WaitFor(gateway)
+            .WithEnvironment("MessagingOrigin", origin)
+            .WithEnvironment("MessagingCredential", messagingSecret);
         AddTarget(0, "support", "support-user", "meetup:book");
         AddTarget(1, "hosts", "meetup-host", "meetup:host");
         DirectLoginResources.AddDirectProviders(builder, gateway, builder.Configuration.GetValue<bool>("EnableGitHubLogin"),

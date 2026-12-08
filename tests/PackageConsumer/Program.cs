@@ -13,7 +13,11 @@ using Wafish.Plugin.Media.S3;
 #elif AZUREBLOB
 using Wafish.Plugin.Media.AzureBlob;
 #endif
-#if ADMIN || UI
+#if MESSAGING
+using Wafish.Messaging;
+using Wafish.Messaging.Administration;
+#endif
+#if ADMIN || UI || MESSAGING
 using Wafish.Administration;
 #endif
 #if UI
@@ -42,6 +46,10 @@ try
 #endif
 #if UI
     builder.Services.AddWafishReactUi();
+#elif MESSAGING
+    builder.Configuration["Gateway:Dashboard:Auth:Permissions:0"] = "Read";
+    builder.Configuration["Gateway:Messaging:Websites:sample:Origin"] = "https://sample.example.test";
+    builder.Services.AddWafishMessaging().AddWafishAdministration();
 #elif ADMIN
     builder.Services.AddWafishAdministration();
 #endif
@@ -49,8 +57,12 @@ try
     app.Urls.Add("http://127.0.0.1:0");
     app.UseWafishRuntime();
     app.MapWafishProxy();
-#if ADMIN || UI
+#if ADMIN || UI || MESSAGING
     app.MapWafishAdministration();
+#if MESSAGING
+    app.MapWafishMessaging();
+    app.MapWafishMessagingAdministration();
+#endif
 #endif
 #if UI
     app.MapWafishReactUi();
@@ -118,7 +130,7 @@ try
         if (asset.Length == 0 || !(await client.GetAsync("/console/" + asset)).IsSuccessStatusCode)
             throw new Exception("Embedded asset missing");
 #endif
-#if ADMIN || UI
+#if ADMIN || UI || MESSAGING
         using var denied = await client.GetAsync("/manage/api/routes");
         if (denied.StatusCode != System.Net.HttpStatusCode.Unauthorized)
             throw new Exception("Administration authentication failed");
@@ -127,7 +139,18 @@ try
         using var allowed = await client.GetAsync("/manage/api/routes");
         if (!allowed.IsSuccessStatusCode)
             throw new Exception("Administration API unavailable: " + allowed.StatusCode);
+#if MESSAGING
+        using var sites = await client.GetAsync("/manage/api/messaging/websites");
+        if (!sites.IsSuccessStatusCode || !(await sites.Content.ReadAsStringAsync()).Contains("sample"))
+            throw new Exception("Optional messaging administration unavailable");
+        using var contacts = await client.GetAsync("/manage/api/messaging/sample/records/contacts");
+        using var write = await client.PostAsJsonAsync("/manage/api/messaging/sample/lists", new { name = "news", title = "News" });
+        if (!contacts.IsSuccessStatusCode || write.StatusCode != System.Net.HttpStatusCode.Forbidden)
+            throw new Exception("Read-only messaging permission failed");
+#endif
 #else
+        if (File.Exists(Path.Combine(AppContext.BaseDirectory, "Besitos.dll")) || File.Exists(Path.Combine(AppContext.BaseDirectory, "MailKit.dll")))
+            throw new Exception("Unregistered package profile carries messaging transport dependencies");
         if (AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name is "Wafish.Administration" or "Wafish.ReactUi")) throw new Exception("Runtime loaded presentation packages");
 #endif
         Console.WriteLine("PASS: isolated package host, plugin composition, native encryption, and selected endpoints");
