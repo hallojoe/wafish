@@ -66,6 +66,10 @@ The post-transition watcher is cancelled and joined before manager shutdown comp
 A rejected late commit disposes its candidate. Failed pipeline construction releases its provider.
 Shutdown does not forcibly dispose providers used by long requests. Such requests can delay completion.
 
+When a proxy request finishes, the monitor records its outcome for each enabled plugin in that request's domain.
+The default manager publishes enabled IDs after startup and successful state changes.
+Request accounting reads those IDs without scanning route or cluster bindings.
+
 [Verification](../../ARCHIVE.md#archive-tests-wafish-regression-evidence-review111213-readme-md).
 
 ## Review items 14–16
