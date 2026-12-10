@@ -419,9 +419,19 @@ internal static class ConfigurationTransactionChecks
     internal sealed class FailingPublisher : IGatewaySnapshotPublisher
     {
         private readonly GatewaySnapshotPublisher _inner = new();
+        private int _readCount;
         public bool Fail { get; set; }
         public Action? BeforePublish { get; set; }
-        public GatewaySnapshot Current => _inner.Current;
+        public int ReadCount => Volatile.Read(ref _readCount);
+
+        public GatewaySnapshot Current
+        {
+            get
+            {
+                Interlocked.Increment(ref _readCount);
+                return _inner.Current;
+            }
+        }
 
         /// <inheritdoc/>
         public GatewaySnapshot Publish(GatewaySnapshot snapshot)

@@ -866,10 +866,9 @@ public sealed partial class PluginRuntimeDomainManager : IPluginRuntimeDomainMan
     {
         var builder = new ReverseProxyApplicationBuilderAdapter(new ApplicationBuilder(services));
 
-        // Track per-plugin request metrics: latency, success/failure, uptime start
         builder.Use(async (context, next) =>
         {
-            var sw = Stopwatch.StartNew();
+            var started = Stopwatch.GetTimestamp();
             var succeeded = true;
 
             try
@@ -883,24 +882,23 @@ public sealed partial class PluginRuntimeDomainManager : IPluginRuntimeDomainMan
             }
             finally
             {
-                sw.Stop();
+                var elapsedMs = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
 
                 try
                 {
                     var monitor = context.RequestServices.GetService<IPluginResourceMonitor>();
                     var pluginManager = context.RequestServices.GetService<IGatewayPluginManager>();
-                    if (monitor != null)
+                    if (monitor != null && pluginManager != null)
                     {
-                        var enabledIds = pluginManager?.GetPluginStates()
-                            .Where(s => s.Enabled)
-                            .Select(s => s.Manifest.Id)
-                            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                        // A request can finish after its runtime domain retires.
+                        var enabledPlugins = (pluginManager as GatewayPluginManager)?.EnabledPlugins;
 
                         foreach (var plugin in plugins.Values)
                         {
-                            if (enabledIds?.Contains(plugin.PluginId) == true)
+                            var pluginId = plugin.PluginId;
+                            if (enabledPlugins?.ContainsKey(pluginId) ?? pluginManager.IsPluginEnabled(pluginId))
                             {
-                                monitor.RecordRequest(plugin.PluginId, sw.ElapsedMilliseconds, succeeded);
+                                monitor.RecordRequest(pluginId, elapsedMs, succeeded);
                             }
                         }
                     }

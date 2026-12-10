@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Text.Json;
 using Wafish.Plugins;
 using Wafish.Services;
@@ -18,6 +19,9 @@ public class GatewayPluginManager : IGatewayPluginManager, IPluginActivationStat
     private readonly Dictionary<string, PluginManifest> _manifests = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, bool> _enabledPlugins = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DateTimeOffset> _pluginEnabledAt = new(StringComparer.OrdinalIgnoreCase);
+    // Serialize state writes through persistence and publication.
+    private readonly Lock _stateLock = new();
+    private FrozenDictionary<string, DateTimeOffset?> _publishedEnabledPlugins = FrozenDictionary<string, DateTimeOffset?>.Empty;
     private readonly ILogger<GatewayPluginManager> _logger;
     private readonly IGatewaySnapshotPublisher _snapshotPublisher;
     private readonly ExternalGatewayPluginHost _externalPluginHost;
@@ -88,6 +92,7 @@ public class GatewayPluginManager : IGatewayPluginManager, IPluginActivationStat
 
         // Database is authoritative. The legacy JSON file is imported only when the database has no rows.
         LoadState(hostEnv.ContentRootPath);
+        PublishEnabledPlugins();
         CleanupNativeBindings();
 
         // External manifests stay metadata-only here. Assemblies are loaded only while preparing
@@ -111,30 +116,38 @@ public class GatewayPluginManager : IGatewayPluginManager, IPluginActivationStat
         string.IsNullOrWhiteSpace(pluginId) ? null : _manifests.GetValueOrDefault(pluginId.Trim());
 
     /// <inheritdoc />
-    public bool IsPluginEnabled(string pluginId)
-    {
-        if (!_enabledPlugins.TryGetValue(pluginId, out var enabled))
-        {
-            return false;
-        }
+    public bool IsPluginEnabled(string pluginId) => EnabledPlugins.ContainsKey(pluginId);
 
-        return enabled;
-    }
+    /// <summary>
+    /// Gets the published enabled plugins and their activation times.
+    /// </summary>
+    internal FrozenDictionary<string, DateTimeOffset?> EnabledPlugins => Volatile.Read(ref _publishedEnabledPlugins);
+
+    /// <summary>
+    /// Publishes stable membership after startup or an accepted state change.
+    /// </summary>
+    private void PublishEnabledPlugins() =>
+        Volatile.Write(ref _publishedEnabledPlugins, _enabledPlugins
+            .Where(pair => pair.Value)
+            .ToFrozenDictionary(pair => pair.Key,
+                pair => _pluginEnabledAt.TryGetValue(pair.Key, out var at) ? at : (DateTimeOffset?)null,
+                StringComparer.OrdinalIgnoreCase));
 
     /// <inheritdoc />
-    public IReadOnlyList<PluginRuntimeState> GetPluginStates() =>
-        GetAllManifests().Select(manifest =>
+    public IReadOnlyList<PluginRuntimeState> GetPluginStates()
+    {
+        var enabledPlugins = EnabledPlugins;
+        return GetAllManifests().Select(manifest =>
         {
             var missingDependencies = manifest.Dependencies
-                .Where(d => !_enabledPlugins.TryGetValue(d.PluginId, out var enabled) || !enabled)
+                .Where(d => !enabledPlugins.ContainsKey(d.PluginId))
                 .Select(d => d.PluginId).ToArray();
             var bindingTargets = GetBindingTargets(manifest.Id);
-            var enabled = IsPluginEnabled(manifest.Id);
+            var enabled = enabledPlugins.TryGetValue(manifest.Id, out var enabledAt);
             var registration = _externalPluginHost.Registrations.FirstOrDefault(x => string.Equals(x.Manifest.Id, manifest.Id, StringComparison.OrdinalIgnoreCase));
             var health = !enabled ? "Disabled"
                 : registration is { Status: ExternalPluginRegistrationStatus.DependencyUnsatisfied or ExternalPluginRegistrationStatus.LoadFailed or ExternalPluginRegistrationStatus.InvalidManifest } ? "Unhealthy"
                 : missingDependencies.Length > 0 ? "Degraded" : "Healthy";
-            var enabledAt = enabled && _pluginEnabledAt.TryGetValue(manifest.Id, out var at) ? at : (DateTimeOffset?)null;
             return new PluginRuntimeState(
                 manifest,
                 enabled,
@@ -146,6 +159,7 @@ public class GatewayPluginManager : IGatewayPluginManager, IPluginActivationStat
                 registration?.Error,
                 enabledAt);
         }).ToArray();
+    }
 
     /// <inheritdoc/>
     public PluginStateChangeResult ValidatePluginStateChange(string pluginId, bool enabled)
@@ -159,7 +173,7 @@ public class GatewayPluginManager : IGatewayPluginManager, IPluginActivationStat
         if (enabled)
         {
             var missing = manifest.Dependencies
-                .Where(d => !_enabledPlugins.TryGetValue(d.PluginId, out var dependencyEnabled) || !dependencyEnabled)
+                .Where(d => !IsPluginEnabled(d.PluginId))
                 .Select(d => d.PluginId).ToArray();
             if (missing.Length > 0)
             {
@@ -169,7 +183,7 @@ public class GatewayPluginManager : IGatewayPluginManager, IPluginActivationStat
         else
         {
             var dependents = _manifests.Values
-                .Where(m => _enabledPlugins.GetValueOrDefault(m.Id) && m.Dependencies.Any(d => string.Equals(d.PluginId, pluginId, StringComparison.OrdinalIgnoreCase)))
+                .Where(m => IsPluginEnabled(m.Id) && m.Dependencies.Any(d => string.Equals(d.PluginId, pluginId, StringComparison.OrdinalIgnoreCase)))
                 .Select(m => m.Id).ToArray();
             if (dependents.Length > 0)
             {
@@ -189,6 +203,7 @@ public class GatewayPluginManager : IGatewayPluginManager, IPluginActivationStat
     /// <inheritdoc/>
     public PluginStateChangeResult SetPluginEnabled(string pluginId, bool enabled)
     {
+        using var stateLock = _stateLock.EnterScope();
         var validation = ValidatePluginStateChange(pluginId, enabled);
         if (!validation.Succeeded)
         {
@@ -214,7 +229,6 @@ public class GatewayPluginManager : IGatewayPluginManager, IPluginActivationStat
             {
                 _logger.LogInformation("Plugin '{PluginId}' {Action}", pluginId, enabled ? "enabled" : "disabled");
             }
-            return PluginStateChangeResult.Success;
         }
         catch (Exception ex)
         {
@@ -231,6 +245,9 @@ public class GatewayPluginManager : IGatewayPluginManager, IPluginActivationStat
             _logger.LogError(ex, "Failed to persist plugin '{PluginId}' state", pluginId);
             return new(false, "Plugin state storage failed. The previous enabled state is unchanged.") { Status = PluginStateChangeStatus.StorageFailed };
         }
+
+        PublishEnabledPlugins();
+        return PluginStateChangeResult.Success;
     }
 
     /// <summary>
@@ -297,6 +314,7 @@ public class GatewayPluginManager : IGatewayPluginManager, IPluginActivationStat
     /// <inheritdoc />
     public void SaveState()
     {
+        using var stateLock = _stateLock.EnterScope();
         try
         {
             SaveStateOrThrow();
@@ -428,6 +446,7 @@ public class GatewayPluginManager : IGatewayPluginManager, IPluginActivationStat
     /// <inheritdoc />
     public PluginStateChangeResult InstallPlugin(string sourceDirectory)
     {
+        using var stateLock = _stateLock.EnterScope();
         if (!_externalPluginHost.TryInstall(sourceDirectory, out var error))
         {
             return new(false, error);
@@ -446,12 +465,14 @@ public class GatewayPluginManager : IGatewayPluginManager, IPluginActivationStat
         }
 
         SaveState();
+        PublishEnabledPlugins();
         return PluginStateChangeResult.Success;
     }
 
     /// <inheritdoc />
     public PluginStateChangeResult UninstallPlugin(string pluginId)
     {
+        using var stateLock = _stateLock.EnterScope();
         var registration = GetExternalRegistration(pluginId);
         if (registration == null)
         {
@@ -501,6 +522,7 @@ public class GatewayPluginManager : IGatewayPluginManager, IPluginActivationStat
     /// <inheritdoc />
     public PluginStateChangeResult UpgradePlugin(string pluginId, string sourceDirectory)
     {
+        using var stateLock = _stateLock.EnterScope();
         var registration = GetExternalRegistration(pluginId);
         if (registration == null)
         {

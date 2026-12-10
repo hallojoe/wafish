@@ -1,5 +1,7 @@
 using System.Collections.Immutable;
 using System.Reflection;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Wafish.Dashboard.Infrastructure.Plugin;
 using Wafish.Plugins;
@@ -20,6 +22,28 @@ internal static class PluginLifecycleContractChecks
     /// <param name="run">The run used for plugin lifecycle contract.</param>
     public static async Task RunAsync(Func<string, Func<Task>, Task> run)
     {
+        await run("Plugin monitoring counts enabled plugins in the request's leased domain", CheckProxyMonitoringAsync);
+        await run("Plugin monitoring tracks external installation and persisted enablement", async () =>
+        {
+            await using var fixture = await ConfigurationTransactionChecks.Fixture.Create(start: false);
+            var manager = fixture.App.Services.GetRequiredService<IGatewayPluginManager>();
+            var source = Directory.CreateDirectory(Path.Combine(fixture.Directory, "source")).FullName;
+            await File.WriteAllTextAsync(Path.Combine(source, "plugin.json"), """
+                {"id":"reporter","name":"Reporter","version":"1.0.0","entryAssembly":"Reporter.dll","entryType":"Reporter.Plugin"}
+                """);
+            Check(manager.InstallPlugin(source).Succeeded, "Installation failed.");
+            Check(manager.IsPluginEnabled("REPORTER"), "The installed plugin was missing from enabled membership.");
+            Check(manager.SetPluginEnabled("reporter", false).Succeeded, "Disable failed.");
+            Check(manager.UpgradePlugin("reporter", source).Succeeded, "Upgrade failed.");
+            Check(!manager.IsPluginEnabled("reporter"), "Upgrade re-enabled the plugin.");
+
+            await using var reopened = await ConfigurationTransactionChecks.Fixture.Create(fixture.Directory, start: false);
+            var restored = reopened.App.Services.GetRequiredService<IGatewayPluginManager>();
+            Check(restored.GetManifest("reporter") != null, "Startup lost the external manifest.");
+            Check(!restored.IsPluginEnabled("reporter"), "Startup lost persisted enablement.");
+            Check(restored.UninstallPlugin("reporter").Succeeded, "Uninstall failed.");
+            Check(!restored.IsPluginEnabled("reporter"), "Removal retained enabled membership.");
+        });
         await run("Audit lifetime: shutdown joins lazy loading and accepted writes before releasing storage", async () =>
         {
             var repository = new AuditRepository();
@@ -112,6 +136,89 @@ internal static class PluginLifecycleContractChecks
     }
 
     /// <summary>
+    /// Checks request attribution across state changes, domain transitions, and failed requests.
+    /// </summary>
+    private static async Task CheckProxyMonitoringAsync()
+    {
+        await using var fixture = await ConfigurationTransactionChecks.Fixture.Create(start: false, configure: services =>
+        {
+            services.AddSingleton<IGatewayPlugin>(new RuntimeDomainTestPlugin("first", true));
+            services.AddSingleton<IGatewayPlugin>(new RuntimeDomainTestPlugin("second", true));
+            services.AddSingleton<IGatewayPlugin>(new RuntimeDomainTestPlugin("third", true));
+            services.AddSingleton<IGatewayPlugin>(new RuntimeDomainTestPlugin("unhealthy", false));
+        });
+        var services = fixture.App.Services;
+        var domains = services.GetRequiredService<PluginRuntimeDomainManager>();
+        var manager = services.GetRequiredService<IGatewayPluginManager>();
+        var monitor = services.GetRequiredService<IPluginResourceMonitor>();
+        var context = new DefaultHttpContext { RequestServices = services };
+        Check((await domains.TransitionAsync(["first", "second"])).Succeeded, "Initial domain failed.");
+
+        var reads = fixture.Publisher.ReadCount;
+        await domains.InvokeProxyPipelineAsync(context, static _ => Task.CompletedTask);
+        Check(fixture.Publisher.ReadCount == reads, "Request monitoring read the gateway configuration.");
+        CheckCounts("first", 1);
+        CheckCounts("second", 1);
+        CheckCounts("third", 0);
+
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = domains.InvokeProxyPipelineAsync(context, _ => release.Task);
+        try
+        {
+            Check(manager.SetPluginEnabled("FIRST", false).Succeeded, "Disable failed.");
+            Check((await domains.TransitionAsync(["second", "third"])).Succeeded, "Replacement domain failed.");
+        }
+        finally
+        {
+            release.SetResult();
+            await pending;
+        }
+        CheckCounts("first", 1);
+        CheckCounts("second", 2);
+        CheckCounts("third", 0);
+
+        Check(manager.SetPluginEnabled("first", true).Succeeded, "Re-enable failed.");
+        Check(!(await domains.TransitionAsync(["first", "unhealthy"])).Succeeded, "The unhealthy domain was accepted.");
+        var enabledAt = manager.GetPluginStates().Single(state => state.Manifest.Id == "third").EnabledAt;
+        Check(enabledAt.HasValue, "The active plugin was missing its activation time.");
+        await fixture.Sql("CREATE TRIGGER reject_plugin_state BEFORE INSERT ON gateway_plugins BEGIN SELECT RAISE(ABORT, 'fixture failure'); END;");
+        Check(manager.SetPluginEnabled("third", false).Status == PluginStateChangeStatus.StorageFailed, "The state write should fail.");
+        Check(manager.GetPluginStates().Single(state => state.Manifest.Id == "third").EnabledAt == enabledAt,
+            "The failed write changed the activation time.");
+
+        var error = new IOException("Downstream failure");
+        try
+        {
+            await domains.InvokeProxyPipelineAsync(context, _ => Task.FromException(error));
+            throw new InvalidOperationException("The downstream failure was lost.");
+        }
+        catch (IOException ex) when (ReferenceEquals(ex, error))
+        {
+        }
+        CheckCounts("first", 1);
+        CheckCounts("second", 3, 1);
+        CheckCounts("third", 1, 1);
+
+        var customManager = DispatchProxy.Create<IGatewayPluginManager, Manager>();
+        ((Manager)customManager).DisabledPluginId = "second";
+        using var customServices = new ServiceCollection()
+            .AddSingleton(customManager)
+            .AddSingleton(monitor)
+            .BuildServiceProvider();
+        context.RequestServices = customServices;
+        await domains.InvokeProxyPipelineAsync(context, static _ => Task.CompletedTask);
+        CheckCounts("second", 3, 1);
+        CheckCounts("third", 2, 1);
+
+        void CheckCounts(string id, long requests, long errors = 0)
+        {
+            var usage = monitor.GetUsage(id) ?? throw new InvalidOperationException($"Missing usage for {id}.");
+            Check(usage.RequestCount == requests, $"{id} recorded {usage.RequestCount} requests. Expected {requests}.");
+            Check(usage.ErrorCount == errors, $"{id} recorded {usage.ErrorCount} errors. Expected {errors}.");
+        }
+    }
+
+    /// <summary>
     /// Handles coordinator plugin lifecycle contract.
     /// </summary>
     /// <param name="resources">The resources used for plugin lifecycle contract.</param>
@@ -170,12 +277,17 @@ internal static class PluginLifecycleContractChecks
     /// </summary>
     public class Manager : DispatchProxy
     {
+        public string? DisabledPluginId { get; set; }
+
         /// <summary>
         /// Handles the current operation for manager.
         /// </summary>
         /// <param name="targetMethod">The target method used for manager.</param>
         /// <param name="args">The args used for manager.</param>
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => targetMethod!.Name == nameof(IGatewayPluginManager.IsPluginEnabled) ? true : null;
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
+            targetMethod!.Name == nameof(IGatewayPluginManager.IsPluginEnabled)
+                ? !string.Equals((string?)args![0], DisabledPluginId, StringComparison.OrdinalIgnoreCase)
+                : null;
     }
 
     /// <summary>
