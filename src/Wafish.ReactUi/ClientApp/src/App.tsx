@@ -79,6 +79,7 @@ const Assistant = lazy(() =>
 const Messaging = lazy(() => import("@/pages/messaging").then(m => ({ default: m.MessagingPage })));
 const MediaSources = lazy(() => import("@/pages/media-sources").then(m => ({ default: m.MediaSourcesPage })));
 const VisitorProviders = lazy(() => import("@/pages/visitor-providers").then(m => ({ default: m.VisitorProvidersPage })));
+const NativeIngress = lazy(() => import("@/pages/native-ingress").then(m => ({ default: m.NativeIngressPage })));
 const getNavigation = () => config.controller ? [
   {
     label: "Fleet",
@@ -104,6 +105,7 @@ const getNavigation = () => config.controller ? [
       ["Clusters", "clusters"],
       ["History", "history"],
       ["Import & export", "import"],
+      ...(config.nativeIngress ? [["Native ingress", "ingress"]] : []),
     ],
   },
   {
@@ -279,6 +281,7 @@ function Shell() {
               />
               <Route path="/configuration/history" element={<History />} />
               <Route path="/configuration/import" element={<Import />} />
+              {config.nativeIngress && <Route path="/configuration/ingress" element={<NativeIngress />} />}
               <Route path="/observe/logs" element={<Logs />} />
               <Route
                 path="/observe/audit"

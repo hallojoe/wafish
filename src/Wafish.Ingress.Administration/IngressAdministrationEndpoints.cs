@@ -27,7 +27,18 @@ public static class IngressAdministrationEndpoints
 
         var prefix = "/" + options.Value.RoutePrefix.Trim('/') + "/api/ingress";
         endpoints.MapGet(prefix + "/status", (HttpContext context) => ExecuteAsync(context, false, () =>
-            Task.FromResult<IResult>(Results.Json(service.Status))));
+        {
+            var status = service.Status;
+            return Task.FromResult<IResult>(Results.Json(new
+            {
+                provider = service.Provider,
+                status.DesiredRevision,
+                status.LastObservedRevision,
+                status.Phase,
+                phaseName = status.Phase.ToString(),
+                status.UpdatedAt
+            }));
+        })).WithName("Wafish.Ingress.Status");
         endpoints.MapGet(prefix + "/preview", (HttpContext context) => ExecuteAsync(context, false, () =>
             Task.FromResult<IResult>(Results.Json(service.Preview()))));
         endpoints.MapPost(prefix + "/synchronize/{revision:long}", (HttpContext context, long revision) =>

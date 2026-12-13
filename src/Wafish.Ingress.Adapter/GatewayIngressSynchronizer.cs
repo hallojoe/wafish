@@ -39,6 +39,9 @@ public sealed class GatewayIngressSynchronizer
     /// <summary>The last native deployment observation. Its sequence is independent of the gateway snapshot version.</summary>
     public IngressDeploymentStatus Status => _coordinator.Status;
 
+    /// <summary>The selected provider, supplied by the trusted host.</summary>
+    public string Provider => _coordinator.Provider;
+
     /// <summary>Returns the current desired configuration without side effects.</summary>
     public IngressConfiguration Preview()
     {

@@ -88,6 +88,9 @@ public sealed class IngressDeploymentCoordinator
     /// <summary>Returns the last immutable deployment status.</summary>
     public IngressDeploymentStatus Status => Volatile.Read(ref _status);
 
+    /// <summary>The selected native ingress provider.</summary>
+    public string Provider => _compiler.Name;
+
     /// <summary>Validates, delivers and observes one revision. Invalid or stale input never reaches the provider.</summary>
     public Task<IngressDeploymentStatus> DeployAsync(IngressConfiguration configuration, CancellationToken cancellationToken = default) =>
         DeployCoreAsync(configuration, false, cancellationToken);

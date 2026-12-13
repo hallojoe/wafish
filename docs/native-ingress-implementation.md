@@ -33,3 +33,7 @@ The adapter deliberately forwards all approved existing gateway hostnames throug
 ## Integrated sample increment
 
 The next commit adds an opt-in development-only SampleGateway composition and IngressGateway Aspire profile for either local native executable. It preserves the proxy-only loopback boundary, uses generated administration credentials and separate topology state, and exposes only the sample GET endpoint through the native proxy. Caddy supports a high-port loopback listener without modifying system trust. Container-based IngressSmoke remains available. Build and live integrated profile verification are pending; production deployment and direct route ownership remain open.
+
+## React administration increment
+
+The optional native ingress workspace uses authenticated capability discovery, the existing shared API client, read-only provider and revision status, hostname preview, and explicit revision-bound synchronization. Component tests cover confirmation, conflict recovery and unavailable status. The provider selection and allowlist remain host configuration; automatic reconciliation and direct routing are not enabled. CI and component verification are pending for this increment.
