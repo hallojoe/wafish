@@ -15,6 +15,7 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Wafish.Ingress/Wafish.Ingress.csproj" />
+    <Project Path="src/Wafish.Ingress.Adapter/Wafish.Ingress.Adapter.csproj" />
     <Project Path="src/Wafish.Messaging/Wafish.Messaging.csproj" />
     <Project Path="src/Wafish.Messaging.Administration/Wafish.Messaging.Administration.csproj" />
     <Project Path="src/Wafish.Messaging.Besitos/Wafish.Messaging.Besitos.csproj" />

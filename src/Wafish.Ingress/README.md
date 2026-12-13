@@ -17,3 +17,5 @@ From the repository root, using the SDK selected by global.json:
 - No Aspire networking or certificate trust setup is included. Tests here are structural, not live proxy acceptance tests.
 
 Next: introduce a fail-closed adapter at the existing snapshot publication boundary; preserve YARP by default; model route execution ownership explicitly; implement provider status/reconciliation; add both Aspire resources and common live tests before enabling production routes.
+
+An opt-in Aspire IngressSmoke profile now supplies isolated native proxy fixtures. The separate [adapter](../Wafish.Ingress.Adapter/README.md) provides a read-only projection of active Wafish hosts to a Wafish proxy origin. Neither enables external deployment of live Wafish configuration.

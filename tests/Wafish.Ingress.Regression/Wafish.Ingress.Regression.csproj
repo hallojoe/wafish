@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Wafish.Ingress/Wafish.Ingress.csproj" />
+    <ProjectReference Include="../../src/Wafish.Ingress.Adapter/Wafish.Ingress.Adapter.csproj" />
   </ItemGroup>
 </Project>

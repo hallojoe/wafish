@@ -1,5 +1,8 @@
 using System.Text.Json.Nodes;
 using Wafish.Ingress;
+using Wafish.Ingress.Adapter;
+using Wafish.Services;
+using Yarp.ReverseProxy.Configuration;
 
 var route = new IngressRoute("website", "site.dev.localhost", [new Uri("http://backend-one:5001"), new Uri("http://backend-two")]);
 var config = new IngressConfiguration(1, [route]);
@@ -37,6 +40,30 @@ finally
 {
     directory.Delete(recursive: true);
 }
+var snapshot = GatewaySnapshot.Empty with
+{
+    Version = 12,
+    Routes =
+    [
+        new RouteConfig { RouteId = "one", ClusterId = "backend", Match = new RouteMatch { Hosts = ["site.dev.localhost"], Path = "/one/{**rest}" } },
+        new RouteConfig { RouteId = "two", ClusterId = "backend", Match = new RouteMatch { Hosts = ["site.dev.localhost"], Path = "/two/{**rest}" }, AuthorizationPolicy = "protected" },
+        new RouteConfig { RouteId = "unapproved", ClusterId = "backend", Match = new RouteMatch { Hosts = ["private.dev.localhost"] } },
+        new RouteConfig { RouteId = "wildcard", ClusterId = "backend", Match = new RouteMatch { Hosts = ["*.dev.localhost"] } }
+    ],
+    Clusters = [new ClusterConfig { ClusterId = "backend", Destinations = new Dictionary<string, DestinationConfig> { ["private"] = new() { Address = "http://private-backend:5000" } } }]
+};
+var origin = new Uri("http://wafish-proxy:8080");
+var projected = GatewayIngressPreview.Project(snapshot, ["SITE.dev.localhost", "unknown.dev.localhost"], origin);
+Require(projected.Revision == 12 && projected.Routes.Count == 1, "Projection: active explicitly approved exact hosts only");
+Require(projected.Routes[0].Destinations.Single() == origin, "Projection: must route through Wafish, never directly to cluster");
+foreach (IIngressCompiler compiler in new IIngressCompiler[] { caddy, traefik })
+{
+    var native = compiler.Compile(projected).ToJsonString();
+    Require(native.Contains("wafish-proxy") && !native.Contains("private-backend"), "Projection: protected route cannot bypass Wafish");
+}
+Require(GatewayIngressPreview.Project(snapshot with { Routes = [] }, ["site.dev.localhost"], origin).Routes.Count == 0, "Projection: deleted host omitted");
+Reject(() => GatewayIngressPreview.Project(snapshot, ["*.dev.localhost"], origin));
+Reject(() => GatewayIngressPreview.Project(snapshot, [], new Uri("https://wafish-proxy")));
 Console.WriteLine("Ingress compiler regression checks passed.");
 
 static void Require(bool condition, string message)
