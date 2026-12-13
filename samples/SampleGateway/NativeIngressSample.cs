@@ -84,6 +84,10 @@ internal static class NativeIngressSample
             return new GatewayIngressSynchronizer(services.GetRequiredService<IGatewaySnapshotPublisher>(),
                 coordinator, hosts, origin);
         });
+        if (settings.GetValue<bool>("AutomaticReconciliation"))
+        {
+            builder.Services.AddHostedService<NativeIngressReconciliationWorker>();
+        }
         return origin;
     }
 

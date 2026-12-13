@@ -80,6 +80,28 @@ public sealed class GatewayIngressSynchronizer
         }
     }
 
+    /// <summary>Reconciles a single current snapshot without automatically bootstrapping or repairing drift.</summary>
+    public async Task<IngressReconciliationResult> ReconcileAsync(CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            var snapshot = _snapshots.Current;
+            EnsureActive(snapshot);
+            var configuration = GatewayIngressPreview.Project(snapshot, _approvedHosts, _proxyOrigin);
+            var result = await _coordinator.ReconcileDesiredAsync(configuration, cancellationToken);
+            if (_snapshots.Current.Version != snapshot.Version)
+            {
+                throw new IngressSnapshotConflictException();
+            }
+            return result;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     private static void EnsureActive(GatewaySnapshot snapshot)
     {
         if (snapshot.Version <= 0)

@@ -29,7 +29,20 @@ public sealed record IngressDeploymentStatus(
     IngressDeploymentPhase Phase,
     DateTimeOffset UpdatedAt);
 
-/// <summary>Serializes explicit deployments to one exclusively managed provider.</summary>
+/// <summary>Outcome of one conservative automatic reconciliation attempt.</summary>
+public enum IngressReconciliationOutcome
+{
+    Observed,
+    Applied,
+    ManualSynchronizationRequired,
+    DriftDetected,
+    Unverified
+}
+
+/// <summary>Reports reconciliation separately from historical deployment evidence.</summary>
+public sealed record IngressReconciliationResult(IngressReconciliationOutcome Outcome, IngressDeploymentStatus Status);
+
+/// <summary>Serializes explicit and automatic deployments to one exclusively managed provider.</summary>
 /// <remarks>An optional journal preserves deployment evidence across restarts. A successful observation is not a continuous health guarantee.</remarks>
 public sealed class IngressDeploymentCoordinator
 {
@@ -41,6 +54,7 @@ public sealed class IngressDeploymentCoordinator
     private readonly IIngressDeploymentJournal? _journal;
     private readonly string? _journalScope;
     private string? _desiredFingerprint;
+    private JsonObject? _lastObservedNative;
     private IngressDeploymentStatus _status = new(null, null, IngressDeploymentPhase.NotStarted, DateTimeOffset.UtcNow);
 
     public IngressDeploymentCoordinator(IIngressCompiler compiler, IIngressDeploymentTarget target,
@@ -107,68 +121,123 @@ public sealed class IngressDeploymentCoordinator
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            var native = _compiler.Compile(configuration);
-            var fingerprint = Fingerprint(native);
-            var previous = Status;
-            if (assignRevision)
-            {
-                if (previous.DesiredRevision is long existing && _desiredFingerprint == fingerprint)
-                {
-                    configuration = configuration with { Revision = existing };
-                    // Re-observe before skipping a write, including on process restart.
-                    var observed = await ObserveOnceAsync(native, configuration.Revision, previous.LastObservedRevision, fingerprint, cancellationToken);
-                    if (observed.Phase == IngressDeploymentPhase.Observed)
-                    {
-                        return observed;
-                    }
-                }
-                else
-                {
-                    configuration = configuration with { Revision = checked((previous.DesiredRevision ?? 0) + 1) };
-                }
-            }
-
-            if (previous.DesiredRevision is long desired &&
-                (configuration.Revision < desired || (configuration.Revision == desired && _desiredFingerprint != fingerprint)))
-            {
-                throw new InvalidOperationException("Stale revision or different configuration with the same revision.");
-            }
-
-            cancellationToken.ThrowIfCancellationRequested();
-            // Persist intent before touching the external provider.
-            SaveStatus(configuration.Revision, previous.LastObservedRevision, IngressDeploymentPhase.Delivering, fingerprint);
-            try
-            {
-                await _target.DeliverAsync((JsonObject)native.DeepClone(), cancellationToken);
-                SaveStatus(configuration.Revision, previous.LastObservedRevision, IngressDeploymentPhase.AwaitingObservation, fingerprint);
-
-                using var observation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                observation.CancelAfter(_observationTimeout);
-                try
-                {
-                    while (!await _target.IsObservedAsync((JsonObject)native.DeepClone(), observation.Token))
-                    {
-                        await Task.Delay(_pollInterval, observation.Token);
-                    }
-                    observation.Token.ThrowIfCancellationRequested();
-                    SaveStatus(configuration.Revision, configuration.Revision, IngressDeploymentPhase.Observed, fingerprint);
-                }
-                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && observation.IsCancellationRequested)
-                {
-                    SaveStatus(configuration.Revision, previous.LastObservedRevision, IngressDeploymentPhase.Unverified, fingerprint);
-                }
-                return Status;
-            }
-            catch
-            {
-                // A failed or cancelled write can have reached the provider. Do not claim rollback.
-                MarkUnverified(configuration.Revision, previous.LastObservedRevision, fingerprint);
-                throw;
-            }
+            return await DeployUnderGateAsync(configuration, assignRevision, cancellationToken);
         }
         finally
         {
             _gate.Release();
+        }
+    }
+
+    /// <summary>Reconciles only previously authorized, exclusively owned infrastructure.</summary>
+    /// <remarks>Never bootstraps or repairs drift automatically. Changed content needs a verified previous configuration.</remarks>
+    public async Task<IngressReconciliationResult> ReconcileDesiredAsync(IngressConfiguration configuration, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentOutOfRangeException.ThrowIfNegative(configuration.Revision);
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            var native = _compiler.Compile(configuration);
+            var fingerprint = Fingerprint(native);
+            var previous = Status;
+            if (previous.DesiredRevision is not long revision)
+            {
+                return new(IngressReconciliationOutcome.ManualSynchronizationRequired, previous);
+            }
+
+            if (_desiredFingerprint == fingerprint)
+            {
+                var current = await ObserveOnceAsync(native, revision, previous.LastObservedRevision, fingerprint, cancellationToken);
+                return new(current.Phase == IngressDeploymentPhase.Observed
+                    ? IngressReconciliationOutcome.Observed : IngressReconciliationOutcome.DriftDetected, current);
+            }
+
+            // After a restart, changed content cannot prove the previously deployed configuration from a hash alone.
+            // A failed deployment also invalidates the cached baseline if its fingerprint no longer matches intent.
+            if (_lastObservedNative is not { } baseline || _desiredFingerprint is not { } baselineFingerprint ||
+                Fingerprint(baseline) != baselineFingerprint)
+            {
+                return new(IngressReconciliationOutcome.ManualSynchronizationRequired, previous);
+            }
+
+            var verified = await ObserveOnceAsync(baseline, revision, previous.LastObservedRevision, baselineFingerprint, cancellationToken);
+            if (verified.Phase != IngressDeploymentPhase.Observed)
+            {
+                return new(IngressReconciliationOutcome.DriftDetected, verified);
+            }
+
+            var result = await DeployUnderGateAsync(configuration, true, cancellationToken);
+            return new(result.Phase == IngressDeploymentPhase.Observed
+                ? IngressReconciliationOutcome.Applied : IngressReconciliationOutcome.Unverified, result);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async Task<IngressDeploymentStatus> DeployUnderGateAsync(IngressConfiguration configuration, bool assignRevision,
+        CancellationToken cancellationToken)
+    {
+        var native = _compiler.Compile(configuration);
+        var fingerprint = Fingerprint(native);
+        var previous = Status;
+        if (assignRevision)
+        {
+            if (previous.DesiredRevision is long existing && _desiredFingerprint == fingerprint)
+            {
+                configuration = configuration with { Revision = existing };
+                // Re-observe before skipping a write, including on process restart.
+                var observed = await ObserveOnceAsync(native, configuration.Revision, previous.LastObservedRevision, fingerprint, cancellationToken);
+                if (observed.Phase == IngressDeploymentPhase.Observed)
+                {
+                    return observed;
+                }
+            }
+            else
+            {
+                configuration = configuration with { Revision = checked((previous.DesiredRevision ?? 0) + 1) };
+            }
+        }
+
+        if (previous.DesiredRevision is long desired &&
+            (configuration.Revision < desired || (configuration.Revision == desired && _desiredFingerprint != fingerprint)))
+        {
+            throw new InvalidOperationException("Stale revision or different configuration with the same revision.");
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        // Persist intent before touching the external provider.
+        SaveStatus(configuration.Revision, previous.LastObservedRevision, IngressDeploymentPhase.Delivering, fingerprint);
+        try
+        {
+            await _target.DeliverAsync((JsonObject)native.DeepClone(), cancellationToken);
+            SaveStatus(configuration.Revision, previous.LastObservedRevision, IngressDeploymentPhase.AwaitingObservation, fingerprint);
+
+            using var observation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            observation.CancelAfter(_observationTimeout);
+            try
+            {
+                while (!await _target.IsObservedAsync((JsonObject)native.DeepClone(), observation.Token))
+                {
+                    await Task.Delay(_pollInterval, observation.Token);
+                }
+                observation.Token.ThrowIfCancellationRequested();
+                SaveStatus(configuration.Revision, configuration.Revision, IngressDeploymentPhase.Observed, fingerprint);
+                _lastObservedNative = (JsonObject)native.DeepClone();
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && observation.IsCancellationRequested)
+            {
+                SaveStatus(configuration.Revision, previous.LastObservedRevision, IngressDeploymentPhase.Unverified, fingerprint);
+            }
+            return Status;
+        }
+        catch
+        {
+            // A failed or cancelled write can have reached the provider. Do not claim rollback.
+            MarkUnverified(configuration.Revision, previous.LastObservedRevision, fingerprint);
+            throw;
         }
     }
 
@@ -206,6 +275,10 @@ public sealed class IngressDeploymentCoordinator
             observation.Token.ThrowIfCancellationRequested();
             SaveStatus(revision, matched ? revision : previouslyObserved,
                 matched ? IngressDeploymentPhase.Observed : IngressDeploymentPhase.Unverified, fingerprint);
+            if (matched)
+            {
+                _lastObservedNative = (JsonObject)native.DeepClone();
+            }
             return Status;
         }
         catch

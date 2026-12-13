@@ -160,3 +160,7 @@ curl -ksS --resolve native.dev.localhost:17443:127.0.0.1 https://native.dev.loca
 ```
 
 The fixture's dedicated proxy listener rejects every path except the GET sample endpoint. Native Caddy starts with a private bootstrap API and obtains an internal certificate after synchronization; it does not install its CA into the host trust store. Traefik uses its default self-signed certificate. The last curl command intentionally skips certificate verification only for the disposable development fixture. This scenario uses explicit synchronization, not automatic publication; no existing Wafish route is converted into direct native routing. Integrated execution and port binding still require live verification.
+
+### Optional automatic reconciliation
+
+Set `Ingress__AutomaticReconciliation=true` for the integrated development profile to opt into the worker. First use the Native ingress workspace or the synchronization API to approve the initial configuration. The worker checks every five seconds when healthy; blocked or failed checks back off for 30 seconds. It applies changed hostname configuration only after observing the previous known native configuration. It never bootstraps an unapproved provider or overwrites detected drift automatically. After restart, a matching persisted fingerprint may be re-observed; changed intent without the previous baseline requires manual synchronization. This feature assumes one writer and a dedicated provider, not shared infrastructure. Wafish runtime policies still apply to every projected hostname.

@@ -89,6 +89,8 @@ internal static class IntegratedIngressResources
             .WithEnvironment("Gateway__Storage__Sqlite__ConnectionString", $"Data Source={Path.Combine(directory, "gateway.db")}")
             .WithEnvironment("Sample__NativeIngress__Provider", provider)
             .WithEnvironment("Sample__NativeIngress__DedicatedInstance", "true")
+            .WithEnvironment("Sample__NativeIngress__AutomaticReconciliation",
+                builder.Configuration.GetValue<bool>("Ingress:AutomaticReconciliation") ? "true" : "false")
             .WithEnvironment("Sample__NativeIngress__AdminUrl", "http://127.0.0.1:" + adminPort.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/")
             .WithEnvironment("Sample__NativeIngress__ProxyOrigin", "http://127.0.0.1:" + proxyPort.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/")
             .WithEnvironment("Sample__NativeIngress__HttpsPort", httpsPort.ToString(System.Globalization.CultureInfo.InvariantCulture))

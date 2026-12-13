@@ -224,6 +224,45 @@ finally
 {
     stateDirectory.Delete(recursive: true);
 }
+foreach (IIngressCompiler compiler in new IIngressCompiler[] { caddy, traefik })
+{
+    var automaticTarget = new FixtureDeploymentTarget(compiler.Name);
+    var automatic = new IngressDeploymentCoordinator(compiler, automaticTarget);
+    var next = config with { Revision = 2, Routes = [] };
+    Require((await automatic.ReconcileDesiredAsync(config)).Outcome == IngressReconciliationOutcome.ManualSynchronizationRequired &&
+        automaticTarget.Deliveries == 0, "Automatic: never bootstrap");
+    await automatic.SynchronizeDesiredAsync(config);
+    Require((await automatic.ReconcileDesiredAsync(config)).Outcome == IngressReconciliationOutcome.Observed &&
+        automaticTarget.Deliveries == 1, "Automatic: unchanged configuration not rewritten");
+    automaticTarget.Observe = false;
+    Require((await automatic.ReconcileDesiredAsync(next)).Outcome == IngressReconciliationOutcome.DriftDetected &&
+        automaticTarget.Deliveries == 1, "Automatic: changed intent cannot overwrite drift");
+    Require((await automatic.ReconcileDesiredAsync(config)).Outcome == IngressReconciliationOutcome.DriftDetected &&
+        automaticTarget.Deliveries == 1, "Automatic: unchanged intent cannot repair drift");
+    automaticTarget.Observe = true;
+    Require((await automatic.ReconcileDesiredAsync(next)).Outcome == IngressReconciliationOutcome.Applied &&
+        automaticTarget.Deliveries == 2, "Automatic: verified baseline permits changed intent");
+}
+var automaticDirectory = Directory.CreateTempSubdirectory();
+try
+{
+    var automaticJournal = new FileIngressDeploymentJournal(Path.Combine(automaticDirectory.FullName, "state.json"));
+    var automaticTarget = new FixtureDeploymentTarget("Caddy");
+    var firstProcess = new IngressDeploymentCoordinator(caddy, automaticTarget, journal: automaticJournal, journalScope: "automatic");
+    await firstProcess.SynchronizeDesiredAsync(config);
+    var newProcess = new IngressDeploymentCoordinator(caddy, automaticTarget, journal: automaticJournal, journalScope: "automatic");
+    var next = config with { Routes = [] };
+    Require((await newProcess.ReconcileDesiredAsync(next)).Outcome == IngressReconciliationOutcome.ManualSynchronizationRequired &&
+        automaticTarget.Deliveries == 1, "Automatic: changed intent after restart requires manual approval without baseline");
+    Require((await newProcess.ReconcileDesiredAsync(config)).Outcome == IngressReconciliationOutcome.Observed,
+        "Automatic: matching persisted fingerprint restores baseline by observation");
+    Require((await newProcess.ReconcileDesiredAsync(next)).Outcome == IngressReconciliationOutcome.Applied &&
+        automaticTarget.Deliveries == 2, "Automatic: verified restored baseline allows next change");
+}
+finally
+{
+    automaticDirectory.Delete(recursive: true);
+}
 Console.WriteLine("Ingress compiler and deployment regression checks passed.");
 
 static void Require(bool condition, string message)
