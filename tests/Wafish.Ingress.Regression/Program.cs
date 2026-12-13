@@ -130,10 +130,10 @@ catch (IngressSnapshotConflictException)
 {
     Require(bridgeTarget.Deliveries == 0, "Synchronizer: stale snapshot not delivered");
 }
-Require((await synchronizer.SynchronizeAsync(12)).LastObservedRevision == 12, "Synchronizer: active snapshot deployed");
+Require((await synchronizer.SynchronizeAsync(12)).LastObservedRevision == 1, "Synchronizer: active snapshot deployed");
 publisher.Current = snapshot with { Version = 13, Routes = [] };
 Require(synchronizer.Preview().Routes.Count == 0, "Synchronizer: deleted hosts removed");
-Require((await synchronizer.SynchronizeAsync(13)).LastObservedRevision == 13, "Synchronizer: deletion deployed");
+Require((await synchronizer.SynchronizeAsync(13)).LastObservedRevision == 2, "Synchronizer: deletion deployed");
 
 var deployment = new DeploymentOptions
 {
@@ -185,6 +185,23 @@ try
     catch (InvalidDataException)
     {
     }
+
+    var sequenceJournal = new FileIngressDeploymentJournal(Path.Combine(stateDirectory.FullName, "sequence.json"));
+    var sequenceTarget = new FixtureDeploymentTarget("Caddy");
+    var sequencePublisher = new FixtureSnapshotPublisher { Current = snapshot };
+    var sequence = new GatewayIngressSynchronizer(sequencePublisher,
+        new IngressDeploymentCoordinator(caddy, sequenceTarget, journal: sequenceJournal, journalScope: "sequence"),
+        ["site.dev.localhost"], origin);
+    Require((await sequence.SynchronizeAsync(12)).LastObservedRevision == 1, "Sequence: first deployment");
+    sequencePublisher.Current = snapshot with { Version = 1 };
+    var afterRestart = new GatewayIngressSynchronizer(sequencePublisher,
+        new IngressDeploymentCoordinator(caddy, sequenceTarget, journal: sequenceJournal, journalScope: "sequence"),
+        ["site.dev.localhost"], origin);
+    Require((await afterRestart.SynchronizeAsync(1)).LastObservedRevision == 1 && sequenceTarget.Deliveries == 1,
+        "Sequence: reset snapshot version and identical content do not trigger reload");
+    sequencePublisher.Current = snapshot with { Version = 2, Routes = [] };
+    Require((await afterRestart.SynchronizeAsync(2)).LastObservedRevision == 2 && sequenceTarget.Deliveries == 2,
+        "Sequence: changed content allocates next native deployment revision");
 
     var failingJournal = new FixtureFailingJournal();
     var blockedTarget = new FixtureDeploymentTarget("Caddy");

@@ -89,7 +89,15 @@ public sealed class IngressDeploymentCoordinator
     public IngressDeploymentStatus Status => Volatile.Read(ref _status);
 
     /// <summary>Validates, delivers and observes one revision. Invalid or stale input never reaches the provider.</summary>
-    public async Task<IngressDeploymentStatus> DeployAsync(IngressConfiguration configuration, CancellationToken cancellationToken = default)
+    public Task<IngressDeploymentStatus> DeployAsync(IngressConfiguration configuration, CancellationToken cancellationToken = default) =>
+        DeployCoreAsync(configuration, false, cancellationToken);
+
+    /// <summary>Synchronizes desired content using an independent, monotonic deployment sequence.</summary>
+    /// <remarks>Use one revision mode per coordinator and journal scope. The compiler must not encode the input revision into native content.</remarks>
+    public Task<IngressDeploymentStatus> SynchronizeDesiredAsync(IngressConfiguration configuration, CancellationToken cancellationToken = default) =>
+        DeployCoreAsync(configuration, true, cancellationToken);
+
+    private async Task<IngressDeploymentStatus> DeployCoreAsync(IngressConfiguration configuration, bool assignRevision, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentOutOfRangeException.ThrowIfNegative(configuration.Revision);
@@ -99,6 +107,24 @@ public sealed class IngressDeploymentCoordinator
             var native = _compiler.Compile(configuration);
             var fingerprint = Fingerprint(native);
             var previous = Status;
+            if (assignRevision)
+            {
+                if (previous.DesiredRevision is long existing && _desiredFingerprint == fingerprint)
+                {
+                    configuration = configuration with { Revision = existing };
+                    // Re-observe before skipping a write, including on process restart.
+                    var observed = await ObserveOnceAsync(native, configuration.Revision, previous.LastObservedRevision, fingerprint, cancellationToken);
+                    if (observed.Phase == IngressDeploymentPhase.Observed)
+                    {
+                        return observed;
+                    }
+                }
+                else
+                {
+                    configuration = configuration with { Revision = checked((previous.DesiredRevision ?? 0) + 1) };
+                }
+            }
+
             if (previous.DesiredRevision is long desired &&
                 (configuration.Revision < desired || (configuration.Revision == desired && _desiredFingerprint != fingerprint)))
             {
@@ -158,25 +184,31 @@ public sealed class IngressDeploymentCoordinator
                 throw new InvalidOperationException("Recheck requires the exact previously attempted revision and configuration.");
             }
 
-            try
-            {
-                using var observation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                observation.CancelAfter(_observationTimeout);
-                var matched = await _target.IsObservedAsync(native, observation.Token);
-                observation.Token.ThrowIfCancellationRequested();
-                SaveStatus(configuration.Revision, matched ? configuration.Revision : previous.LastObservedRevision,
-                    matched ? IngressDeploymentPhase.Observed : IngressDeploymentPhase.Unverified, fingerprint);
-                return Status;
-            }
-            catch
-            {
-                MarkUnverified(configuration.Revision, previous.LastObservedRevision, fingerprint);
-                throw;
-            }
+            return await ObserveOnceAsync(native, configuration.Revision, previous.LastObservedRevision, fingerprint, cancellationToken);
         }
         finally
         {
             _gate.Release();
+        }
+    }
+
+    private async Task<IngressDeploymentStatus> ObserveOnceAsync(JsonObject native, long revision, long? previouslyObserved,
+        string fingerprint, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var observation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            observation.CancelAfter(_observationTimeout);
+            var matched = await _target.IsObservedAsync((JsonObject)native.DeepClone(), observation.Token);
+            observation.Token.ThrowIfCancellationRequested();
+            SaveStatus(revision, matched ? revision : previouslyObserved,
+                matched ? IngressDeploymentPhase.Observed : IngressDeploymentPhase.Unverified, fingerprint);
+            return Status;
+        }
+        catch
+        {
+            MarkUnverified(revision, previouslyObserved, fingerprint);
+            throw;
         }
     }
 

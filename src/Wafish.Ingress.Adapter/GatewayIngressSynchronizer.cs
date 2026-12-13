@@ -36,7 +36,7 @@ public sealed class GatewayIngressSynchronizer
     /// <summary>The origin supplied by the trusted host configuration.</summary>
     public Uri ProxyOrigin => _proxyOrigin;
 
-    /// <summary>The last deployment observation, which can lag behind the current snapshot.</summary>
+    /// <summary>The last native deployment observation. Its sequence is independent of the gateway snapshot version.</summary>
     public IngressDeploymentStatus Status => _coordinator.Status;
 
     /// <summary>Returns the current desired configuration without side effects.</summary>
@@ -61,7 +61,7 @@ public sealed class GatewayIngressSynchronizer
             }
 
             var configuration = GatewayIngressPreview.Project(snapshot, _approvedHosts, _proxyOrigin);
-            var result = await _coordinator.DeployAsync(configuration, cancellationToken);
+            var result = await _coordinator.SynchronizeDesiredAsync(configuration, cancellationToken);
 
             // The provider may have accepted the old revision while a new one was published.
             // Report the conflict; do not pretend to undo a completed external deployment.

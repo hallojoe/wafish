@@ -1,0 +1,31 @@
+# Native ingress implementation status
+
+Branch: feature/native-ingress-providers. Draft [PR #97](https://github.com/hallojoe/wafish/pull/97). Status recorded 2026-12-13.
+
+## Goal
+
+Wafish owns configuration and orchestration. Caddy and Traefik are equal native execution targets for ingress functions; preserve existing YARP installations and never bypass Wafish security implicitly.
+
+## Evidence
+
+- 18723af: portable model, compilers and deployment writers.
+- 4d5ea76: snapshot preview adapter and Aspire smoke profile.
+- 4c33ab3: deployment coordinator and provider observations.
+- 00eb3f7 and ed585ed: regression runner and live Docker acceptance checks in PR CI.
+- b81adfa: explicit snapshot synchronization and protected administration bridge.
+- 044d2aa: optional persistent deployment journal and read-only recheck. Both application and website checks passed ([CI run](https://github.com/hallojoe/wafish/actions/runs/49163681371)).
+- This change: independent native deployment sequence; identical configuration re-observed before writing; restart regression coverage. CI pending at time of record.
+
+## Open work (in dependency order)
+
+- Wire explicit provider registration into SampleGateway, preserving default YARP behavior.
+- Add an isolated Aspire scenario that exercises the actual Wafish administration and proxy listener, not only disposable native fixtures.
+- Define production configuration ownership, private management endpoint permissions, trusted forwarded headers and TLS/certificate lifecycle.
+- Implement automatic reconciliation only with explicit enablement, durable state, retry/backoff, audit and drift policy.
+- Surface provider, desired configuration, deployment state, preview and explicit synchronization in React UI.
+- Define direct-route ownership and transition semantics. Never publish direct routes from arbitrary YARP configuration; unsupported matches, transforms, plugins, global policies and security changes must fail closed. Native direct routing currently works only for standalone fixture configuration.
+- Add cross-provider coverage for protected routes, restart, drift, failure and rollback, then review and verify before merge or release.
+
+## Current limitations
+
+The adapter deliberately forwards all approved existing gateway hostnames through Wafish. Native deployment is explicit, not automatic. The API requires a separate loopback proxy listener; the sample does not yet register it by default. Persistent journal is opt-in and single-writer. The latest status is not a continuous traffic health guarantee. Existing YARP runtime is untouched.
