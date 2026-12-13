@@ -64,7 +64,51 @@ foreach (IIngressCompiler compiler in new IIngressCompiler[] { caddy, traefik })
 Require(GatewayIngressPreview.Project(snapshot with { Routes = [] }, ["site.dev.localhost"], origin).Routes.Count == 0, "Projection: deleted host omitted");
 Reject(() => GatewayIngressPreview.Project(snapshot, ["*.dev.localhost"], origin));
 Reject(() => GatewayIngressPreview.Project(snapshot, [], new Uri("https://wafish-proxy")));
-Console.WriteLine("Ingress compiler regression checks passed.");
+var raw = new JsonObject
+{
+    ["routers"] = new JsonObject { ["wafish-website@file"] = traefikConfig["http"]!["routers"]!["wafish-website"]!.DeepClone() },
+    ["services"] = new JsonObject { ["wafish-website@file"] = traefikConfig["http"]!["services"]!["wafish-website"]!.DeepClone() }
+};
+raw["routers"]!["wafish-website@file"]!["status"] = "enabled";
+raw["services"]!["wafish-website@file"]!["status"] = "enabled";
+Require(TraefikDeploymentTarget.Matches(traefikConfig, raw), "Traefik: observed matching router and service");
+raw["routers"]!["wafish-website@file"]!["status"] = "disabled";
+Require(!TraefikDeploymentTarget.Matches(traefikConfig, raw), "Traefik: disabled router not verified");
+raw["routers"]!["wafish-website@file"]!["status"] = "enabled";
+Require(!TraefikDeploymentTarget.Matches(traefik.Compile(config with { Routes = [] }), raw), "Traefik: stale route not verified");
+
+var target = new FixtureDeploymentTarget("Caddy");
+var coordinator = new IngressDeploymentCoordinator(caddy, target, TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(5));
+var firstStatus = await coordinator.DeployAsync(config);
+Require(firstStatus.Phase == IngressDeploymentPhase.Observed && firstStatus.LastObservedRevision == 1, "Coordinator: observed revision");
+target.Observe = false;
+var secondStatus = await coordinator.DeployAsync(config with { Revision = 2 });
+Require(secondStatus.Phase == IngressDeploymentPhase.Unverified && secondStatus.DesiredRevision == 2 &&
+    secondStatus.LastObservedRevision == 1, "Coordinator: delivery alone does not advance observation");
+try
+{
+    await coordinator.DeployAsync(config);
+    throw new Exception("Stale revision accepted.");
+}
+catch (InvalidOperationException)
+{
+    Require(target.Deliveries == 2, "Coordinator: stale revision not delivered");
+}
+target.Observe = true;
+var retry = await coordinator.DeployAsync(config with { Revision = 2 });
+Require(retry.Phase == IngressDeploymentPhase.Observed && retry.LastObservedRevision == 2, "Coordinator: retry same revision");
+target.FailDelivery = true;
+try
+{
+    await coordinator.DeployAsync(config with { Revision = 3 });
+    throw new Exception("Delivery failure not propagated.");
+}
+catch (IOException)
+{
+    Require(coordinator.Status.Phase == IngressDeploymentPhase.Unverified && coordinator.Status.LastObservedRevision == 2,
+        "Coordinator: failed write does not assert rollback or advance observation");
+}
+Console.WriteLine("Ingress compiler and deployment regression checks passed.");
 
 static void Require(bool condition, string message)
 {
@@ -85,4 +129,25 @@ static void Reject(Action action)
         return;
     }
     throw new InvalidOperationException("Invalid configuration was accepted.");
+}
+
+sealed class FixtureDeploymentTarget(string name) : IIngressDeploymentTarget
+{
+    public string Name => name;
+    public bool Observe { get; set; } = true;
+    public bool FailDelivery { get; set; }
+    public int Deliveries { get; private set; }
+
+    public Task DeliverAsync(JsonObject configuration, CancellationToken cancellationToken)
+    {
+        Deliveries++;
+        if (FailDelivery)
+        {
+            throw new IOException("Fixture write failure");
+        }
+        return Task.CompletedTask;
+    }
+
+    public Task<bool> IsObservedAsync(JsonObject configuration, CancellationToken cancellationToken) =>
+        Task.FromResult(Observe);
 }

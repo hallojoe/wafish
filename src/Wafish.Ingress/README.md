@@ -19,3 +19,7 @@ From the repository root, using the SDK selected by global.json:
 Next: introduce a fail-closed adapter at the existing snapshot publication boundary; preserve YARP by default; model route execution ownership explicitly; implement provider status/reconciliation; add both Aspire resources and common live tests before enabling production routes.
 
 An opt-in Aspire IngressSmoke profile now supplies isolated native proxy fixtures. The separate [adapter](../Wafish.Ingress.Adapter/README.md) provides a read-only projection of active Wafish hosts to a Wafish proxy origin. Neither enables external deployment of live Wafish configuration.
+
+## Explicit deployment coordinator
+
+The coordinator serializes writes to one selected provider and keeps desired revision separate from the last revision observed. Caddy reads the running JSON configuration; Traefik checks managed router and service names, enabled state and core settings via its private rawdata API. A timeout or failed write is unverified, not proof of rollback. Retrying an identical revision is allowed; stale revisions and changed contents at the same revision are rejected in-process. The API clients must target explicitly dedicated private management endpoints. This is not a proof of end-to-end traffic, certificate health, or equivalent policy semantics. Status and revision checks are process-local until durable reconciliation is implemented. No automatic Wafish publication or direct routing is enabled.
