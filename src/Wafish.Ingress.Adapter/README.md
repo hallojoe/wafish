@@ -7,3 +7,5 @@ The preview does not apply configuration, mutate snapshots, expose an administra
 Run the shared regression executable from the repository root:
 
     dotnet run --project tests/Wafish.Ingress.Regression -c Release
+
+GatewayIngressSynchronizer adds explicit, revision-bound deployment to the existing coordinator. Preview remains side-effect-free. It reports a snapshot conflict if the active configuration changes while an external deployment is in flight; this does not assert rollback. The optional [administration bridge](../Wafish.Ingress.Administration/README.md) restricts the initial supported topology to a dedicated loopback proxy endpoint.

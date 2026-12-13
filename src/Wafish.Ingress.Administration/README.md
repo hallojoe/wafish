@@ -1,0 +1,15 @@
+# Wafish.Ingress.Administration (prototype)
+
+An explicitly mapped ASP.NET Core administration surface for the native ingress adapter. Not automatically registered by AddWafish or MapWafishAdministration, and not a public NuGet package.
+
+A trusted host registers one singleton GatewayIngressSynchronizer with its chosen compiler, deployment target, approved exact hosts and proxy origin. Call MapWafishIngressAdministration on the administration pipeline only. The current integration requires explicit Split deployment mode with built-in middleware, a dedicated 127.0.0.1 HTTP Proxy endpoint, a different Admin or Dashboard endpoint, and enabled dashboard authentication.
+
+Endpoints under the existing dashboard prefix:
+
+- GET /api/ingress/status (Read)
+- GET /api/ingress/preview (Read)
+- POST /api/ingress/synchronize/{revision} (ConfigurationWrite and CredentialManagement)
+
+Synchronization is revision-bound and audited. An observed result is provider-configuration evidence, not proof of traffic health or rollback. The caller cannot supply provider addresses, raw native configuration, or arbitrary destinations. The preview always points approved hosts back through Wafish, never directly to application clusters. Configure forwarded headers, trusted proxies, TLS and external endpoint reachability before production use.
+
+This API is not yet wired into SampleGateway, the React UI, or automatic configuration reconciliation. The local smoke profile still uses disposable fixtures. Direct routing of existing gateway routes remains intentionally disabled until the security ownership and activation model is implemented.

@@ -1,6 +1,8 @@
 using System.Text.Json.Nodes;
 using Wafish.Ingress;
 using Wafish.Ingress.Adapter;
+using Wafish.Ingress.Administration;
+using Wafish.Dashboard.Infrastructure.Deployment;
 using Wafish.Services;
 using Yarp.ReverseProxy.Configuration;
 
@@ -114,6 +116,40 @@ catch (IOException)
     Require(coordinator.Status.Phase == IngressDeploymentPhase.Unverified && coordinator.Status.LastObservedRevision == 2,
         "Coordinator: failed write does not assert rollback or advance observation");
 }
+var publisher = new FixtureSnapshotPublisher { Current = snapshot };
+var bridgeTarget = new FixtureDeploymentTarget("Caddy");
+var bridgeCoordinator = new IngressDeploymentCoordinator(caddy, bridgeTarget);
+var synchronizer = new GatewayIngressSynchronizer(publisher, bridgeCoordinator, ["site.dev.localhost"], origin);
+Require(synchronizer.Preview().Revision == 12 && bridgeTarget.Deliveries == 0, "Synchronizer: preview does not deploy");
+try
+{
+    await synchronizer.SynchronizeAsync(11);
+    throw new Exception("Stale snapshot accepted.");
+}
+catch (IngressSnapshotConflictException)
+{
+    Require(bridgeTarget.Deliveries == 0, "Synchronizer: stale snapshot not delivered");
+}
+Require((await synchronizer.SynchronizeAsync(12)).LastObservedRevision == 12, "Synchronizer: active snapshot deployed");
+publisher.Current = snapshot with { Version = 13, Routes = [] };
+Require(synchronizer.Preview().Routes.Count == 0, "Synchronizer: deleted hosts removed");
+Require((await synchronizer.SynchronizeAsync(13)).LastObservedRevision == 13, "Synchronizer: deletion deployed");
+
+var deployment = new DeploymentOptions
+{
+    Mode = DeploymentMode.Split,
+    ResolvedEndpoints =
+    [
+        new EndpointRoleMap { Port = 8080, IpAddress = "127.0.0.1", Role = "Proxy" },
+        new EndpointRoleMap { Port = 8081, IpAddress = "127.0.0.1", Role = "Dashboard" }
+    ]
+};
+var loopback = new Uri("http://127.0.0.1:8080");
+Require(IngressAdministrationEndpoints.HasDedicatedLoopbackProxy(deployment, loopback, 8081), "Administration: split listener allowed");
+Require(!IngressAdministrationEndpoints.HasDedicatedLoopbackProxy(deployment, loopback, 8080), "Administration: shared listener denied");
+Require(!IngressAdministrationEndpoints.HasDedicatedLoopbackProxy(deployment, origin, 8081), "Administration: arbitrary origin denied");
+deployment.Mode = DeploymentMode.AllInOne;
+Require(!IngressAdministrationEndpoints.HasDedicatedLoopbackProxy(deployment, loopback, 8081), "Administration: all-in-one denied");
 Console.WriteLine("Ingress compiler and deployment regression checks passed.");
 
 static void Require(bool condition, string message)
@@ -156,4 +192,15 @@ sealed class FixtureDeploymentTarget(string name) : IIngressDeploymentTarget
 
     public Task<bool> IsObservedAsync(JsonObject configuration, CancellationToken cancellationToken) =>
         Task.FromResult(Observe);
+}
+
+sealed class FixtureSnapshotPublisher : IGatewaySnapshotPublisher
+{
+    public GatewaySnapshot Current { get; set; } = GatewaySnapshot.Empty;
+
+    public GatewaySnapshot Publish(GatewaySnapshot snapshot)
+    {
+        Current = snapshot;
+        return snapshot;
+    }
 }
