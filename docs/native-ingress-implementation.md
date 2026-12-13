@@ -29,3 +29,7 @@ Wafish owns configuration and orchestration. Caddy and Traefik are equal native 
 ## Current limitations
 
 The adapter deliberately forwards all approved existing gateway hostnames through Wafish. Native deployment is explicit, not automatic. The API requires a separate loopback proxy listener; the sample does not yet register it by default. Persistent journal is opt-in and single-writer. The latest status is not a continuous traffic health guarantee. Existing YARP runtime is untouched.
+
+## Integrated sample increment
+
+The next commit adds an opt-in development-only SampleGateway composition and IngressGateway Aspire profile for either local native executable. It preserves the proxy-only loopback boundary, uses generated administration credentials and separate topology state, and exposes only the sample GET endpoint through the native proxy. Caddy supports a high-port loopback listener without modifying system trust. Container-based IngressSmoke remains available. Build and live integrated profile verification are pending; production deployment and direct route ownership remain open.

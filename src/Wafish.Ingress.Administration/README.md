@@ -12,6 +12,6 @@ Endpoints under the existing dashboard prefix:
 
 Synchronization is revision-bound and audited. An observed result is provider-configuration evidence, not proof of traffic health or rollback. The caller cannot supply provider addresses, raw native configuration, or arbitrary destinations. The preview always points approved hosts back through Wafish, never directly to application clusters. Configure forwarded headers, trusted proxies, TLS and external endpoint reachability before production use.
 
-This API is not yet wired into SampleGateway, the React UI, or automatic configuration reconciliation. The local smoke profile still uses disposable fixtures. Direct routing of existing gateway routes remains intentionally disabled until the security ownership and activation model is implemented.
+This API is explicitly wired into the development-only IngressGateway SampleGateway profile. React UI and automatic configuration reconciliation remain open. The local smoke profile still uses disposable fixtures. Direct routing of existing gateway routes remains intentionally disabled until the security ownership and activation model is implemented.
 
 The synchronization URL revision is the current gateway snapshot version. Returned desired and observed revisions are independent native deployment sequence numbers. Refresh the preview after a gateway restart. The current API is explicit and does not automatically redeploy on configuration publication.

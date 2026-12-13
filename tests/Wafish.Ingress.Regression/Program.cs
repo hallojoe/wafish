@@ -31,6 +31,10 @@ foreach (IIngressCompiler compiler in new IIngressCompiler[] { caddy, traefik })
 var caddyConfig = caddy.Compile(config);
 var upstreams = caddyConfig["apps"]!["http"]!["servers"]!["wafish"]!["routes"]![0]!["handle"]![0]!["upstreams"]!;
 Require(upstreams[1]!["dial"]!.GetValue<string>() == "backend-two:80", "Caddy: explicit default port");
+var localCaddy = new CaddyIngressCompiler("127.0.0.1:17019", internalTls: true, httpsPort: 17443, loopbackOnly: true).Compile(config);
+Require(localCaddy["apps"]!["http"]!["https_port"]!.GetValue<int>() == 17443, "Caddy: custom HTTPS port");
+Require(localCaddy["apps"]!["http"]!["servers"]!["wafish"]!["listen"]![0]!.GetValue<string>() == "127.0.0.1:17443", "Caddy: loopback listener");
+Require(!localCaddy["apps"]!["pki"]!["certificate_authorities"]!["local"]!["install_trust"]!.GetValue<bool>(), "Caddy: no system trust mutation");
 var traefikConfig = traefik.Compile(config);
 Require(traefikConfig["http"]!["routers"]!["wafish-website"]!["tls"]!["certResolver"]!.GetValue<string>() == "example", "Traefik: resolver");
 Require(traefikConfig["http"]!["routers"]!["wafish-website"]!["rule"]!.GetValue<string>() == "Host(`site.dev.localhost`)", "Traefik: host rule");

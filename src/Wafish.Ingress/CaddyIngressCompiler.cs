@@ -3,13 +3,17 @@ using System.Text.Json.Nodes;
 namespace Wafish.Ingress;
 
 /// <summary>Compiles a complete configuration for an exclusively Wafish-managed Caddy instance.</summary>
-public sealed class CaddyIngressCompiler(string adminListen = "localhost:2019", bool internalTls = false) : IIngressCompiler
+public sealed class CaddyIngressCompiler(string adminListen = "localhost:2019", bool internalTls = false, int httpsPort = 443, bool loopbackOnly = false) : IIngressCompiler
 {
     public string Name => "Caddy";
 
     public JsonObject Compile(IngressConfiguration configuration)
     {
         IngressValidation.Validate(configuration);
+        if (httpsPort is < 1 or > 65535 || loopbackOnly && (!internalTls || httpsPort < 1024))
+        {
+            throw new ArgumentException("Invalid HTTPS listener settings.");
+        }
         var routes = new JsonArray();
         foreach (var route in configuration.Routes)
         {
@@ -46,10 +50,25 @@ public sealed class CaddyIngressCompiler(string adminListen = "localhost:2019", 
             {
                 ["servers"] = new JsonObject
                 {
-                    ["wafish"] = new JsonObject { ["listen"] = new JsonArray(JsonValue.Create(":443")), ["routes"] = routes }
+                    ["wafish"] = new JsonObject { ["listen"] = new JsonArray(JsonValue.Create($"{(loopbackOnly ? "127.0.0.1" : "")}:{httpsPort}")), ["routes"] = routes }
                 }
             }
         };
+        if (httpsPort != 443)
+        {
+            apps["http"]!["https_port"] = httpsPort;
+        }
+        if (loopbackOnly)
+        {
+            apps["http"]!["servers"]!["wafish"]!["automatic_https"] = new JsonObject { ["disable_redirects"] = true };
+            apps["pki"] = new JsonObject
+            {
+                ["certificate_authorities"] = new JsonObject
+                {
+                    ["local"] = new JsonObject { ["install_trust"] = false }
+                }
+            };
+        }
         if (internalTls && configuration.Routes.Count > 0)
         {
             var subjects = new JsonArray();
