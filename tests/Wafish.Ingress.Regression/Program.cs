@@ -4,6 +4,12 @@ using Wafish.Ingress.Adapter;
 using Wafish.Services;
 using Yarp.ReverseProxy.Configuration;
 
+if (args.Contains("--live", StringComparer.Ordinal))
+{
+    await LiveIngressChecks.RunAsync();
+    return;
+}
+
 var route = new IngressRoute("website", "site.dev.localhost", [new Uri("http://backend-one:5001"), new Uri("http://backend-two")]);
 var config = new IngressConfiguration(1, [route]);
 var caddy = new CaddyIngressCompiler(internalTls: true);
