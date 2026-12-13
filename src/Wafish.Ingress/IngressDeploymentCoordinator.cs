@@ -30,7 +30,7 @@ public sealed record IngressDeploymentStatus(
     DateTimeOffset UpdatedAt);
 
 /// <summary>Serializes explicit deployments to one exclusively managed provider.</summary>
-/// <remarks>State is process-local. A successful observation is not a continuous health guarantee.</remarks>
+/// <remarks>An optional journal preserves deployment evidence across restarts. A successful observation is not a continuous health guarantee.</remarks>
 public sealed class IngressDeploymentCoordinator
 {
     private readonly IIngressCompiler _compiler;
@@ -38,11 +38,14 @@ public sealed class IngressDeploymentCoordinator
     private readonly TimeSpan _observationTimeout;
     private readonly TimeSpan _pollInterval;
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly IIngressDeploymentJournal? _journal;
+    private readonly string? _journalScope;
     private string? _desiredFingerprint;
     private IngressDeploymentStatus _status = new(null, null, IngressDeploymentPhase.NotStarted, DateTimeOffset.UtcNow);
 
     public IngressDeploymentCoordinator(IIngressCompiler compiler, IIngressDeploymentTarget target,
-        TimeSpan? observationTimeout = null, TimeSpan? pollInterval = null)
+        TimeSpan? observationTimeout = null, TimeSpan? pollInterval = null,
+        IIngressDeploymentJournal? journal = null, string? journalScope = null)
     {
         ArgumentNullException.ThrowIfNull(compiler);
         ArgumentNullException.ThrowIfNull(target);
@@ -51,6 +54,12 @@ public sealed class IngressDeploymentCoordinator
             throw new ArgumentException("Compiler and deployment target must belong to the same provider.");
         }
 
+        if (journal is not null && string.IsNullOrWhiteSpace(journalScope))
+        {
+            throw new ArgumentException("A stable deployment scope is required with a journal.", nameof(journalScope));
+        }
+        _journal = journal;
+        _journalScope = journalScope;
         _compiler = compiler;
         _target = target;
         _observationTimeout = observationTimeout ?? TimeSpan.FromSeconds(15);
@@ -58,6 +67,21 @@ public sealed class IngressDeploymentCoordinator
         if (_observationTimeout <= TimeSpan.Zero || _pollInterval <= TimeSpan.Zero)
         {
             throw new ArgumentOutOfRangeException(nameof(observationTimeout), "Observation intervals must be positive.");
+        }
+
+        if (_journal?.Load() is { } saved)
+        {
+            if (saved.Provider != _compiler.Name || saved.Scope != _journalScope ||
+                saved.Status is null || saved.Status.DesiredRevision is not long desired || desired < 0 ||
+                saved.Fingerprint is null || saved.Fingerprint.Length != 64 || !saved.Fingerprint.All(Uri.IsHexDigit) ||
+                saved.Status.LastObservedRevision is long observed && (observed < 0 || observed > desired))
+            {
+                throw new InvalidDataException("Ingress journal belongs to another deployment or contains invalid state.");
+            }
+
+            _desiredFingerprint = saved.Fingerprint;
+            // Last observation is historical after restart, never a current health claim.
+            _status = saved.Status with { Phase = IngressDeploymentPhase.Unverified, UpdatedAt = DateTimeOffset.UtcNow };
         }
     }
 
@@ -73,7 +97,7 @@ public sealed class IngressDeploymentCoordinator
         try
         {
             var native = _compiler.Compile(configuration);
-            var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(native.ToJsonString())));
+            var fingerprint = Fingerprint(native);
             var previous = Status;
             if (previous.DesiredRevision is long desired &&
                 (configuration.Revision < desired || (configuration.Revision == desired && _desiredFingerprint != fingerprint)))
@@ -82,12 +106,12 @@ public sealed class IngressDeploymentCoordinator
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            _desiredFingerprint = fingerprint;
-            SetStatus(configuration.Revision, previous.LastObservedRevision, IngressDeploymentPhase.Delivering);
+            // Persist intent before touching the external provider.
+            SaveStatus(configuration.Revision, previous.LastObservedRevision, IngressDeploymentPhase.Delivering, fingerprint);
             try
             {
                 await _target.DeliverAsync((JsonObject)native.DeepClone(), cancellationToken);
-                SetStatus(configuration.Revision, previous.LastObservedRevision, IngressDeploymentPhase.AwaitingObservation);
+                SaveStatus(configuration.Revision, previous.LastObservedRevision, IngressDeploymentPhase.AwaitingObservation, fingerprint);
 
                 using var observation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 observation.CancelAfter(_observationTimeout);
@@ -98,18 +122,18 @@ public sealed class IngressDeploymentCoordinator
                         await Task.Delay(_pollInterval, observation.Token);
                     }
                     observation.Token.ThrowIfCancellationRequested();
-                    SetStatus(configuration.Revision, configuration.Revision, IngressDeploymentPhase.Observed);
+                    SaveStatus(configuration.Revision, configuration.Revision, IngressDeploymentPhase.Observed, fingerprint);
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && observation.IsCancellationRequested)
                 {
-                    SetStatus(configuration.Revision, previous.LastObservedRevision, IngressDeploymentPhase.Unverified);
+                    SaveStatus(configuration.Revision, previous.LastObservedRevision, IngressDeploymentPhase.Unverified, fingerprint);
                 }
                 return Status;
             }
             catch
             {
                 // A failed or cancelled write can have reached the provider. Do not claim rollback.
-                SetStatus(configuration.Revision, previous.LastObservedRevision, IngressDeploymentPhase.Unverified);
+                MarkUnverified(configuration.Revision, previous.LastObservedRevision, fingerprint);
                 throw;
             }
         }
@@ -119,6 +143,65 @@ public sealed class IngressDeploymentCoordinator
         }
     }
 
-    private void SetStatus(long desired, long? observed, IngressDeploymentPhase phase) =>
-        Volatile.Write(ref _status, new IngressDeploymentStatus(desired, observed, phase, DateTimeOffset.UtcNow));
+    /// <summary>Rechecks a previously attempted revision without writing provider configuration.</summary>
+    public async Task<IngressDeploymentStatus> RecheckAsync(IngressConfiguration configuration, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            var native = _compiler.Compile(configuration);
+            var fingerprint = Fingerprint(native);
+            var previous = Status;
+            if (previous.DesiredRevision != configuration.Revision || _desiredFingerprint != fingerprint)
+            {
+                throw new InvalidOperationException("Recheck requires the exact previously attempted revision and configuration.");
+            }
+
+            try
+            {
+                using var observation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                observation.CancelAfter(_observationTimeout);
+                var matched = await _target.IsObservedAsync(native, observation.Token);
+                observation.Token.ThrowIfCancellationRequested();
+                SaveStatus(configuration.Revision, matched ? configuration.Revision : previous.LastObservedRevision,
+                    matched ? IngressDeploymentPhase.Observed : IngressDeploymentPhase.Unverified, fingerprint);
+                return Status;
+            }
+            catch
+            {
+                MarkUnverified(configuration.Revision, previous.LastObservedRevision, fingerprint);
+                throw;
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private static string Fingerprint(JsonObject configuration) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(configuration.ToJsonString())));
+
+    private void SaveStatus(long desired, long? observed, IngressDeploymentPhase phase, string fingerprint)
+    {
+        var next = new IngressDeploymentStatus(desired, observed, phase, DateTimeOffset.UtcNow);
+        _journal?.Save(new IngressDeploymentRecord(_compiler.Name, _journalScope!, fingerprint, next));
+        _desiredFingerprint = fingerprint;
+        Volatile.Write(ref _status, next);
+    }
+
+    private void MarkUnverified(long desired, long? observed, string fingerprint)
+    {
+        try
+        {
+            SaveStatus(desired, observed, IngressDeploymentPhase.Unverified, fingerprint);
+        }
+        catch
+        {
+            // Preserve the original failure. The durable intent may still exist; do not report success.
+            _desiredFingerprint = fingerprint;
+            Volatile.Write(ref _status, new IngressDeploymentStatus(desired, observed, IngressDeploymentPhase.Unverified, DateTimeOffset.UtcNow));
+        }
+    }
 }

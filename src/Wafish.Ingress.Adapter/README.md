@@ -9,3 +9,5 @@ Run the shared regression executable from the repository root:
     dotnet run --project tests/Wafish.Ingress.Regression -c Release
 
 GatewayIngressSynchronizer adds explicit, revision-bound deployment to the existing coordinator. Preview remains side-effect-free. It reports a snapshot conflict if the active configuration changes while an external deployment is in flight; this does not assert rollback. The optional [administration bridge](../Wafish.Ingress.Administration/README.md) restricts the initial supported topology to a dedicated loopback proxy endpoint.
+
+The optional deployment journal in Wafish.Ingress is not automatically used here. Snapshot versions must have an explicit restart-stable revision identity before enabling it for the gateway synchronizer.

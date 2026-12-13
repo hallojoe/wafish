@@ -150,6 +150,59 @@ Require(!IngressAdministrationEndpoints.HasDedicatedLoopbackProxy(deployment, lo
 Require(!IngressAdministrationEndpoints.HasDedicatedLoopbackProxy(deployment, origin, 8081), "Administration: arbitrary origin denied");
 deployment.Mode = DeploymentMode.AllInOne;
 Require(!IngressAdministrationEndpoints.HasDedicatedLoopbackProxy(deployment, loopback, 8081), "Administration: all-in-one denied");
+var stateDirectory = Directory.CreateTempSubdirectory();
+try
+{
+    var journal = new FileIngressDeploymentJournal(Path.Combine(stateDirectory.FullName, "state.json"));
+    var journalTarget = new FixtureDeploymentTarget("Caddy");
+    var durable = new IngressDeploymentCoordinator(caddy, journalTarget, journal: journal, journalScope: "fixture");
+    Require((await durable.DeployAsync(config)).Phase == IngressDeploymentPhase.Observed, "Journal: observed deployment");
+    Require(journal.Load()?.Status.LastObservedRevision == 1, "Journal: revision persisted");
+
+    var restarted = new IngressDeploymentCoordinator(caddy, journalTarget, journal: journal, journalScope: "fixture");
+    Require(restarted.Status.Phase == IngressDeploymentPhase.Unverified && restarted.Status.LastObservedRevision == 1,
+        "Journal: historical observation is not current after restart");
+    Require((await restarted.RecheckAsync(config)).Phase == IngressDeploymentPhase.Observed && journalTarget.Deliveries == 1,
+        "Journal: recheck does not redeploy");
+    journalTarget.Observe = false;
+    Require((await restarted.RecheckAsync(config)).Phase == IngressDeploymentPhase.Unverified,
+        "Journal: drift makes observation unverified");
+    Require(journalTarget.Deliveries == 1, "Journal: drift check does not overwrite provider");
+    try
+    {
+        await restarted.DeployAsync(config with { Revision = 0 });
+        throw new Exception("Stale durable revision accepted.");
+    }
+    catch (InvalidOperationException)
+    {
+        Require(journalTarget.Deliveries == 1, "Journal: stale revision not delivered after restart");
+    }
+    try
+    {
+        _ = new IngressDeploymentCoordinator(caddy, journalTarget, journal: journal, journalScope: "other");
+        throw new Exception("Wrong journal scope accepted.");
+    }
+    catch (InvalidDataException)
+    {
+    }
+
+    var failingJournal = new FixtureFailingJournal();
+    var blockedTarget = new FixtureDeploymentTarget("Caddy");
+    var blocked = new IngressDeploymentCoordinator(caddy, blockedTarget, journal: failingJournal, journalScope: "blocked");
+    try
+    {
+        await blocked.DeployAsync(config);
+        throw new Exception("Journal failure ignored.");
+    }
+    catch (IOException)
+    {
+        Require(blockedTarget.Deliveries == 0, "Journal: failed intent persistence prevents deployment");
+    }
+}
+finally
+{
+    stateDirectory.Delete(recursive: true);
+}
 Console.WriteLine("Ingress compiler and deployment regression checks passed.");
 
 static void Require(bool condition, string message)
@@ -203,4 +256,10 @@ sealed class FixtureSnapshotPublisher : IGatewaySnapshotPublisher
         Current = snapshot;
         return snapshot;
     }
+}
+
+sealed class FixtureFailingJournal : IIngressDeploymentJournal
+{
+    public IngressDeploymentRecord? Load() => null;
+    public void Save(IngressDeploymentRecord record) => throw new IOException("Fixture journal write failure.");
 }
