@@ -25,6 +25,8 @@ jobs:
           cache: npm
           cache-dependency-path: src/Wafish.ReactUi/ClientApp/package-lock.json
       - run: dotnet build Wafish.slnx -c Release
+      - name: Run ingress compiler and deployment regressions
+        run: dotnet run --project tests/Wafish.Ingress.Regression -c Release --no-build
   website:
     runs-on: ubuntu-latest
     timeout-minutes: 10
