@@ -27,6 +27,8 @@ jobs:
       - run: dotnet build Wafish.slnx -c Release
       - name: Run ingress compiler and deployment regressions
         run: dotnet run --project tests/Wafish.Ingress.Regression -c Release --no-build
+      - name: Verify native ingress administration component
+        run: npm --prefix src/Wafish.ReactUi/ClientApp test -- tests/native-ingress.test.tsx
       - name: Verify live Caddy and Traefik ingress
         run: bash scripts/check-native-ingress.sh
   website:

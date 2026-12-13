@@ -37,3 +37,5 @@ The next commit adds an opt-in development-only SampleGateway composition and In
 ## React administration increment
 
 The optional native ingress workspace uses authenticated capability discovery, the existing shared API client, read-only provider and revision status, hostname preview, and explicit revision-bound synchronization. Component tests cover confirmation, conflict recovery and unavailable status. The provider selection and allowlist remain host configuration; automatic reconciliation and direct routing are not enabled. CI and component verification are pending for this increment.
+
+Integrated sample commit b356ebe failed CI compilation because two integer port interpolations selected Aspire's reference-expression overload (CS0315). The correction uses ordinary strings. The PR build now also runs the native ingress React component tests. Latest CI verification remains pending.
