@@ -29,7 +29,7 @@ public sealed class GatewayIngressPreview(IGatewaySnapshotPublisher snapshots)
             ArgumentNullException.ThrowIfNull(host);
             var normalized = host.ToLowerInvariant();
             var id = "host-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized))).ToLowerInvariant();
-            return new IngressRoute(id, normalized, [proxyOrigin]);
+            return new IngressRoute(id, normalized, [proxyOrigin]) { ExecutionMode = IngressExecutionMode.WafishInline };
         }).ToArray();
         IngressValidation.Validate(new IngressConfiguration(snapshot.Version, candidates));
         IngressValidation.Validate(new IngressConfiguration(snapshot.Version, [new IngressRoute("origin-check", "validation.localhost", [proxyOrigin])]));

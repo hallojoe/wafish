@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.Collections.Immutable;
 using Wafish.Ingress;
 using Wafish.Ingress.Adapter;
 using Wafish.Ingress.Administration;
@@ -76,6 +77,44 @@ foreach (IIngressCompiler compiler in new IIngressCompiler[] { caddy, traefik })
 Require(GatewayIngressPreview.Project(snapshot with { Routes = [] }, ["site.dev.localhost"], origin).Routes.Count == 0, "Projection: deleted host omitted");
 Reject(() => GatewayIngressPreview.Project(snapshot, ["*.dev.localhost"], origin));
 Reject(() => GatewayIngressPreview.Project(snapshot, [], new Uri("https://wafish-proxy")));
+var direct = new IngressRoute("direct", "direct.dev.localhost", [new Uri("http://public-one:8080"), new Uri("http://public-two:8080")]);
+var ownership = new NativeIngressOwnership([direct]);
+var exactSnapshot = snapshot with { Routes = snapshot.Routes.Where(route => route.RouteId != "wildcard").ToImmutableArray() };
+var hybrid = ownership.Project(exactSnapshot, ["site.dev.localhost"], origin);
+Require(hybrid.Routes.Count == 2, "Ownership: hybrid routes");
+Require(hybrid.Routes.Single(route => route.Host == direct.Host).ExecutionMode == IngressExecutionMode.NativeDirect,
+    "Ownership: separately declared native app");
+Require(hybrid.Routes.Single(route => route.Host == "site.dev.localhost").ExecutionMode == IngressExecutionMode.WafishInline,
+    "Ownership: protected route remains inline");
+foreach (IIngressCompiler compiler in new IIngressCompiler[] { caddy, traefik })
+{
+    var generated = compiler.Compile(hybrid).ToJsonString();
+    Require(generated.Contains("public-one") && generated.Contains("public-two") && generated.Contains("wafish-proxy") &&
+        !generated.Contains("private-backend"), "Ownership: native destinations only from independent application declaration");
+}
+Reject(() => ownership.Project(snapshot, ["site.dev.localhost"], origin));
+Reject(() => ownership.Project(exactSnapshot, ["DIRECT.dev.localhost"], origin));
+Reject(() => ownership.ValidateGatewayRoutes([new RouteConfig { RouteId = "conflict", Match = new RouteMatch { Hosts = ["DIRECT.dev.localhost"] }, AuthorizationPolicy = "protected" }]));
+Reject(() => ownership.ValidateGatewayRoutes([new RouteConfig { RouteId = "catch-all", Match = new RouteMatch { Path = "/{**rest}" } }]));
+Reject(() => ownership.ValidateGatewayRoutes([new RouteConfig { RouteId = "port", Match = new RouteMatch { Hosts = ["direct.dev.localhost:443"] } }]));
+var hybridPublisher = new FixtureSnapshotPublisher { Current = exactSnapshot };
+var hybridTarget = new FixtureDeploymentTarget("Caddy");
+var hybridSynchronizer = new GatewayIngressSynchronizer(hybridPublisher,
+    new IngressDeploymentCoordinator(caddy, hybridTarget), ["site.dev.localhost"], origin, ownership);
+Require(hybridSynchronizer.Preview().Routes.Count == 2, "Ownership: synchronizer uses hybrid projection");
+await hybridSynchronizer.SynchronizeAsync(exactSnapshot.Version);
+Require(hybridTarget.Deliveries == 1, "Ownership: explicitly composed hybrid config delivered");
+hybridPublisher.Current = snapshot with { Version = 13 };
+try
+{
+    await hybridSynchronizer.SynchronizeAsync(13);
+    throw new Exception("Ambiguous ownership accepted.");
+}
+catch (ArgumentException)
+{
+    Require(hybridTarget.Deliveries == 1, "Ownership: conflict rejected before delivery");
+}
+
 var raw = new JsonObject
 {
     ["routers"] = new JsonObject { ["wafish-website@file"] = traefikConfig["http"]!["routers"]!["wafish-website"]!.DeepClone() },

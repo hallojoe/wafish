@@ -13,10 +13,17 @@ public sealed class GatewayIngressSynchronizer
     private readonly IngressDeploymentCoordinator _coordinator;
     private readonly string[] _approvedHosts;
     private readonly Uri _proxyOrigin;
+    private readonly NativeIngressOwnership? _ownership;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     public GatewayIngressSynchronizer(IGatewaySnapshotPublisher snapshots, IngressDeploymentCoordinator coordinator,
         IReadOnlyCollection<string> approvedHosts, Uri proxyOrigin)
+        : this(snapshots, coordinator, approvedHosts, proxyOrigin, null)
+    {
+    }
+
+    public GatewayIngressSynchronizer(IGatewaySnapshotPublisher snapshots, IngressDeploymentCoordinator coordinator,
+        IReadOnlyCollection<string> approvedHosts, Uri proxyOrigin, NativeIngressOwnership? ownership)
     {
         ArgumentNullException.ThrowIfNull(snapshots);
         ArgumentNullException.ThrowIfNull(coordinator);
@@ -30,7 +37,8 @@ public sealed class GatewayIngressSynchronizer
         _coordinator = coordinator;
         _approvedHosts = approvedHosts.ToArray();
         _proxyOrigin = proxyOrigin;
-        _ = GatewayIngressPreview.Project(GatewaySnapshot.Empty, _approvedHosts, _proxyOrigin);
+        _ownership = ownership;
+        _ = Project(GatewaySnapshot.Empty);
     }
 
     /// <summary>The origin supplied by the trusted host configuration.</summary>
@@ -47,7 +55,7 @@ public sealed class GatewayIngressSynchronizer
     {
         var snapshot = _snapshots.Current;
         EnsureActive(snapshot);
-        return GatewayIngressPreview.Project(snapshot, _approvedHosts, _proxyOrigin);
+        return Project(snapshot);
     }
 
     /// <summary>Deploys the revision explicitly selected by the operator.</summary>
@@ -63,7 +71,7 @@ public sealed class GatewayIngressSynchronizer
                 throw new IngressSnapshotConflictException();
             }
 
-            var configuration = GatewayIngressPreview.Project(snapshot, _approvedHosts, _proxyOrigin);
+            var configuration = Project(snapshot);
             var result = await _coordinator.SynchronizeDesiredAsync(configuration, cancellationToken);
 
             // The provider may have accepted the old revision while a new one was published.
@@ -88,7 +96,7 @@ public sealed class GatewayIngressSynchronizer
         {
             var snapshot = _snapshots.Current;
             EnsureActive(snapshot);
-            var configuration = GatewayIngressPreview.Project(snapshot, _approvedHosts, _proxyOrigin);
+            var configuration = Project(snapshot);
             var result = await _coordinator.ReconcileDesiredAsync(configuration, cancellationToken);
             if (_snapshots.Current.Version != snapshot.Version)
             {
@@ -101,6 +109,10 @@ public sealed class GatewayIngressSynchronizer
             _gate.Release();
         }
     }
+
+    private IngressConfiguration Project(GatewaySnapshot snapshot) =>
+        _ownership?.Project(snapshot, _approvedHosts, _proxyOrigin) ??
+        GatewayIngressPreview.Project(snapshot, _approvedHosts, _proxyOrigin);
 
     private static void EnsureActive(GatewaySnapshot snapshot)
     {

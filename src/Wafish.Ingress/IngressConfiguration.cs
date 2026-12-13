@@ -6,7 +6,18 @@ namespace Wafish.Ingress;
 public sealed record IngressConfiguration(long Revision, IReadOnlyList<IngressRoute> Routes);
 
 /// <summary>A hostname and its round-robin HTTP destinations.</summary>
-public sealed record IngressRoute(string Id, string Host, IReadOnlyList<Uri> Destinations);
+public sealed record IngressRoute(string Id, string Host, IReadOnlyList<Uri> Destinations)
+{
+    /// <summary>Declares routing ownership for previews; the native compiler forwards to the supplied destinations.</summary>
+    public IngressExecutionMode ExecutionMode { get; init; } = IngressExecutionMode.NativeDirect;
+}
+
+/// <summary>Distinguishes standalone native applications from traffic that requires Wafish processing.</summary>
+public enum IngressExecutionMode
+{
+    NativeDirect,
+    WafishInline
+}
 
 /// <summary>Compiles native configuration without changing infrastructure.</summary>
 public interface IIngressCompiler

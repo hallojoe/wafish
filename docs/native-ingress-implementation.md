@@ -43,3 +43,7 @@ Integrated sample commit b356ebe failed CI compilation because two integer port 
 ## Automatic reconciliation increment
 
 Added conservative coordinator reconciliation with serialized manual/automatic deployment, explicit first approval, no automatic drift repair, verification of the known prior configuration before writes, and safe restart behavior. SampleGateway has an opt-in development-only worker (`Ingress__AutomaticReconciliation=true`) with bounded polling/backoff and transition audit entries. Structural tests exercise both compiler targets and restart behavior. Direct route ownership, production shared-provider concurrency, and integrated live verification remain open. CI pending for this increment.
+
+## Explicit direct ownership increment
+
+The previous reconciliation commit dc3619c passed application and website CI ([run](https://github.com/hallojoe/wafish/actions/runs/49169685140)). This increment introduces independent native application declarations, hybrid projection, execution ownership in preview records and a snapshot compiler decorator that rejects conflicts before and after compilation. Direct native destinations are not inferred from existing YARP configuration or an absence of plugin bindings. Regression coverage exercises both compilers and rejects overlaps, hostless routes, wildcards and ambiguous port-qualified hosts. Host registration of the ownership decorator, live hybrid sample and all mutation/restart-path verification remain open; the default integrated profile does not yet activate native direct applications. CI pending.
