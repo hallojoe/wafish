@@ -61,3 +61,5 @@ Added portable active HTTP health-check configuration and explicit equal-weight 
 ## Managed application selection increment
 
 Host-approved native application catalog selections can be persisted separately from the immutable hostname reservations. New managed catalogs start disabled. Operators stage enable/disable changes using a selection revision, and explicitly synchronize both the reviewed snapshot and selection revisions. No arbitrary destinations or ownership changes are accepted. Automatic reconciliation is disabled for staged managed selections. API and regression coverage added; React selection editor and broader production catalog lifecycle remain open. CI pending.
+
+The health-check commit ca7724c passed the solution build, structural regressions, React tests and both live native health-check tests. The integrated hybrid test timed out because the preview/status route handlers were bound to RequestDelegate (ASP0016), discarding their IResult. This correction explicitly selects the route-handler overload, adds the catalog editor, and exercises managed selection in the live test. Full integrated CI remains pending.

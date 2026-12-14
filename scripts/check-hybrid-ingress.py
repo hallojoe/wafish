@@ -73,10 +73,11 @@ def run(provider):
             processes.append(process)
 
         def get_api(route, *extra):
-            return json.loads(curl(
+            response = curl(
                 f"http://127.0.0.1:{dashboard}/wafish/api/ingress/{route}",
-                "--fail", "-H", f"X-Api-Key: {key}", *extra,
-            ))
+                "--fail-with-body", "-H", f"X-Api-Key: {key}", *extra,
+            )
+            return json.loads(response)
 
         def request(host, path):
             return curl(f"https://{host}:{https}{path}", "-k", "-i",
@@ -141,6 +142,7 @@ def run(provider):
                 "Sample__NativeIngress__Scope": prefix,
                 "Sample__NativeIngress__DynamicDirectory": str(dynamic),
                 "Sample__NativeIngress__EnableDirectFixture": "true",
+                "Sample__NativeIngress__ManageApplications": "true",
                 "Sample__NativeIngress__DirectFixturePort": str(direct),
                 "ReverseProxy__Routes__native-fixture__ClusterId": "native-fixture",
                 "ReverseProxy__Routes__native-fixture__Match__Hosts__0": "native.dev.localhost",
@@ -148,6 +150,15 @@ def run(provider):
                 "ReverseProxy__Clusters__native-fixture__Destinations__one__Address": f"http://127.0.0.1:{inline}/",
             }, "gateway.log")
             preview = until(lambda: get_api("preview"), "gateway preview")
+            assert preview["selectionRevision"] == 0
+            assert all(route["host"] != "direct.dev.localhost" for route in preview["routes"])
+            catalog = get_api("applications")
+            assert catalog["enabledIds"] == [] and catalog["revision"] == 0
+            selected = get_api("applications", "-X", "PUT", "-H", "Content-Type: application/json",
+                               "-d", json.dumps({"expectedRevision": 0, "enabledIds": ["direct-fixture"]}))
+            assert selected["revision"] == 1
+            preview = get_api("preview")
+            assert preview["selectionRevision"] == 1
             routes = {route["host"]: route for route in preview["routes"]}
             assert routes["direct.dev.localhost"]["executionMode"] in (0, "NativeDirect")
             assert routes["native.dev.localhost"]["executionMode"] in (1, "WafishInline")
@@ -155,7 +166,7 @@ def run(provider):
             unauth = curl(f"http://127.0.0.1:{dashboard}/wafish/api/ingress/synchronize/{preview['revision']}",
                           "-X", "POST", "-o", "/dev/null", "-w", "%{http_code}")
             assert unauth in ("401", "403"), unauth
-            status = get_api(f"synchronize/{preview['revision']}", "-X", "POST", "--max-time", "45")
+            status = get_api(f"synchronize/{preview['revision']}?selectionRevision=1", "-X", "POST", "--max-time", "45")
             assert status["phase"] in (3, "Observed"), status
             until(lambda: fixture("native.dev.localhost", "hybrid-inline", True), "inline traffic")
             until(lambda: fixture("direct.dev.localhost", "hybrid-direct", False), "direct traffic")

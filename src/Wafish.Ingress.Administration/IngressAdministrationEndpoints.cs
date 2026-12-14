@@ -26,7 +26,7 @@ public static class IngressAdministrationEndpoints
         }
 
         var prefix = "/" + options.Value.RoutePrefix.Trim('/') + "/api/ingress";
-        endpoints.MapGet(prefix + "/status", (HttpContext context) => ExecuteAsync(context, false, () =>
+        endpoints.MapGet(prefix + "/status", (Delegate)(Task<IResult> (HttpContext context) => ExecuteAsync(context, false, () =>
         {
             var status = service.Status;
             return Task.FromResult<IResult>(Results.Json(new
@@ -39,8 +39,8 @@ public static class IngressAdministrationEndpoints
                 status.UpdatedAt,
                 managesApplications = service.ManagesApplications
             }));
-        })).WithName("Wafish.Ingress.Status");
-        endpoints.MapGet(prefix + "/preview", (HttpContext context) => ExecuteAsync(context, false, () =>
+        }))).WithName("Wafish.Ingress.Status");
+        endpoints.MapGet(prefix + "/preview", (Delegate)(Task<IResult> (HttpContext context) => ExecuteAsync(context, false, () =>
         {
             var preview = service.PreviewSelection();
             return Task.FromResult<IResult>(Results.Json(new
@@ -49,11 +49,11 @@ public static class IngressAdministrationEndpoints
                 preview.Configuration.Routes,
                 preview.SelectionRevision
             }));
-        }));
+        })));
         if (service.ManagesApplications)
         {
-            endpoints.MapGet(prefix + "/applications", (HttpContext context) => ExecuteAsync(context, false, () =>
-                Task.FromResult<IResult>(Results.Json(service.GetApplications()))));
+            endpoints.MapGet(prefix + "/applications", (Delegate)(Task<IResult> (HttpContext context) => ExecuteAsync(context, false, () =>
+                Task.FromResult<IResult>(Results.Json(service.GetApplications())))));
             endpoints.MapPut(prefix + "/applications", (HttpContext context, NativeApplicationSelectionRequest request) =>
                 ExecuteAsync(context, true, async () =>
                 {

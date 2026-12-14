@@ -10,10 +10,12 @@ type Status = {
   lastObservedRevision: number | null;
   phaseName: string;
   updatedAt: string;
+  managesApplications?: boolean;
 };
 
 type Preview = {
   revision: number;
+  selectionRevision?: number | null;
   routes: { id: string; host: string; destinations: string[]; executionMode?: number | string }[];
 };
 
@@ -51,7 +53,8 @@ export function NativeIngressPage() {
     setFailure(undefined);
     setNotice("");
     try {
-      await api(root + "/synchronize/" + selected.revision, { method: "POST" });
+      const selection = selected.selectionRevision == null ? "" : "?selectionRevision=" + selected.selectionRevision;
+      await api(root + "/synchronize/" + selected.revision + selection, { method: "POST" });
       setNotice("Provider configuration was observed. This does not verify application or certificate health.");
     } catch (error) {
       setFailure(error);
@@ -90,11 +93,15 @@ export function NativeIngressPage() {
             )}
           </QueryState>
         </Panel>
+        {status.data?.managesApplications && (
+          <NativeApplicationSelectionPanel disabled={busy || !!selected} onSaved={refresh} />
+        )}
         <Panel title="Desired hostname configuration">
           <QueryState query={preview}>
             {preview.data && (
               <div className="space-y-4">
                 <p>Gateway snapshot revision: {revisionLabel(preview.data.revision)}</p>
+                {preview.data.selectionRevision != null && <p>Application selection revision: {revisionLabel(preview.data.selectionRevision)}</p>}
                 <p className="text-sm text-muted-foreground">
                   Inline hosts retain Wafish runtime policies. Separately owned native direct applications bypass all Wafish request-time policies. Provider settings are controlled by the host.
                 </p>
@@ -136,5 +143,81 @@ export function NativeIngressPage() {
         </Panel>
       </div>
     </>
+  );
+}
+
+type Catalog = {
+  revision: number;
+  applications: { id: string; host: string; destinations: string[] }[];
+  enabledIds: string[];
+};
+
+export function NativeApplicationSelectionPanel({ disabled, onSaved }: { disabled: boolean; onSaved: () => Promise<void> }) {
+  const catalog = useApi<Catalog>(root + "/applications");
+  const [draft, setDraft] = useState<{ revision: number; enabledIds: string[] }>();
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<unknown>();
+  const [notice, setNotice] = useState("");
+  const lock = useRef(false);
+  const enabled = draft?.enabledIds ?? catalog.data?.enabledIds ?? [];
+  const stale = draft !== undefined && draft.revision !== catalog.data?.revision;
+
+  async function save() {
+    if (!draft || stale || disabled || lock.current || catalog.isFetching || catalog.error) return;
+    lock.current = true;
+    setBusy(true);
+    setFailure(undefined);
+    setNotice("");
+    try {
+      await api(root + "/applications", {
+        method: "PUT",
+        body: JSON.stringify({ expectedRevision: draft.revision, enabledIds: draft.enabledIds }),
+      });
+      setDraft(undefined);
+      await Promise.all([catalog.refetch(), onSaved()]);
+      setNotice("Desired selection saved. Review and synchronize to change native routing.");
+    } catch (error) {
+      setFailure(error);
+      await catalog.refetch();
+    } finally {
+      setBusy(false);
+      lock.current = false;
+    }
+  }
+
+  return (
+    <Panel title="Host-approved native applications">
+      <QueryState query={catalog}>
+        {catalog.data && (
+          <div className="space-y-4">
+            <p>Selection revision: {catalog.data.revision}</p>
+            <p>Saving stages the desired applications only. Disabled hostnames remain reserved. Direct applications bypass Wafish request-time policies.</p>
+            <fieldset disabled={disabled || busy || stale || catalog.isFetching} className="space-y-3">
+              <legend className="font-semibold">Desired enabled applications</legend>
+              {catalog.data.applications.map(application => (
+                <label key={application.id} className="flex items-start gap-3">
+                  <input type="checkbox" className="mt-1" checked={enabled.includes(application.id)} onChange={event => {
+                    const ids = event.target.checked ? [...enabled, application.id] : enabled.filter(id => id !== application.id);
+                    setDraft({ revision: draft?.revision ?? catalog.data!.revision, enabledIds: ids });
+                    setNotice("");
+                  }} />
+                  <span>{application.host}<span className="block text-sm text-muted-foreground">{application.destinations.join(", ")}</span></span>
+                </label>
+              ))}
+            </fieldset>
+            {stale && <p role="alert">The saved selection changed. Discard your draft and review the current catalog.</p>}
+            <div className="flex gap-2">
+              <Button disabled={!draft || stale || disabled || busy || catalog.isFetching} onClick={() => void save()}>Save desired selection</Button>
+              <Button variant="outline" disabled={!draft || busy || disabled} onClick={() => {
+                setDraft(undefined);
+                setFailure(undefined);
+              }}>Discard selection draft</Button>
+            </div>
+          </div>
+        )}
+      </QueryState>
+      <ErrorNotice error={failure} />
+      <p role="status">{notice}</p>
+    </Panel>
   );
 }
