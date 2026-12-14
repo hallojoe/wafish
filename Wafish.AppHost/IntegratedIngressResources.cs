@@ -122,6 +122,8 @@ internal static class IntegratedIngressResources
                 .WithEnvironment("Gateway__Registration__InstanceId", "ingress-direct-service")
                 .WithHttpHealthCheck("/health");
             gateway.WithEnvironment("Sample__NativeIngress__EnableDirectFixture", "true")
+                .WithEnvironment("Sample__NativeIngress__ManageApplications",
+                    builder.Configuration.GetValue<bool>("Ingress:ManageApplications") ? "true" : "false")
                 .WithEnvironment("Sample__NativeIngress__DirectFixturePort", direct.GetEndpoint("http").Property(EndpointProperty.Port))
                 .WaitFor(direct);
         }

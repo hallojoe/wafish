@@ -23,6 +23,9 @@ public sealed class NativeIngressOwnership
         _reservedHosts = _direct.Select(route => route.Host).ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <summary>All host-approved applications, including currently disabled applications.</summary>
+    public IReadOnlyList<IngressRoute> Applications => Array.AsReadOnly(_direct);
+
     /// <summary>Rejects any Wafish route that could claim a separately owned native hostname.</summary>
     public void ValidateGatewayRoutes(IEnumerable<RouteConfig> routes)
     {
@@ -56,7 +59,8 @@ public sealed class NativeIngressOwnership
     }
 
     /// <summary>Builds a hybrid configuration without copying any Wafish cluster destination into direct routing.</summary>
-    public IngressConfiguration Project(GatewaySnapshot snapshot, IReadOnlyCollection<string> approvedHosts, Uri proxyOrigin)
+    public IngressConfiguration Project(GatewaySnapshot snapshot, IReadOnlyCollection<string> approvedHosts, Uri proxyOrigin,
+        IReadOnlyCollection<string>? enabledIds = null)
     {
         ValidateGatewayRoutes(snapshot.Routes);
         if (approvedHosts.Any(host => _reservedHosts.Contains(host)))
@@ -67,7 +71,7 @@ public sealed class NativeIngressOwnership
         var inline = GatewayIngressPreview.Project(snapshot, approvedHosts, proxyOrigin);
         var result = inline with
         {
-            Routes = inline.Routes.Concat(_direct).OrderBy(route => route.Host, StringComparer.Ordinal).ToArray()
+            Routes = inline.Routes.Concat(enabledIds is null ? _direct : _direct.Where(route => enabledIds.Contains(route.Id, StringComparer.Ordinal))).OrderBy(route => route.Host, StringComparer.Ordinal).ToArray()
         };
         IngressValidation.Validate(result);
         return result;

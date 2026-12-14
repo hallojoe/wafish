@@ -36,19 +36,60 @@ public static class IngressAdministrationEndpoints
                 status.LastObservedRevision,
                 status.Phase,
                 phaseName = status.Phase.ToString(),
-                status.UpdatedAt
+                status.UpdatedAt,
+                managesApplications = service.ManagesApplications
             }));
         })).WithName("Wafish.Ingress.Status");
         endpoints.MapGet(prefix + "/preview", (HttpContext context) => ExecuteAsync(context, false, () =>
-            Task.FromResult<IResult>(Results.Json(service.Preview()))));
-        endpoints.MapPost(prefix + "/synchronize/{revision:long}", (HttpContext context, long revision) =>
+        {
+            var preview = service.PreviewSelection();
+            return Task.FromResult<IResult>(Results.Json(new
+            {
+                preview.Configuration.Revision,
+                preview.Configuration.Routes,
+                preview.SelectionRevision
+            }));
+        }));
+        if (service.ManagesApplications)
+        {
+            endpoints.MapGet(prefix + "/applications", (HttpContext context) => ExecuteAsync(context, false, () =>
+                Task.FromResult<IResult>(Results.Json(service.GetApplications()))));
+            endpoints.MapPut(prefix + "/applications", (HttpContext context, NativeApplicationSelectionRequest request) =>
+                ExecuteAsync(context, true, async () =>
+                {
+                    var audit = context.RequestServices.GetRequiredService<IConfigChangeAuditLog>();
+                    var actor = DashboardPermissionService.Actor(context);
+                    try
+                    {
+                        var saved = await service.SaveApplicationsAsync(request.ExpectedRevision, request.EnabledIds, context.RequestAborted);
+                        audit.RecordSuccess("IngressApplicationSelection", service.Provider, actor, after: saved.EnabledIds);
+                        return Results.Json(saved);
+                    }
+                    catch (NativeApplicationSelectionConflictException)
+                    {
+                        audit.RecordFailure("IngressApplicationSelection", service.Provider, "Selection conflict.", actor);
+                        return Results.Json(new { outcome = "SelectionConflict" }, statusCode: 409);
+                    }
+                    catch (ArgumentException)
+                    {
+                        audit.RecordFailure("IngressApplicationSelection", service.Provider, "Invalid application selection.", actor);
+                        return Results.Json(new { outcome = "ValidationRejected" }, statusCode: 400);
+                    }
+                    catch (IOException)
+                    {
+                        audit.RecordFailure("IngressApplicationSelection", service.Provider, "Selection persistence failed.", actor);
+                        return Results.Json(new { outcome = "StorageFailure" }, statusCode: 503);
+                    }
+                }));
+        }
+        endpoints.MapPost(prefix + "/synchronize/{revision:long}", (HttpContext context, long revision, long? selectionRevision) =>
             ExecuteAsync(context, true, async () =>
             {
                 var audit = context.RequestServices.GetRequiredService<IConfigChangeAuditLog>();
                 var actor = DashboardPermissionService.Actor(context);
                 try
                 {
-                    var status = await service.SynchronizeAsync(revision, context.RequestAborted);
+                    var status = await service.SynchronizeAsync(revision, selectionRevision, context.RequestAborted);
                     if (status.Phase == IngressDeploymentPhase.Observed)
                     {
                         audit.RecordSuccess("IngressSynchronize", revision.ToString(System.Globalization.CultureInfo.InvariantCulture), actor);
@@ -56,6 +97,11 @@ public static class IngressAdministrationEndpoints
                     }
                     audit.RecordFailure("IngressSynchronize", revision.ToString(System.Globalization.CultureInfo.InvariantCulture), "Provider configuration was not observed.", actor);
                     return Results.Json(status, statusCode: StatusCodes.Status503ServiceUnavailable);
+                }
+                catch (NativeApplicationSelectionConflictException)
+                {
+                    audit.RecordFailure("IngressSynchronize", revision.ToString(System.Globalization.CultureInfo.InvariantCulture), "Application selection changed.", actor);
+                    return Results.Json(new { status = service.Status, outcome = "SelectionConflict" }, statusCode: 409);
                 }
                 catch (IngressSnapshotConflictException)
                 {
@@ -128,3 +174,5 @@ public static class IngressAdministrationEndpoints
                 endpoint.Role.Equals("Proxy", StringComparison.OrdinalIgnoreCase));
     }
 }
+
+public sealed record NativeApplicationSelectionRequest(long ExpectedRevision, string[] EnabledIds);

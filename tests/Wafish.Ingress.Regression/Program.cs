@@ -114,6 +114,42 @@ var guardedPublisher = new NativeIngressOwnershipPublisher(ownership);
 guardedPublisher.Publish(exactSnapshot);
 Reject(() => guardedPublisher.Publish(snapshot with { Version = 13 }));
 Require(guardedPublisher.Current.Version == exactSnapshot.Version, "Ownership: conflicting publication leaves active snapshot intact");
+var managedDirectory = Directory.CreateTempSubdirectory();
+try
+{
+    var selectionPath = Path.Combine(managedDirectory.FullName, "applications.json");
+    var selection = new NativeApplicationSelection(selectionPath, "catalog", ownership);
+    var managedPublisher = new FixtureSnapshotPublisher { Current = exactSnapshot };
+    var managedTarget = new FixtureDeploymentTarget("Caddy");
+    var managed = new GatewayIngressSynchronizer(managedPublisher,
+        new IngressDeploymentCoordinator(caddy, managedTarget), ["site.dev.localhost"], origin, ownership, selection);
+    Require(managed.Preview().Routes.Count == 1 && managed.GetApplications().Revision == 0, "Catalog: disabled until explicitly selected");
+    Reject(() => ownership.ValidateGatewayRoutes([new RouteConfig { RouteId = "reserved", Match = new RouteMatch { Hosts = ["direct.dev.localhost"] } }]));
+    var saved = await managed.SaveApplicationsAsync(0, ["direct"]);
+    Require(saved.Revision == 1 && managedTarget.Deliveries == 0 && managed.Preview().Routes.Count == 2, "Catalog: staged selection, no provider write");
+    try
+    {
+        await managed.SynchronizeAsync(exactSnapshot.Version, 0);
+        throw new Exception("Stale selection accepted.");
+    }
+    catch (NativeApplicationSelectionConflictException)
+    {
+        Require(managedTarget.Deliveries == 0, "Catalog: stale selection does not deploy");
+    }
+    await managed.SynchronizeAsync(exactSnapshot.Version, 1);
+    Require(managedTarget.Deliveries == 1, "Catalog: reviewed selection deployed");
+    Require((await managed.ReconcileAsync()).Outcome == IngressReconciliationOutcome.ManualSynchronizationRequired,
+        "Catalog: no automatic staged selection deployment");
+    var restored = new NativeApplicationSelection(selectionPath, "catalog", ownership);
+    Require(restored.Current.Revision == 1 && restored.Current.EnabledIds.SequenceEqual(["direct"]), "Catalog: persisted selection restored");
+    await managed.SaveApplicationsAsync(1, []);
+    Require(managed.Preview().Routes.Count == 1 && managedTarget.Deliveries == 1, "Catalog: disabling staged, not deployed");
+    Reject(() => ownership.ValidateGatewayRoutes([new RouteConfig { RouteId = "reserved", Match = new RouteMatch { Hosts = ["direct.dev.localhost"] } }]));
+}
+finally
+{
+    managedDirectory.Delete(recursive: true);
+}
 var hybridPublisher = new FixtureSnapshotPublisher { Current = exactSnapshot };
 var hybridTarget = new FixtureDeploymentTarget("Caddy");
 var hybridSynchronizer = new GatewayIngressSynchronizer(hybridPublisher,

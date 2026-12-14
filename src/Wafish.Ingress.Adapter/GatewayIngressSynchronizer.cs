@@ -14,6 +14,7 @@ public sealed class GatewayIngressSynchronizer
     private readonly string[] _approvedHosts;
     private readonly Uri _proxyOrigin;
     private readonly NativeIngressOwnership? _ownership;
+    private readonly NativeApplicationSelection? _selection;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     public GatewayIngressSynchronizer(IGatewaySnapshotPublisher snapshots, IngressDeploymentCoordinator coordinator,
@@ -24,6 +25,12 @@ public sealed class GatewayIngressSynchronizer
 
     public GatewayIngressSynchronizer(IGatewaySnapshotPublisher snapshots, IngressDeploymentCoordinator coordinator,
         IReadOnlyCollection<string> approvedHosts, Uri proxyOrigin, NativeIngressOwnership? ownership)
+        : this(snapshots, coordinator, approvedHosts, proxyOrigin, ownership, null)
+    {
+    }
+
+    public GatewayIngressSynchronizer(IGatewaySnapshotPublisher snapshots, IngressDeploymentCoordinator coordinator,
+        IReadOnlyCollection<string> approvedHosts, Uri proxyOrigin, NativeIngressOwnership? ownership, NativeApplicationSelection? selection)
     {
         ArgumentNullException.ThrowIfNull(snapshots);
         ArgumentNullException.ThrowIfNull(coordinator);
@@ -38,6 +45,11 @@ public sealed class GatewayIngressSynchronizer
         _approvedHosts = approvedHosts.ToArray();
         _proxyOrigin = proxyOrigin;
         _ownership = ownership;
+        if (selection is not null && ownership is null)
+        {
+            throw new ArgumentException("Managed selection requires a host-approved catalog.");
+        }
+        _selection = selection;
         _ = Project(GatewaySnapshot.Empty);
     }
 
@@ -50,6 +62,34 @@ public sealed class GatewayIngressSynchronizer
     /// <summary>The selected provider, supplied by the trusted host.</summary>
     public string Provider => _coordinator.Provider;
 
+    public bool ManagesApplications => _selection is not null;
+
+    public NativeApplicationCatalogView GetApplications()
+    {
+        var selection = _selection?.Current ?? throw new InvalidOperationException("Application selection is not enabled.");
+        return new(selection.Revision, _ownership!.Applications, selection.EnabledIds);
+    }
+
+    /// <summary>Saves desired selection only. This never writes provider configuration.</summary>
+    public async Task<NativeApplicationCatalogView> SaveApplicationsAsync(long expectedRevision, IReadOnlyCollection<string> enabledIds,
+        CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            var selection = _selection ?? throw new InvalidOperationException("Application selection is not enabled.");
+            EnsureActive(_snapshots.Current);
+            _ownership!.ValidateGatewayRoutes(_snapshots.Current.Routes);
+            cancellationToken.ThrowIfCancellationRequested();
+            selection.Save(expectedRevision, enabledIds);
+            return GetApplications();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     /// <summary>Returns the current desired configuration without side effects.</summary>
     public IngressConfiguration Preview()
     {
@@ -58,8 +98,23 @@ public sealed class GatewayIngressSynchronizer
         return Project(snapshot);
     }
 
+    /// <summary>Returns a consistent preview and selection revision for a managed catalog.</summary>
+    public (IngressConfiguration Configuration, long? SelectionRevision) PreviewSelection()
+    {
+        var snapshot = _snapshots.Current;
+        EnsureActive(snapshot);
+        var selection = _selection?.Current;
+        var configuration = _ownership?.Project(snapshot, _approvedHosts, _proxyOrigin, selection?.EnabledIds)
+            ?? GatewayIngressPreview.Project(snapshot, _approvedHosts, _proxyOrigin);
+        return (configuration, selection?.Revision);
+    }
+
     /// <summary>Deploys the revision explicitly selected by the operator.</summary>
-    public async Task<IngressDeploymentStatus> SynchronizeAsync(long expectedSnapshotRevision, CancellationToken cancellationToken = default)
+    public Task<IngressDeploymentStatus> SynchronizeAsync(long expectedSnapshotRevision, CancellationToken cancellationToken = default) =>
+        SynchronizeAsync(expectedSnapshotRevision, null, cancellationToken);
+
+    public async Task<IngressDeploymentStatus> SynchronizeAsync(long expectedSnapshotRevision, long? expectedSelectionRevision,
+        CancellationToken cancellationToken = default)
     {
         await _gate.WaitAsync(cancellationToken);
         try
@@ -71,6 +126,10 @@ public sealed class GatewayIngressSynchronizer
                 throw new IngressSnapshotConflictException();
             }
 
+            if (_selection is not null && _selection.Current.Revision != expectedSelectionRevision)
+            {
+                throw new NativeApplicationSelectionConflictException();
+            }
             var configuration = Project(snapshot);
             var result = await _coordinator.SynchronizeDesiredAsync(configuration, cancellationToken);
 
@@ -91,6 +150,10 @@ public sealed class GatewayIngressSynchronizer
     /// <summary>Reconciles a single current snapshot without automatically bootstrapping or repairing drift.</summary>
     public async Task<IngressReconciliationResult> ReconcileAsync(CancellationToken cancellationToken = default)
     {
+        if (_selection is not null)
+        {
+            return new(IngressReconciliationOutcome.ManualSynchronizationRequired, Status);
+        }
         await _gate.WaitAsync(cancellationToken);
         try
         {
@@ -111,7 +174,7 @@ public sealed class GatewayIngressSynchronizer
     }
 
     private IngressConfiguration Project(GatewaySnapshot snapshot) =>
-        _ownership?.Project(snapshot, _approvedHosts, _proxyOrigin) ??
+        _ownership?.Project(snapshot, _approvedHosts, _proxyOrigin, _selection?.Current.EnabledIds) ??
         GatewayIngressPreview.Project(snapshot, _approvedHosts, _proxyOrigin);
 
     private static void EnsureActive(GatewaySnapshot snapshot)

@@ -95,6 +95,15 @@ internal static class NativeIngressSample
         {
             _ = GatewayIngressPreview.Project(GatewaySnapshot.Empty, hosts, origin);
         }
+        var manageApplications = settings.GetValue<bool>("ManageApplications");
+        if (manageApplications && (ownership is null || settings.GetValue<bool>("AutomaticReconciliation")))
+        {
+            throw new InvalidOperationException("Managed application selection requires the direct fixture and explicit synchronization, without automatic reconciliation.");
+        }
+        var selection = manageApplications
+            ? new NativeApplicationSelection(Path.Combine(directory, "applications.json"), scope, ownership!)
+            : null;
+
         builder.Services.AddHttpClient("NativeIngressAdmin", client =>
         {
             client.BaseAddress = admin;
@@ -114,7 +123,7 @@ internal static class NativeIngressSample
             var journal = new FileIngressDeploymentJournal(Path.Combine(directory, "deployment.json"));
             var coordinator = new IngressDeploymentCoordinator(compiler, target, journal: journal, journalScope: scope);
             return new GatewayIngressSynchronizer(services.GetRequiredService<IGatewaySnapshotPublisher>(),
-                coordinator, hosts, origin, ownership);
+                coordinator, hosts, origin, ownership, selection);
         });
         if (settings.GetValue<bool>("AutomaticReconciliation"))
         {

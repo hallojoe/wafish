@@ -57,3 +57,7 @@ Added a Linux Docker-host-network acceptance script for the actual SampleGateway
 ## Native health checks increment
 
 Added portable active HTTP health-check configuration and explicit equal-weight round robin policy, native Caddy and Traefik mappings, conservative validation, Traefik probe configuration observation, structural checks and live unavailable-backend exclusion checks. No change to existing Wafish inline health semantics. Weighted or other balancing policies are not yet supported; live recovery and UI configuration remain open. CI pending.
+
+## Managed application selection increment
+
+Host-approved native application catalog selections can be persisted separately from the immutable hostname reservations. New managed catalogs start disabled. Operators stage enable/disable changes using a selection revision, and explicitly synchronize both the reviewed snapshot and selection revisions. No arbitrary destinations or ownership changes are accepted. Automatic reconciliation is disabled for staged managed selections. API and regression coverage added; React selection editor and broader production catalog lifecycle remain open. CI pending.
