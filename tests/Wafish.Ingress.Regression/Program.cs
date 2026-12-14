@@ -97,6 +97,10 @@ Reject(() => ownership.Project(exactSnapshot, ["DIRECT.dev.localhost"], origin))
 Reject(() => ownership.ValidateGatewayRoutes([new RouteConfig { RouteId = "conflict", Match = new RouteMatch { Hosts = ["DIRECT.dev.localhost"] }, AuthorizationPolicy = "protected" }]));
 Reject(() => ownership.ValidateGatewayRoutes([new RouteConfig { RouteId = "catch-all", Match = new RouteMatch { Path = "/{**rest}" } }]));
 Reject(() => ownership.ValidateGatewayRoutes([new RouteConfig { RouteId = "port", Match = new RouteMatch { Hosts = ["direct.dev.localhost:443"] } }]));
+var guardedPublisher = new NativeIngressOwnershipPublisher(ownership);
+guardedPublisher.Publish(exactSnapshot);
+Reject(() => guardedPublisher.Publish(snapshot with { Version = 13 }));
+Require(guardedPublisher.Current.Version == exactSnapshot.Version, "Ownership: conflicting publication leaves active snapshot intact");
 var hybridPublisher = new FixtureSnapshotPublisher { Current = exactSnapshot };
 var hybridTarget = new FixtureDeploymentTarget("Caddy");
 var hybridSynchronizer = new GatewayIngressSynchronizer(hybridPublisher,

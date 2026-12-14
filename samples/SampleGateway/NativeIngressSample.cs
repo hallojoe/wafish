@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Wafish.Ingress;
 using Wafish.Ingress.Adapter;
 using Wafish.Services;
@@ -62,7 +63,38 @@ internal static class NativeIngressSample
                 throw new ArgumentException("Select Yarp, Caddy or Traefik.");
         }
 
-        _ = GatewayIngressPreview.Project(GatewaySnapshot.Empty, hosts, origin);
+        NativeIngressOwnership? ownership = null;
+        if (settings.GetValue<bool>("EnableDirectFixture"))
+        {
+            // This is a separate, deliberately public development fixture, not a converted YARP route.
+            var directPort = settings.GetValue<int>("DirectFixturePort");
+            if (directPort is < 1024 or > 65535 || directPort == admin.Port || directPort == origin.Port || directPort == httpsPort ||
+                builder.Configuration.GetSection("Kestrel:Endpoints").GetChildren().Any(endpoint =>
+                    Uri.TryCreate(endpoint["Url"], UriKind.Absolute, out var address) && address.Port == directPort))
+            {
+                throw new ArgumentException("Direct fixture requires a separate loopback backend port.");
+            }
+
+            var directOrigin = new Uri($"http://127.0.0.1:{directPort}/");
+            ownership = new NativeIngressOwnership([
+                new IngressRoute("direct-fixture", "direct.dev.localhost", [directOrigin])
+            ]);
+            _ = ownership.Project(GatewaySnapshot.Empty, hosts, origin);
+
+            // Replace the default compiler and publisher with guarded versions. Do not retain an
+            // unguarded registration under either interface.
+            builder.Services.RemoveAll<IGatewaySnapshotCompiler>();
+            builder.Services.AddSingleton<GatewaySnapshotCompiler>();
+            builder.Services.AddSingleton<IGatewaySnapshotCompiler>(services =>
+                new NativeIngressOwnershipCompiler(services.GetRequiredService<GatewaySnapshotCompiler>(), ownership));
+            builder.Services.RemoveAll<IGatewaySnapshotPublisher>();
+            builder.Services.AddSingleton<IGatewaySnapshotPublisher>(_ =>
+                new NativeIngressOwnershipPublisher(ownership));
+        }
+        else
+        {
+            _ = GatewayIngressPreview.Project(GatewaySnapshot.Empty, hosts, origin);
+        }
         builder.Services.AddHttpClient("NativeIngressAdmin", client =>
         {
             client.BaseAddress = admin;
@@ -82,7 +114,7 @@ internal static class NativeIngressSample
             var journal = new FileIngressDeploymentJournal(Path.Combine(directory, "deployment.json"));
             var coordinator = new IngressDeploymentCoordinator(compiler, target, journal: journal, journalScope: scope);
             return new GatewayIngressSynchronizer(services.GetRequiredService<IGatewaySnapshotPublisher>(),
-                coordinator, hosts, origin);
+                coordinator, hosts, origin, ownership);
         });
         if (settings.GetValue<bool>("AutomaticReconciliation"))
         {
@@ -102,6 +134,15 @@ internal static class NativeIngressSample
             {
                 context.Response.StatusCode = StatusCodes.Status404NotFound;
                 return;
+            }
+
+            if (context.Connection.LocalPort == origin.Port)
+            {
+                context.Response.OnStarting(() =>
+                {
+                    context.Response.Headers["X-Wafish-Inline-Fixture"] = "true";
+                    return Task.CompletedTask;
+                });
             }
 
             await next(context);

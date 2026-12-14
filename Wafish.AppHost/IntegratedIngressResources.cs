@@ -26,11 +26,15 @@ internal static class IntegratedIngressResources
             throw new ArgumentException("IngressGateway requires five distinct non-privileged ports.");
         }
 
-        var directory = Path.Combine(topology.DataDirectory, "ingress-gateway-" + provider);
+        var hybrid = builder.Configuration.GetValue<bool>("Ingress:EnableDirectFixture");
+        var directory = Path.Combine(topology.DataDirectory, "ingress-gateway-" + provider + (hybrid ? "-hybrid" : ""));
         var dynamicDirectory = Path.Combine(directory, "dynamic");
         var stateDirectory = Path.Combine(directory, "state");
         Directory.CreateDirectory(dynamicDirectory);
         Directory.CreateDirectory(stateDirectory);
+        // Start this dedicated development fixture without stale routes. The topology lease is held.
+        // Never restore a direct route before the current gateway ownership guard is initialized.
+        File.Delete(Path.Combine(dynamicDirectory, "wafish-managed.yaml"));
         var executable = builder.Configuration["Ingress:Executable"] ?? provider;
         IResourceBuilder<ExecutableResource> ingress;
         if (provider == "caddy")
@@ -103,6 +107,25 @@ internal static class IntegratedIngressResources
             .WithEnvironment("ReverseProxy__Routes__native-fixture__Match__Path", "/api/local-service/instance")
             .WithEnvironment("ReverseProxy__Clusters__native-fixture__Destinations__one__Address", backend.GetEndpoint("http"))
             .WaitFor(backend).WaitFor(ingress);
+        if (hybrid)
+        {
+            var direct = builder.AddProject<Projects.SampleLocalService>("ingress-direct-service", project =>
+                {
+                    project.ExcludeLaunchProfile = true;
+                    project.ExcludeKestrelEndpoints = true;
+                })
+                .WithHttpEndpoint(name: "http", env: "BACKEND_HTTP_PORT", isProxied: false)
+                .WithEnvironment("Sample__Orchestrated", "true")
+                .WithEnvironment("Sample__NativeDirectFixture", "true")
+                .WithEnvironment("ASPNETCORE_ENVIRONMENT", "Development")
+                .WithEnvironment("Gateway__Registration__Enabled", "false")
+                .WithEnvironment("Gateway__Registration__InstanceId", "ingress-direct-service")
+                .WithHttpHealthCheck("/health");
+            gateway.WithEnvironment("Sample__NativeIngress__EnableDirectFixture", "true")
+                .WithEnvironment("Sample__NativeIngress__DirectFixturePort", direct.GetEndpoint("http").Property(EndpointProperty.Port))
+                .WaitFor(direct);
+        }
+
         gateway.WithUrlForEndpoint("http", url =>
         {
             url.Url = "/console";

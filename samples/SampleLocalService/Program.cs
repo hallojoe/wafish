@@ -41,6 +41,26 @@ var app = builder.Build();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseRouting();
+if (builder.Configuration.GetValue<bool>("Sample:NativeDirectFixture"))
+{
+    if (!app.Environment.IsDevelopment() || !builder.Configuration.GetValue<bool>("Sample:Orchestrated") ||
+        builder.Configuration.GetValue<bool>("Gateway:Registration:Enabled"))
+    {
+        throw new InvalidOperationException("The native direct fixture is development-only and cannot register with Wafish.");
+    }
+
+    app.Use(async (context, next) =>
+    {
+        if (!HttpMethods.IsGet(context.Request.Method) ||
+            context.Request.Path.Value is not ("/health" or "/api/local-service/instance"))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        await next(context);
+    });
+}
 app.Use(async (context, next) =>
 {
     identity.Apply(context);

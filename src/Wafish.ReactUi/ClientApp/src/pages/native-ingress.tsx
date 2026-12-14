@@ -14,7 +14,7 @@ type Status = {
 
 type Preview = {
   revision: number;
-  routes: { id: string; host: string; destinations: string[] }[];
+  routes: { id: string; host: string; destinations: string[]; executionMode?: number | string }[];
 };
 
 const root = "api/ingress";
@@ -96,16 +96,16 @@ export function NativeIngressPage() {
               <div className="space-y-4">
                 <p>Gateway snapshot revision: {revisionLabel(preview.data.revision)}</p>
                 <p className="text-sm text-muted-foreground">
-                  These approved hosts forward through Wafish and retain its runtime policies. Provider settings are controlled by the host.
+                  Inline hosts retain Wafish runtime policies. Separately owned native direct applications bypass all Wafish request-time policies. Provider settings are controlled by the host.
                 </p>
                 {preview.data.routes.length === 0 ? (
                   <p>No approved active hostnames. Synchronization would remove managed routes.</p>
                 ) : (
                   <div className="table-scroll">
                     <table>
-                      <thead><tr><th>Hostname</th><th>Wafish origin</th></tr></thead>
+                      <thead><tr><th>Hostname</th><th>Execution</th><th>Destination</th></tr></thead>
                       <tbody>{preview.data.routes.map(route => (
-                        <tr key={route.id}><td>{route.host}</td><td>{route.destinations.join(", ")}</td></tr>
+                        <tr key={route.id}><td>{route.host}</td><td>{route.executionMode === 0 || route.executionMode === "NativeDirect" ? "Native direct (no Wafish policies)" : route.executionMode === 1 || route.executionMode === "WafishInline" ? "Wafish inline" : "Not reported"}</td><td>{route.destinations.join(", ")}</td></tr>
                       ))}</tbody>
                     </table>
                   </div>
