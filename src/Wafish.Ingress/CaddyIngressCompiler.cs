@@ -28,19 +28,33 @@ public sealed class CaddyIngressCompiler(string adminListen = "localhost:2019", 
                 }
                 upstreams.Add(new JsonObject { ["dial"] = $"{host}:{destination.Port}" });
             }
+            var proxy = new JsonObject
+            {
+                ["handler"] = "reverse_proxy",
+                ["upstreams"] = upstreams,
+                ["load_balancing"] = new JsonObject
+                {
+                    ["selection_policy"] = new JsonObject { ["policy"] = "round_robin" }
+                }
+            };
+            if (route.HealthCheck is { } health)
+            {
+                proxy["health_checks"] = new JsonObject
+                {
+                    ["active"] = new JsonObject
+                    {
+                        ["uri"] = health.Path,
+                        ["interval"] = health.IntervalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture) + "s",
+                        ["timeout"] = health.TimeoutSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture) + "s",
+                        ["expect_status"] = health.ExpectedStatus
+                    }
+                };
+            }
             routes.Add(new JsonObject
             {
                 ["@id"] = $"wafish-{route.Id}",
                 ["match"] = new JsonArray(new JsonObject { ["host"] = new JsonArray(JsonValue.Create(route.Host.ToLowerInvariant())) }),
-                ["handle"] = new JsonArray(new JsonObject
-                {
-                    ["handler"] = "reverse_proxy",
-                    ["upstreams"] = upstreams,
-                    ["load_balancing"] = new JsonObject
-                    {
-                        ["selection_policy"] = new JsonObject { ["policy"] = "round_robin" }
-                    }
-                }),
+                ["handle"] = new JsonArray(proxy),
                 ["terminal"] = true
             });
         }

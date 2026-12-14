@@ -32,6 +32,19 @@ foreach (IIngressCompiler compiler in new IIngressCompiler[] { caddy, traefik })
 var caddyConfig = caddy.Compile(config);
 var upstreams = caddyConfig["apps"]!["http"]!["servers"]!["wafish"]!["routes"]![0]!["handle"]![0]!["upstreams"]!;
 Require(upstreams[1]!["dial"]!.GetValue<string>() == "backend-two:80", "Caddy: explicit default port");
+var checkedRoute = route with { HealthCheck = new IngressHealthCheck("/health", 5, 2, 204) };
+var checkedConfig = config with { Routes = [checkedRoute] };
+var caddyHealth = caddy.Compile(checkedConfig)["apps"]!["http"]!["servers"]!["wafish"]!["routes"]![0]!["handle"]![0]!["health_checks"]!["active"]!;
+Require(caddyHealth["expect_status"]!.GetValue<int>() == 204 && caddyHealth["interval"]!.GetValue<string>() == "5s", "Caddy: active health check");
+var traefikHealth = traefik.Compile(checkedConfig)["http"]!["services"]!["wafish-website"]!["loadBalancer"]!["healthCheck"]!;
+Require(traefikHealth["status"]!.GetValue<int>() == 204 && !traefikHealth["followRedirects"]!.GetValue<bool>(), "Traefik: exact health status and no redirects");
+foreach (IIngressCompiler compiler in new IIngressCompiler[] { caddy, traefik })
+{
+    Reject(() => compiler.Compile(checkedConfig with { Routes = [checkedRoute with { HealthCheck = new IngressHealthCheck("//bad") }] }));
+    Reject(() => compiler.Compile(checkedConfig with { Routes = [checkedRoute with { HealthCheck = new IngressHealthCheck("/health", 2, 2) }] }));
+    Reject(() => compiler.Compile(checkedConfig with { Routes = [checkedRoute with { ExecutionMode = IngressExecutionMode.WafishInline }] }));
+    Reject(() => compiler.Compile(checkedConfig with { Routes = [checkedRoute with { LoadBalancing = (IngressLoadBalancingPolicy)99 }] }));
+}
 var localCaddy = new CaddyIngressCompiler("127.0.0.1:17019", internalTls: true, httpsPort: 17443, loopbackOnly: true).Compile(config);
 Require(localCaddy["apps"]!["http"]!["https_port"]!.GetValue<int>() == 17443, "Caddy: custom HTTPS port");
 Require(localCaddy["apps"]!["http"]!["servers"]!["wafish"]!["listen"]![0]!.GetValue<string>() == "127.0.0.1:17443", "Caddy: loopback listener");

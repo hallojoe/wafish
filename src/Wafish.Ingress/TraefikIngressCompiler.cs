@@ -32,10 +32,20 @@ public sealed class TraefikIngressCompiler(string entryPoint = "websecure", stri
             {
                 servers.Add(new JsonObject { ["url"] = destination.AbsoluteUri });
             }
-            services[name] = new JsonObject
+            // Equal-weight round robin is the default in the pinned Traefik 3.5 runtime.
+            var balancer = new JsonObject { ["servers"] = servers };
+            if (route.HealthCheck is { } health)
             {
-                ["loadBalancer"] = new JsonObject { ["servers"] = servers }
-            };
+                balancer["healthCheck"] = new JsonObject
+                {
+                    ["path"] = health.Path,
+                    ["interval"] = health.IntervalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture) + "s",
+                    ["timeout"] = health.TimeoutSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture) + "s",
+                    ["status"] = health.ExpectedStatus,
+                    ["followRedirects"] = false
+                };
+            }
+            services[name] = new JsonObject { ["loadBalancer"] = balancer };
         }
         return new JsonObject { ["http"] = new JsonObject { ["routers"] = routers, ["services"] = services } };
     }

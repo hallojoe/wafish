@@ -84,6 +84,7 @@ public sealed class TraefikDeploymentTarget(TraefikConfigurationWriter writer, H
                     current["loadBalancer"] is not JsonObject currentBalancer ||
                     desiredBalancer["servers"] is not JsonArray desiredServers ||
                     currentBalancer["servers"] is not JsonArray currentServers ||
+                    !MatchesHealthCheck(desiredBalancer["healthCheck"], currentBalancer["healthCheck"]) ||
                     !desiredServers.Select(server => server?["url"]?.ToString())
                         .SequenceEqual(currentServers.Select(server => server?["url"]?.ToString()), StringComparer.Ordinal))
                 {
@@ -92,5 +93,40 @@ public sealed class TraefikDeploymentTarget(TraefikConfigurationWriter writer, H
             }
         }
         return true;
+    }
+
+    private static bool MatchesHealthCheck(JsonNode? desired, JsonNode? observed)
+    {
+        if (desired is null)
+        {
+            return observed is null;
+        }
+
+        return desired is JsonObject expected && observed is JsonObject actual &&
+            JsonNode.DeepEquals(expected["path"], actual["path"]) &&
+            JsonNode.DeepEquals(expected["status"], actual["status"]) &&
+            JsonNode.DeepEquals(expected["followRedirects"], actual["followRedirects"]) &&
+            MatchesDuration(expected["interval"], actual["interval"]) &&
+            MatchesDuration(expected["timeout"], actual["timeout"]) &&
+            actual["method"]?.ToString() is null or "" or "GET" &&
+            actual["mode"]?.ToString() is null or "" or "http" &&
+            actual["scheme"]?.ToString() is null or "" or "http" &&
+            actual["hostname"]?.ToString() is null or "" &&
+            (actual["port"] is null || actual["port"]?.ToString() == "0") &&
+            (actual["headers"] is null || actual["headers"] is JsonObject { Count: 0 });
+    }
+
+    private static bool MatchesDuration(JsonNode? desired, JsonNode? observed)
+    {
+        if (JsonNode.DeepEquals(desired, observed))
+        {
+            return true;
+        }
+
+        var text = desired?.ToString();
+        return text is not null && text.EndsWith('s') &&
+            long.TryParse(text[..^1], out var seconds) &&
+            observed is JsonValue value && value.TryGetValue<long>(out var nanoseconds) &&
+            nanoseconds == seconds * 1_000_000_000L;
     }
 }

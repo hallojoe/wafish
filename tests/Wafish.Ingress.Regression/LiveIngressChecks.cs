@@ -52,7 +52,24 @@ internal static class LiveIngressChecks
             await DeployAsync(fixture.Coordinator, new IngressConfiguration(3, [website with { Destinations = [second] }]), ct);
             Require(await ReadIdentityAsync(browser, website.Host, fixture.Port, ct) == "backend-two", $"{fixture.Name}: remaining route works after deletion");
             await RequireRemovedAsync(browser, other.Host, fixture.Port, ct);
-            Console.WriteLine($"{fixture.Name}: live hostname, load balancing, update and deletion checks passed.");
+            // A destination with a closed port must be removed from rotation by active health checks.
+            var unhealthy = new Uri("http://ingress-backend-one:1");
+            var checkedRoute = website with
+            {
+                Destinations = [unhealthy, second],
+                HealthCheck = new IngressHealthCheck("/", 2, 1)
+            };
+            await DeployAsync(fixture.Coordinator, new IngressConfiguration(4, [checkedRoute]), ct);
+            await Task.Delay(TimeSpan.FromSeconds(6), ct);
+            for (var index = 0; index < 8; index++)
+            {
+                // No retry: a request sent to an unhealthy backend fails this check.
+                using var response = await browser.GetAsync($"https://{website.Host}:{fixture.Port}/", ct);
+                response.EnsureSuccessStatusCode();
+                Require((await response.Content.ReadAsStringAsync(ct)).Contains("Hostname: backend-two", StringComparison.Ordinal),
+                    $"{fixture.Name}: active health check excluded unavailable backend");
+            }
+            Console.WriteLine($"{fixture.Name}: live hostname, load balancing, update, deletion and active health checks passed.");
         }
     }
 
