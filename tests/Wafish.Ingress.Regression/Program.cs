@@ -52,6 +52,33 @@ Require(!localCaddy["apps"]!["pki"]!["certificate_authorities"]!["local"]!["inst
 var traefikConfig = traefik.Compile(config);
 Require(traefikConfig["http"]!["routers"]!["wafish-website"]!["tls"]!["certResolver"]!.GetValue<string>() == "example", "Traefik: resolver");
 Require(traefikConfig["http"]!["routers"]!["wafish-website"]!["rule"]!.GetValue<string>() == "Host(`site.dev.localhost`)", "Traefik: host rule");
+var certificate = new IngressFileCertificate(route.Host, "/certs/v1/site.pem", "/certs/v1/site-key.pem");
+var fileConfig = config with { FileCertificates = [certificate] };
+var fileCaddy = new CaddyIngressCompiler();
+var fileTraefik = new TraefikIngressCompiler();
+var caddyFiles = fileCaddy.Compile(fileConfig);
+Require(caddyFiles["apps"]!["tls"]!["certificates"]!["load_files"]![0]!["certificate"]!.GetValue<string>() == certificate.CertificatePath &&
+    caddyFiles["apps"]!["http"]!["servers"]!["wafish"]!["automatic_https"]!["disable"]!.GetValue<bool>(),
+    "Caddy: explicit certificate files and disabled automatic HTTPS");
+var traefikFiles = fileTraefik.Compile(fileConfig);
+Require(traefikFiles["tls"]!["certificates"]![0]!["keyFile"]!.GetValue<string>() == certificate.KeyPath &&
+    traefikFiles["tls"]!["options"]!["default"]!["sniStrict"]!.GetValue<bool>(),
+    "Traefik: explicit certificate files and strict SNI");
+Reject(() => caddy.Compile(fileConfig));
+Reject(() => traefik.Compile(fileConfig));
+foreach (IIngressCompiler compiler in new IIngressCompiler[] { fileCaddy, fileTraefik })
+{
+    Reject(() => compiler.Compile(fileConfig with { FileCertificates = [] }));
+    Reject(() => compiler.Compile(fileConfig with { FileCertificates = [certificate, certificate] }));
+    Reject(() => compiler.Compile(fileConfig with { FileCertificates = [certificate with { Host = "unknown.dev.localhost" }] }));
+    Reject(() => compiler.Compile(fileConfig with { FileCertificates = [certificate with { KeyPath = "site-key.pem" }] }));
+    Reject(() => compiler.Compile(fileConfig with { FileCertificates = [certificate with { KeyPath = "/certs/../site-key.pem" }] }));
+    Reject(() => compiler.Compile(fileConfig with { FileCertificates = [certificate with { KeyPath = certificate.CertificatePath }] }));
+    Reject(() => compiler.Compile(fileConfig with { Routes = [] }));
+    var rotation = fileConfig with { FileCertificates = [certificate with { CertificatePath = "/certs/v2/site.pem", KeyPath = "/certs/v2/site-key.pem" }] };
+    Require(!JsonNode.DeepEquals(compiler.Compile(fileConfig), compiler.Compile(rotation)), "Certificate rotation changes native configuration");
+    Require(compiler.Compile(fileConfig with { Routes = [], FileCertificates = [] }) is not null, "Empty file-certificate deployment compiles");
+}
 var directory = Directory.CreateTempSubdirectory();
 try
 {

@@ -1,5 +1,8 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Wafish.Ingress;
 
 /// <summary>Exercises dedicated disposable proxies supplied by the local smoke script.</summary>
@@ -71,6 +74,96 @@ internal static class LiveIngressChecks
             }
             Console.WriteLine($"{fixture.Name}: live hostname, load balancing, update, deletion and active health checks passed.");
         }
+
+        // Separate coordinators use explicit PEM references instead of the legacy fixture TLS modes.
+        var certificateCaddy = new IngressDeploymentCoordinator(
+            new CaddyIngressCompiler("0.0.0.0:2019"),
+            new CaddyDeploymentTarget(caddyAdmin), TimeSpan.FromSeconds(30));
+        var certificateTraefik = new IngressDeploymentCoordinator(
+            new TraefikIngressCompiler(),
+            new TraefikDeploymentTarget(new TraefikConfigurationWriter(directory), traefikAdmin), TimeSpan.FromSeconds(30));
+        await CheckCertificatesAsync(certificateCaddy, Port("WAFISH_TEST_CADDY_HTTPS"), first);
+        await CheckCertificatesAsync(certificateTraefik, Port("WAFISH_TEST_TRAEFIK_HTTPS"), first);
+    }
+
+    /// <summary>
+    /// Verifies trusted initial issuance and replacement using new provider-local file references.
+    /// </summary>
+    /// <param name="coordinator">The dedicated fixture deployment coordinator.</param>
+    /// <param name="port">The published HTTPS listener port.</param>
+    /// <param name="destination">The disposable backend origin.</param>
+    private static async Task CheckCertificatesAsync(IngressDeploymentCoordinator coordinator, int port, Uri destination)
+    {
+        var directory = Environment.GetEnvironmentVariable("WAFISH_TEST_CERTIFICATE_DIRECTORY")
+            ?? throw new InvalidOperationException("Set WAFISH_TEST_CERTIFICATE_DIRECTORY.");
+        var rootPath = Environment.GetEnvironmentVariable("WAFISH_TEST_CERTIFICATE_ROOT")
+            ?? throw new InvalidOperationException("Set WAFISH_TEST_CERTIFICATE_ROOT.");
+        using var root = X509Certificate2.CreateFromPem(await File.ReadAllTextAsync(rootPath));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        var ct = timeout.Token;
+        var route = new IngressRoute("certificate", "cert.dev.localhost", [destination]);
+        string? previousFingerprint = null;
+        for (var generation = 1; generation <= 2; generation++)
+        {
+            using var expected = X509Certificate2.CreateFromPem(await File.ReadAllTextAsync(Path.Combine(directory, $"cert-{generation}.pem"), ct));
+            var fingerprint = expected.GetCertHashString(HashAlgorithmName.SHA256);
+            await DeployAsync(coordinator, new IngressConfiguration(generation, [route])
+            {
+                FileCertificates = [new IngressFileCertificate(route.Host,
+                    $"/etc/wafish/certificates/cert-{generation}.pem", $"/etc/wafish/certificates/key-{generation}.pem")]
+            }, ct);
+
+            // Routing observation cannot establish that the provider loaded the new leaf certificate.
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    var observation = await IngressTlsProbe.ObserveAsync(IPAddress.Loopback, port, route.Host, fingerprint, root, ct);
+                    Require(observation.ExpiresAt > DateTimeOffset.UtcNow, "Observed certificate is valid");
+                    break;
+                }
+                catch (Exception ex) when (attempt < 60 && (ex is AuthenticationException or IOException or SocketException))
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(250), ct);
+                }
+            }
+
+            // Even a valid chain and hostname must not satisfy a different expected leaf fingerprint.
+            var wrongFingerprint = previousFingerprint ?? new string('0', 64);
+            try
+            {
+                await IngressTlsProbe.ObserveAsync(IPAddress.Loopback, port, route.Host, wrongFingerprint, root, ct);
+                throw new InvalidOperationException("Incorrect certificate fingerprint was accepted.");
+            }
+            catch (AuthenticationException)
+            {
+            }
+            previousFingerprint = fingerprint;
+        }
+
+        // The private fixture CA is intentionally not installed into system trust.
+        try
+        {
+            await IngressTlsProbe.ObserveAsync(IPAddress.Loopback, port, route.Host, previousFingerprint!, cancellationToken: ct);
+            throw new InvalidOperationException("Untrusted fixture certificate was accepted.");
+        }
+        catch (AuthenticationException)
+        {
+        }
+        try
+        {
+            await IngressTlsProbe.ObserveAsync(IPAddress.Loopback, port, "unknown.dev.localhost", previousFingerprint!, root, ct);
+            throw new InvalidOperationException("Certificate accepted for the wrong hostname.");
+        }
+        catch (Exception ex) when (ex is AuthenticationException or IOException)
+        {
+        }
+
+        // Verify HTTPS traffic using the same private trust chain, without disabling certificate validation.
+        using var trustedBrowser = CreateFixtureBrowser(root);
+        Require(await ReadIdentityAsync(trustedBrowser, route.Host, port, ct) == "backend-one",
+            $"{coordinator.Provider}: trusted HTTPS reaches the intended backend");
+        Console.WriteLine($"{coordinator.Provider}: trusted certificate handshake, rotation, fingerprint, chain and hostname checks passed.");
     }
 
     private static async Task DeployAsync(IngressDeploymentCoordinator coordinator, IngressConfiguration configuration, CancellationToken ct)
@@ -133,12 +226,23 @@ internal static class LiveIngressChecks
         };
     }
 
-    private static HttpClient CreateFixtureBrowser() => new(new SocketsHttpHandler
+    private static HttpClient CreateFixtureBrowser(X509Certificate2? privateRoot = null) => new(new SocketsHttpHandler
     {
         AllowAutoRedirect = false,
         UseProxy = false,
-        // Disposable loopback fixtures use self-signed certificates. Never use this client for production.
-        SslOptions = new() { RemoteCertificateValidationCallback = (_, _, _, _) => true },
+        // Only the original disposable self-signed routing fixtures bypass certificate verification.
+        SslOptions = privateRoot is null
+            ? new() { RemoteCertificateValidationCallback = (_, _, _, _) => true }
+            : new()
+            {
+                CertificateChainPolicy = new X509ChainPolicy
+                {
+                    TrustMode = X509ChainTrustMode.CustomRootTrust,
+                    CustomTrustStore = { privateRoot },
+                    ApplicationPolicy = { new Oid("1.3.6.1.5.5.7.3.1") },
+                    RevocationMode = X509RevocationMode.NoCheck
+                }
+            },
         ConnectCallback = async (context, ct) =>
         {
             var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);

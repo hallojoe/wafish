@@ -10,9 +10,13 @@ public sealed class CaddyIngressCompiler(string adminListen = "localhost:2019", 
     public JsonObject Compile(IngressConfiguration configuration)
     {
         IngressValidation.Validate(configuration);
-        if (httpsPort is < 1 or > 65535 || loopbackOnly && (!internalTls || httpsPort < 1024))
+        if (httpsPort is < 1 or > 65535 || loopbackOnly && (httpsPort < 1024 || !internalTls && configuration.FileCertificates is null))
         {
             throw new ArgumentException("Invalid HTTPS listener settings.");
+        }
+        if (configuration.FileCertificates is not null && internalTls)
+        {
+            throw new ArgumentException("File certificates cannot be combined with Caddy internal certificate issuance.");
         }
         var routes = new JsonArray();
         foreach (var route in configuration.Routes)
@@ -82,6 +86,37 @@ public sealed class CaddyIngressCompiler(string adminListen = "localhost:2019", 
                     ["local"] = new JsonObject { ["install_trust"] = false }
                 }
             };
+        }
+        if (configuration.FileCertificates is { } certificates)
+        {
+            var files = new JsonArray();
+            var policies = new JsonArray();
+            foreach (var certificate in certificates.OrderBy(item => item.Host, StringComparer.OrdinalIgnoreCase))
+            {
+                files.Add(new JsonObject
+                {
+                    ["certificate"] = certificate.CertificatePath,
+                    ["key"] = certificate.KeyPath
+                });
+                policies.Add(new JsonObject
+                {
+                    ["match"] = new JsonObject { ["sni"] = new JsonArray(JsonValue.Create(certificate.Host.ToLowerInvariant())) },
+                    ["protocol_min"] = "tls1.2"
+                });
+            }
+            // Explicit TLS keeps automatic issuance and implicit HTTP redirects disabled.
+            // With no approved certificates or routes, do not retain an HTTPS listener.
+            if (policies.Count == 0)
+            {
+                apps["http"]!["servers"] = new JsonObject();
+            }
+            else
+            {
+                var server = apps["http"]!["servers"]!["wafish"]!;
+                server["automatic_https"] = new JsonObject { ["disable"] = true };
+                server["tls_connection_policies"] = policies;
+                apps["tls"] = new JsonObject { ["certificates"] = new JsonObject { ["load_files"] = files } };
+            }
         }
         if (internalTls && configuration.Routes.Count > 0)
         {

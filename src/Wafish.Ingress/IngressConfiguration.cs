@@ -3,7 +3,22 @@ using System.Text.Json.Nodes;
 namespace Wafish.Ingress;
 
 /// <summary>Portable configuration for exact-host direct HTTP routing.</summary>
-public sealed record IngressConfiguration(long Revision, IReadOnlyList<IngressRoute> Routes);
+public sealed record IngressConfiguration(long Revision, IReadOnlyList<IngressRoute> Routes)
+{
+    /// <summary>
+    /// Optional host-owned PEM certificate references. Null preserves the existing provider TLS mode.
+    /// A non-null list must cover exactly the active route hostnames, including an empty deployment.
+    /// </summary>
+    public IReadOnlyList<IngressFileCertificate>? FileCertificates { get; init; }
+}
+
+/// <summary>
+/// References immutable certificate and private-key files in the native proxy's filesystem.
+/// </summary>
+/// <param name="Host">The exact active hostname.</param>
+/// <param name="CertificatePath">The absolute provider-local PEM certificate chain path.</param>
+/// <param name="KeyPath">The absolute provider-local PEM private-key path.</param>
+public sealed record IngressFileCertificate(string Host, string CertificatePath, string KeyPath);
 
 /// <summary>A hostname and its round-robin HTTP destinations.</summary>
 public sealed record IngressRoute(string Id, string Host, IReadOnlyList<Uri> Destinations)
@@ -100,5 +115,45 @@ public static class IngressValidation
                 }
             }
         }
+        ValidateFileCertificates(configuration.FileCertificates, hosts);
     }
+
+    /// <summary>
+    /// Rejects missing or extra bindings and paths that could be interpreted as inline data or relative files.
+    /// </summary>
+    /// <param name="certificates">The optional host-owned certificate references.</param>
+    /// <param name="hosts">The validated active hostnames.</param>
+    private static void ValidateFileCertificates(IReadOnlyList<IngressFileCertificate>? certificates, HashSet<string> hosts)
+    {
+        if (certificates is null)
+        {
+            return;
+        }
+
+        var boundHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var paths = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var certificate in certificates)
+        {
+            ArgumentNullException.ThrowIfNull(certificate);
+            if (string.IsNullOrEmpty(certificate.Host) || !hosts.Contains(certificate.Host) || !boundHosts.Add(certificate.Host) ||
+                !IsProviderFilePath(certificate.CertificatePath) || !IsProviderFilePath(certificate.KeyPath) ||
+                !paths.Add(certificate.CertificatePath) || !paths.Add(certificate.KeyPath))
+            {
+                throw new ArgumentException("File certificates require one unique PEM file pair per active exact hostname.");
+            }
+        }
+        if (!boundHosts.SetEquals(hosts))
+        {
+            throw new ArgumentException("File certificates must cover every active hostname.");
+        }
+    }
+
+    /// <summary>
+    /// Accepts only simple absolute POSIX file paths in the provider namespace.
+    /// </summary>
+    /// <param name="path">The provider-local path, not a path on the Wafish host.</param>
+    private static bool IsProviderFilePath(string path) =>
+        !string.IsNullOrEmpty(path) && path.StartsWith('/') && path.EndsWith(".pem", StringComparison.Ordinal) &&
+        path.All(c => char.IsAsciiLetterOrDigit(c) || c is '/' or '-' or '_' or '.') &&
+        path[1..].Split('/').All(segment => segment.Length > 0 && segment is not "." and not "..");
 }

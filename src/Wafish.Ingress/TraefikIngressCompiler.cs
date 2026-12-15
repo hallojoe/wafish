@@ -10,6 +10,10 @@ public sealed class TraefikIngressCompiler(string entryPoint = "websecure", stri
     public JsonObject Compile(IngressConfiguration configuration)
     {
         IngressValidation.Validate(configuration);
+        if (configuration.FileCertificates is not null && !string.IsNullOrWhiteSpace(certificateResolver))
+        {
+            throw new ArgumentException("File certificates cannot be combined with a Traefik certificate resolver.");
+        }
         var routers = new JsonObject();
         var services = new JsonObject();
         foreach (var route in configuration.Routes)
@@ -47,6 +51,27 @@ public sealed class TraefikIngressCompiler(string entryPoint = "websecure", stri
             }
             services[name] = new JsonObject { ["loadBalancer"] = balancer };
         }
-        return new JsonObject { ["http"] = new JsonObject { ["routers"] = routers, ["services"] = services } };
+        var result = new JsonObject { ["http"] = new JsonObject { ["routers"] = routers, ["services"] = services } };
+        if (configuration.FileCertificates is { } certificates)
+        {
+            var files = new JsonArray();
+            foreach (var certificate in certificates.OrderBy(item => item.Host, StringComparer.OrdinalIgnoreCase))
+            {
+                files.Add(new JsonObject
+                {
+                    ["certFile"] = certificate.CertificatePath,
+                    ["keyFile"] = certificate.KeyPath
+                });
+            }
+            result["tls"] = new JsonObject
+            {
+                ["certificates"] = files,
+                ["options"] = new JsonObject
+                {
+                    ["default"] = new JsonObject { ["sniStrict"] = true, ["minVersion"] = "VersionTLS12" }
+                }
+            };
+        }
+        return result;
     }
 }

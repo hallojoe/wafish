@@ -63,3 +63,11 @@ Added portable active HTTP health-check configuration and explicit equal-weight 
 Host-approved native application catalog selections can be persisted separately from the immutable hostname reservations. New managed catalogs start disabled. Operators stage enable/disable changes using a selection revision, and explicitly synchronize both the reviewed snapshot and selection revisions. No arbitrary destinations or ownership changes are accepted. Automatic reconciliation is disabled for staged managed selections. API and regression coverage added; React selection editor and broader production catalog lifecycle remain open. CI pending.
 
 The health-check commit ca7724c passed the solution build, structural regressions, React tests and both live native health-check tests. The integrated hybrid test timed out because the preview/status route handlers were bound to RequestDelegate (ASP0016), discarding their IResult. This correction explicitly selects the route-handler overload, adds the catalog editor, and exercises managed selection in the live test. Full integrated CI remains pending.
+
+## File certificate lifecycle increment
+
+Commit a1b62fc passed both application and website CI, including the actual hybrid SampleGateway checks for both providers ([run](https://github.com/hallojoe/wafish/actions/runs/49248099077)).
+
+Added explicit host-owned PEM references for exact active hostnames, fail-closed missing/extra binding and path validation, Caddy and Traefik compilation, and a separate trusted TLS handshake probe with expected SHA-256 leaf fingerprint and expiry. New immutable paths allow explicit rotation without including private key bytes in Wafish configuration. Existing TLS defaults, YARP and the development SampleGateway remain unchanged. Structural regressions and two-generation private-CA live tests have been added to the existing CI suite; validation is pending at the time of this record.
+
+Provider configuration observation is not TLS verification, and the file certificate mode is not exposed through the administration API. Certificate provisioning/ACME, host integration, rotation scheduling, certificate evidence UI, production management isolation and forwarded-header trust remain open. No production deployment or release is authorized.
