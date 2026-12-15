@@ -3,9 +3,49 @@ using System.Text.Json.Nodes;
 namespace Wafish.Ingress;
 
 /// <summary>Compiles the Traefik file provider's dynamic configuration.</summary>
-public sealed class TraefikIngressCompiler(string entryPoint = "websecure", string? certificateResolver = null) : IIngressCompiler
+public sealed class TraefikIngressCompiler(string entryPoint = "websecure", string? certificateResolver = null,
+    IngressAcmeProfile? acmeProfile = null) : IIngressCompiler
 {
     public string Name => "Traefik";
+
+    /// <summary>
+    /// Compiles the trusted host's startup fragment. Merge it with the dedicated file provider and private administration configuration.
+    /// </summary>
+    public JsonObject CompileAcmeStartupConfiguration()
+    {
+        var profile = acmeProfile ?? throw new InvalidOperationException("No host-owned ACME profile was selected.");
+        ValidateAcmeSettings();
+        var acme = new JsonObject
+        {
+            ["caServer"] = profile.Directory.AbsoluteUri,
+            ["email"] = profile.Email,
+            ["storage"] = profile.StorageDirectory + "/acme.json",
+            ["tlsChallenge"] = new JsonObject(),
+            ["keyType"] = "EC256"
+        };
+        if (profile.CaRootPath is { } caRoot)
+        {
+            acme["caCertificates"] = new JsonArray(JsonValue.Create(caRoot));
+            acme["caSystemCertPool"] = false;
+        }
+        return new JsonObject
+        {
+            ["entryPoints"] = new JsonObject { [entryPoint] = new JsonObject { ["address"] = ":443" } },
+            ["certificatesResolvers"] = new JsonObject { [profile.ResolverName] = new JsonObject { ["acme"] = acme } }
+        };
+    }
+
+    /// <summary>
+    /// Rejects ambiguous resolver and entry point selection.
+    /// </summary>
+    private void ValidateAcmeSettings()
+    {
+        if (!string.IsNullOrEmpty(certificateResolver) || string.IsNullOrEmpty(entryPoint) ||
+            !entryPoint.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
+        {
+            throw new ArgumentException("The host-owned ACME profile requires an unambiguous HTTPS entry point and prohibits another resolver.");
+        }
+    }
 
     public JsonObject Compile(IngressConfiguration configuration)
     {
@@ -14,13 +54,22 @@ public sealed class TraefikIngressCompiler(string entryPoint = "websecure", stri
         {
             throw new ArgumentException("File certificates cannot be combined with a Traefik certificate resolver.");
         }
+        if (acmeProfile is not null)
+        {
+            ValidateAcmeSettings();
+            acmeProfile.Validate(configuration);
+        }
         var routers = new JsonObject();
         var services = new JsonObject();
         foreach (var route in configuration.Routes)
         {
             var name = $"wafish-{route.Id}";
             var tls = new JsonObject();
-            if (!string.IsNullOrWhiteSpace(certificateResolver))
+            if (acmeProfile is not null)
+            {
+                tls["certResolver"] = acmeProfile.ResolverName;
+            }
+            else if (!string.IsNullOrWhiteSpace(certificateResolver))
             {
                 tls["certResolver"] = certificateResolver;
             }

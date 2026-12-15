@@ -29,15 +29,46 @@ public static class IngressTlsProbe
     /// <param name="expectedSha256">The SHA-256 fingerprint of the expected leaf certificate.</param>
     /// <param name="privateRoot">An optional explicitly trusted private CA, rather than system trust.</param>
     /// <param name="cancellationToken">A bounded caller-owned cancellation token.</param>
-    public static async Task<IngressTlsObservation> ObserveAsync(IPAddress address, int port, string host,
+    public static Task<IngressTlsObservation> ObserveAsync(IPAddress address, int port, string host,
         string expectedSha256, X509Certificate2? privateRoot = null, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrEmpty(expectedSha256) || expectedSha256.Length != 64 || !expectedSha256.All(Uri.IsHexDigit))
+        {
+            throw new ArgumentException("A SHA-256 certificate fingerprint is required.", nameof(expectedSha256));
+        }
+        return ObserveCoreAsync(address, port, host, expectedSha256, privateRoot, cancellationToken);
+    }
+
+    /// <summary>
+    /// Observes an independently trusted, potentially automatically renewed certificate without pinning a prior leaf.
+    /// This does not establish which ACME account or resolver issued the certificate.
+    /// </summary>
+    /// <param name="address">The approved listener address.</param>
+    /// <param name="port">The HTTPS listener port.</param>
+    /// <param name="host">The expected exact DNS hostname.</param>
+    /// <param name="privateRoot">An optional explicitly trusted issuing root, rather than system trust.</param>
+    /// <param name="cancellationToken">A bounded caller-owned cancellation token.</param>
+    public static Task<IngressTlsObservation> ObserveIssuedAsync(IPAddress address, int port, string host,
+        X509Certificate2? privateRoot = null, CancellationToken cancellationToken = default) =>
+        ObserveCoreAsync(address, port, host, null, privateRoot, cancellationToken);
+
+    /// <summary>
+    /// Performs a full trusted TLS handshake and optionally checks the leaf fingerprint.
+    /// </summary>
+    /// <param name="address">The approved listener address.</param>
+    /// <param name="port">The HTTPS listener port.</param>
+    /// <param name="host">The expected exact DNS hostname.</param>
+    /// <param name="expectedSha256">A required leaf fingerprint for pinned PEM observations, otherwise null.</param>
+    /// <param name="privateRoot">An optional explicitly trusted issuing root.</param>
+    /// <param name="cancellationToken">The caller-owned timeout and cancellation token.</param>
+    private static async Task<IngressTlsObservation> ObserveCoreAsync(IPAddress address, int port, string host,
+        string? expectedSha256, X509Certificate2? privateRoot, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(address);
         if (port is < 1 or > 65535 || string.IsNullOrEmpty(host) || Uri.CheckHostName(host) != UriHostNameType.Dns ||
-            host.EndsWith('.') || !host.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '.') ||
-            string.IsNullOrEmpty(expectedSha256) || expectedSha256.Length != 64 || !expectedSha256.All(Uri.IsHexDigit))
+            host.EndsWith('.') || !host.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '.'))
         {
-            throw new ArgumentException("A valid listener, exact DNS hostname and SHA-256 certificate fingerprint are required.");
+            throw new ArgumentException("A valid listener and exact DNS hostname are required.");
         }
 
         var options = new SslClientAuthenticationOptions
@@ -70,7 +101,7 @@ public static class IngressTlsProbe
         }
         using var leaf = X509CertificateLoader.LoadCertificate(remote.GetRawCertData());
         var fingerprint = leaf.GetCertHashString(HashAlgorithmName.SHA256);
-        if (!string.Equals(fingerprint, expectedSha256, StringComparison.OrdinalIgnoreCase))
+        if (expectedSha256 is not null && !string.Equals(fingerprint, expectedSha256, StringComparison.OrdinalIgnoreCase))
         {
             throw new AuthenticationException("The listener did not serve the expected certificate generation.");
         }

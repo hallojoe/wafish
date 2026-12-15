@@ -13,6 +13,17 @@ if (args.Contains("--live", StringComparer.Ordinal))
     return;
 }
 
+if (args.Length == 2 && args[0] == "--acme-static")
+{
+    await LiveIngressChecks.WriteAcmeTraefikStartupAsync(args[1]);
+    return;
+}
+if (args.Length == 1 && args[0] is "--acme" or "--acme-restart")
+{
+    await LiveIngressChecks.RunAcmeAsync(args[0] == "--acme-restart");
+    return;
+}
+
 var route = new IngressRoute("website", "site.dev.localhost", [new Uri("http://backend-one:5001"), new Uri("http://backend-two")]);
 var config = new IngressConfiguration(1, [route]);
 var caddy = new CaddyIngressCompiler(internalTls: true);
@@ -78,6 +89,56 @@ foreach (IIngressCompiler compiler in new IIngressCompiler[] { fileCaddy, fileTr
     var rotation = fileConfig with { FileCertificates = [certificate with { CertificatePath = "/certs/v2/site.pem", KeyPath = "/certs/v2/site-key.pem" }] };
     Require(!JsonNode.DeepEquals(compiler.Compile(fileConfig), compiler.Compile(rotation)), "Certificate rotation changes native configuration");
     Require(compiler.Compile(fileConfig with { Routes = [], FileCertificates = [] }) is not null, "Empty file-certificate deployment compiles");
+}
+var acmeHost = "site.example.test";
+var acmeDirectory = new Uri("https://ca.example.test/acme/directory");
+var acmeAllowedHosts = new[] { acmeHost, "disabled.example.test" };
+var acmeProfile = new IngressAcmeProfile(acmeDirectory, "ops@example.test", acmeAllowedHosts, "/var/lib/wafish-acme", "/etc/wafish/ca.pem");
+acmeAllowedHosts[0] = "unexpected.example.test";
+var acmeConfig = config with { Routes = [route with { Host = acmeHost }] };
+var acmeCaddy = new CaddyIngressCompiler(acmeProfile: acmeProfile);
+var acmeTraefik = new TraefikIngressCompiler(acmeProfile: acmeProfile);
+var caddyAcmeConfig = acmeCaddy.Compile(acmeConfig);
+var caddyAcmeIssuer = caddyAcmeConfig["apps"]!["tls"]!["automation"]!["policies"]![0]!["issuers"]![0]!;
+Require(caddyAcmeIssuer["ca"]!.GetValue<string>() == acmeDirectory.AbsoluteUri &&
+    caddyAcmeIssuer["test_ca"]!.GetValue<string>() == acmeDirectory.AbsoluteUri &&
+    caddyAcmeIssuer["challenges"]!["http"]!["disabled"]!.GetValue<bool>() &&
+    caddyAcmeIssuer["trusted_roots_pem_files"]![0]!.GetValue<string>() == "/etc/wafish/ca.pem" &&
+    caddyAcmeConfig["storage"]!["root"]!.GetValue<string>() == "/var/lib/wafish-acme",
+    "Caddy: explicit ACME endpoint, persistent storage, TLS-ALPN and no fallback CA");
+Require(caddyAcmeConfig["apps"]!["tls"]!["automation"]!["policies"]![0]!["subjects"]!.AsArray().Count == 1 &&
+    !caddyAcmeConfig.ToJsonString().Contains("disabled.example.test", StringComparison.Ordinal), "Caddy: active names only");
+var acmeStartup = acmeTraefik.CompileAcmeStartupConfiguration();
+var resolverName = acmeStartup["certificatesResolvers"]!.AsObject().Single().Key;
+var traefikAcmeResolver = acmeStartup["certificatesResolvers"]![resolverName]!["acme"]!;
+Require(acmeStartup["entryPoints"]!["websecure"]!["address"]!.GetValue<string>() == ":443" &&
+    traefikAcmeResolver["caServer"]!.GetValue<string>() == acmeDirectory.AbsoluteUri &&
+    traefikAcmeResolver["storage"]!.GetValue<string>() == "/var/lib/wafish-acme/acme.json" &&
+    traefikAcmeResolver["tlsChallenge"] is JsonObject && traefikAcmeResolver["httpChallenge"] is null &&
+    traefikAcmeResolver["caCertificates"]![0]!.GetValue<string>() == "/etc/wafish/ca.pem" &&
+    !traefikAcmeResolver["caSystemCertPool"]!.GetValue<bool>(),
+    "Traefik: startup resolver, persistent storage, TLS-ALPN and private CA trust");
+Require(acmeTraefik.Compile(acmeConfig)["http"]!["routers"]!["wafish-website"]!["tls"]!["certResolver"]!.GetValue<string>() == resolverName && resolverName.StartsWith("wafish-acme-", StringComparison.Ordinal),
+    "Traefik: dynamic routes reference only the host-owned resolver");
+var changedAcme = new TraefikIngressCompiler(acmeProfile: new IngressAcmeProfile(
+    new Uri("https://different-ca.example.test/dir"), "ops@example.test", [acmeHost], "/var/lib/wafish-acme"));
+Require(changedAcme.CompileAcmeStartupConfiguration()["certificatesResolvers"]!.AsObject().Single().Key != resolverName,
+    "Traefik: a changed startup profile uses a new resolver identity");
+Reject(() => new IngressAcmeProfile(new Uri("http://ca.example.test/dir"), "ops@example.test", [acmeHost], "/state"));
+Reject(() => new IngressAcmeProfile(acmeDirectory, "Operator <ops@example.test>", [acmeHost], "/state"));
+Reject(() => new IngressAcmeProfile(acmeDirectory, "ops@example.test", [], "/state"));
+Reject(() => new IngressAcmeProfile(acmeDirectory, "ops@example.test", ["*.example.test"], "/state"));
+Reject(() => new IngressAcmeProfile(acmeDirectory, "ops@example.test", [acmeHost, acmeHost.ToUpperInvariant()], "/state"));
+Reject(() => new IngressAcmeProfile(acmeDirectory, "ops@example.test", [acmeHost], "/state/../other"));
+Reject(() => new IngressAcmeProfile(acmeDirectory, "ops@example.test", [acmeHost], "/state", "ca.pem"));
+Reject(() => new CaddyIngressCompiler(internalTls: true, acmeProfile: acmeProfile).Compile(acmeConfig));
+Reject(() => new CaddyIngressCompiler(httpsPort: 8443, acmeProfile: acmeProfile).Compile(acmeConfig));
+Reject(() => new TraefikIngressCompiler(certificateResolver: "another", acmeProfile: acmeProfile).CompileAcmeStartupConfiguration());
+foreach (IIngressCompiler compiler in new IIngressCompiler[] { acmeCaddy, acmeTraefik })
+{
+    Reject(() => compiler.Compile(acmeConfig with { Routes = [route with { Host = "unexpected.example.test" }] }));
+    Reject(() => compiler.Compile(acmeConfig with { FileCertificates = [certificate with { Host = acmeHost }] }));
+    Require(!compiler.Compile(acmeConfig with { Routes = [] }).ToJsonString().Contains(acmeHost, StringComparison.Ordinal), "ACME: empty deployment requests no new names");
 }
 var directory = Directory.CreateTempSubdirectory();
 try

@@ -60,3 +60,35 @@ Provider configuration observation remains separate from TLS service verificatio
 The disposable Docker fixture generates its own CA without installing it into system trust, loads two distinct leaf generations in both proxies, and verifies trusted handshakes, rotation, wrong fingerprint, hostname and untrusted-chain rejection, and trusted HTTPS forwarding. These tests complement existing routing checks; they do not prove production certificate renewal or orchestrator security.
 
 Provider references: [Caddy certificate loaders](https://caddyserver.com/docs/json/apps/tls/certificates/), [Caddy automatic HTTPS settings](https://caddyserver.com/docs/json/apps/http/servers/), [Traefik 3.5 TLS options](https://doc.traefik.io/traefik/v3.5/reference/routing-configuration/http/tls/tls-options/).
+
+## Provider-owned ACME certificates
+
+The trusted host can explicitly construct an `IngressAcmeProfile` for one dedicated native proxy. It supplies the HTTPS directory URL, account contact email, independently approved exact DNS names, private persistent storage directory and optionally the PEM root used to authenticate a private ACME API endpoint. This mode is mutually exclusive with the file certificate profile, Caddy internal issuance and an independently named Traefik resolver. The copied hostname allowlist is not editable through administration. Compilers reject a desired configuration containing any unapproved hostname before issuing a provider write. A disabled or absent route does not request new issuance.
+
+```csharp
+var acme = new IngressAcmeProfile(
+    new Uri("https://acme-v02.api.letsencrypt.org/directory"),
+    "ops@example.com",
+    ["app.example.com"],
+    "/var/lib/wafish-acme");
+var caddy = new CaddyIngressCompiler(acmeProfile: acme);
+var traefik = new TraefikIngressCompiler(acmeProfile: acme);
+var startup = traefik.CompileAcmeStartupConfiguration();
+```
+
+The example is illustrative only: use names that you control, a real contact address and a dedicated storage volume. The host must explicitly expose port 443 to the selected CA and ensure that DNS resolves each approved name to the correct proxy. TLS-ALPN-01 requires that the provider terminate the challenge TLS connection directly. This initial profile does not use HTTP-01, DNS-01, wildcard names, on-demand issuance, external account binding or an insecure ACME client.
+
+- **Caddy:** the complete dedicated instance configuration includes a file-system storage root and an exact-subject ACME policy. HTTP challenges and implicit HTTP redirects are disabled; the retry CA is the same explicit directory.
+- **Traefik:** install the generated startup fragment when starting the provider, alongside the owned file provider and private admin API configuration. The fragment declares an HTTPS entry point and the ACME resolver using TLS-ALPN-01 and a persistent `acme.json` file. The dynamic routers refer to the profile-derived resolver name, preventing accidental reference to an old startup profile when settings change. Startup configuration changes require an explicit provider restart; writing dynamic configuration alone cannot change or prove the static resolver settings.
+
+Mount the dedicated state directory read-write only to the native provider's service account, with directory permissions 0700 and Traefik's state file 0600. The optional private ACME endpoint root is a read-only public certificate. Use a distinct private directory per provider, environment and CA trust/account scope; do not share with another proxy or the Wafish journal. Treat CA endpoint/root settings as trusted host configuration and use versioned paths when changing roots. Never copy account keys or the certificate storage file into Wafish configuration, logs or backups without appropriate secret protection. Retain the prior state and review/fingerprint the new desired configuration on a CA change.
+
+### Renewal and observation
+
+The provider owns certificate issuance and its native renewal schedule; Wafish does not duplicate its ACME client or store CA credentials. The current profile assumes a standard 90-day certificate policy for Traefik's default renewal timing; other certificate durations and CAs with alternate challenge requirements are not qualified. The disappearance of a route is not certificate revocation or deletion of stored account/certificate material. Traefik may continue renewing unused stored certificates, so removal and revocation need an explicit provider-specific lifecycle policy.
+
+Use `IngressTlsProbe.ObserveIssuedAsync` to validate the actual hostname and chain on the independently approved listener and return the current leaf fingerprint and expiry, allowing a valid renewed leaf. It does not assert which ACME account issued the leaf, and configuration observation remains separate from TLS service readiness. Public CA probes use system trust and online revocation checks; the optional private issuing root is distinct from the ACME endpoint root and disables revocation checking. The earlier `ObserveAsync` retains strict expected-fingerprint checks for PEM deployments.
+
+The isolated `scripts/check-acme-ingress.sh` fixture starts a pinned Pebble test CA, validates real TLS-ALPN-01 challenges without a validation bypass, verifies the issued site certificate chain and HTTPS backend routing for both native proxies, and restarts the providers while retaining their state to check the same trusted leaf is reused. It must not be used as a production CA. This checks initial issuance and persistent restart behavior, not a time-advanced renewal or public CA operation. Production service integration, periodic expiry checks, certificate UI, issuance failure handling and scheduled renewal qualification remain open.
+
+Provider references: [Caddy ACME JSON](https://caddyserver.com/docs/json/apps/tls/automation/policies/issuers/acme/), [Traefik 3.5 ACME resolver](https://doc.traefik.io/traefik/v3.5/reference/install-configuration/tls/certificate-resolvers/acme/), [Pebble local test CA](https://github.com/letsencrypt/pebble).

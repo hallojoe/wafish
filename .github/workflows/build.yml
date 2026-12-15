@@ -31,6 +31,8 @@ jobs:
         run: npm --prefix src/Wafish.ReactUi/ClientApp test -- tests/native-ingress.test.tsx
       - name: Verify live Caddy and Traefik ingress
         run: bash scripts/check-native-ingress.sh
+      - name: Verify real ACME issuance and persisted certificates with both providers
+        run: bash scripts/check-acme-ingress.sh
       - name: Verify live hybrid SampleGateway with both providers
         run: python3 scripts/check-hybrid-ingress.py
   website:

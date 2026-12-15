@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.Json.Nodes;
 using Wafish.Ingress;
 
 /// <summary>Exercises dedicated disposable proxies supplied by the local smoke script.</summary>
@@ -164,6 +165,102 @@ internal static class LiveIngressChecks
         Require(await ReadIdentityAsync(trustedBrowser, route.Host, port, ct) == "backend-one",
             $"{coordinator.Provider}: trusted HTTPS reaches the intended backend");
         Console.WriteLine($"{coordinator.Provider}: trusted certificate handshake, rotation, fingerprint, chain and hostname checks passed.");
+    }
+
+    private const string CaddyAcmeHost = "caddy.wafish-acme.test";
+    private const string TraefikAcmeHost = "traefik.wafish-acme.test";
+
+    /// <summary>
+    /// Creates the exact host-owned ACME profile used by the local fixture.
+    /// </summary>
+    /// <param name="host">The dedicated Docker DNS alias.</param>
+    private static IngressAcmeProfile FixtureAcmeProfile(string host) =>
+        new(new Uri("https://pebble.wafish-acme.test:14000/dir"), "fixture@example.test",
+            [host], "/etc/wafish/acme-state", "/etc/wafish/acme-ca/endpoint-ca.pem");
+
+    /// <summary>
+    /// Writes Traefik's startup configuration before the isolated provider is launched.
+    /// </summary>
+    /// <param name="path">The fixture-owned configuration file.</param>
+    internal static async Task WriteAcmeTraefikStartupAsync(string path)
+    {
+        var compiler = new TraefikIngressCompiler(acmeProfile: FixtureAcmeProfile(TraefikAcmeHost));
+        var config = compiler.CompileAcmeStartupConfiguration();
+        config["api"] = new JsonObject { ["insecure"] = true };
+        config["providers"] = new JsonObject
+        {
+            ["file"] = new JsonObject { ["directory"] = "/etc/wafish/dynamic", ["watch"] = true }
+        };
+        await File.WriteAllTextAsync(path, config.ToJsonString());
+    }
+
+    /// <summary>
+    /// Exercises actual TLS-ALPN-01 issuance by each native provider against the private ACME fixture,
+    /// or verifies that persistent certificate storage retained the same issued leaf after restart.
+    /// </summary>
+    /// <param name="restarted">Whether the fixtures have been restarted after initial issuance.</param>
+    internal static async Task RunAcmeAsync(bool restarted)
+    {
+        using var caddyAdmin = Client("WAFISH_TEST_CADDY_ADMIN");
+        using var traefikAdmin = Client("WAFISH_TEST_TRAEFIK_ADMIN");
+        var directory = Environment.GetEnvironmentVariable("WAFISH_TEST_TRAEFIK_DIRECTORY")
+            ?? throw new InvalidOperationException("Set WAFISH_TEST_TRAEFIK_DIRECTORY.");
+        var rootPath = Environment.GetEnvironmentVariable("WAFISH_TEST_ACME_ISSUING_ROOT")
+            ?? throw new InvalidOperationException("Set WAFISH_TEST_ACME_ISSUING_ROOT.");
+        var evidencePath = Environment.GetEnvironmentVariable("WAFISH_TEST_ACME_EVIDENCE")
+            ?? throw new InvalidOperationException("Set WAFISH_TEST_ACME_EVIDENCE.");
+        using var root = X509Certificate2.CreateFromPem(await File.ReadAllTextAsync(rootPath));
+        var prior = restarted ? JsonNode.Parse(await File.ReadAllTextAsync(evidencePath))!.AsObject() : new JsonObject();
+        var evidence = new JsonObject();
+        var caddy = new IngressDeploymentCoordinator(
+            new CaddyIngressCompiler("0.0.0.0:2019", acmeProfile: FixtureAcmeProfile(CaddyAcmeHost)),
+            new CaddyDeploymentTarget(caddyAdmin), TimeSpan.FromSeconds(30));
+        var traefik = new IngressDeploymentCoordinator(
+            new TraefikIngressCompiler(acmeProfile: FixtureAcmeProfile(TraefikAcmeHost)),
+            new TraefikDeploymentTarget(new TraefikConfigurationWriter(directory), traefikAdmin), TimeSpan.FromSeconds(30));
+
+        foreach (var fixture in new[]
+        {
+            (Name: "Caddy", Coordinator: caddy, Host: CaddyAcmeHost, Port: Port("WAFISH_TEST_CADDY_HTTPS")),
+            (Name: "Traefik", Coordinator: traefik, Host: TraefikAcmeHost, Port: Port("WAFISH_TEST_TRAEFIK_HTTPS"))
+        })
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+            var ct = timeout.Token;
+            var route = new IngressRoute("acme", fixture.Host, [new Uri("http://ingress-backend-one:80")]);
+            await DeployAsync(fixture.Coordinator, new IngressConfiguration(1, [route]), ct);
+
+            IngressTlsObservation observation;
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    observation = await IngressTlsProbe.ObserveIssuedAsync(IPAddress.Loopback, fixture.Port, fixture.Host, root, ct);
+                    break;
+                }
+                catch (Exception ex) when (attempt < 180 && (ex is AuthenticationException or IOException or SocketException))
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(500), ct);
+                }
+            }
+
+            Require(observation.ExpiresAt > DateTimeOffset.UtcNow.AddDays(1), $"{fixture.Name}: issued leaf has a valid expiry");
+            if (restarted)
+            {
+                Require(prior[fixture.Name]?.GetValue<string>() == observation.Sha256, $"{fixture.Name}: persisted leaf reused after restart");
+            }
+            evidence[fixture.Name] = observation.Sha256;
+            using var trustedBrowser = CreateFixtureBrowser(root);
+            Require(await ReadIdentityAsync(trustedBrowser, fixture.Host, fixture.Port, ct) == "backend-one",
+                $"{fixture.Name}: trusted ACME HTTPS reaches the intended backend");
+            Console.WriteLine(restarted
+                ? $"{fixture.Name}: ACME certificate storage survives provider restart."
+                : $"{fixture.Name}: real TLS-ALPN-01 ACME issuance, trusted HTTPS and expiry observation passed.");
+        }
+        if (!restarted)
+        {
+            await File.WriteAllTextAsync(evidencePath, evidence.ToJsonString());
+        }
     }
 
     private static async Task DeployAsync(IngressDeploymentCoordinator coordinator, IngressConfiguration configuration, CancellationToken ct)

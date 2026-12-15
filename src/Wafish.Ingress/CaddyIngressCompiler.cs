@@ -3,7 +3,8 @@ using System.Text.Json.Nodes;
 namespace Wafish.Ingress;
 
 /// <summary>Compiles a complete configuration for an exclusively Wafish-managed Caddy instance.</summary>
-public sealed class CaddyIngressCompiler(string adminListen = "localhost:2019", bool internalTls = false, int httpsPort = 443, bool loopbackOnly = false) : IIngressCompiler
+public sealed class CaddyIngressCompiler(string adminListen = "localhost:2019", bool internalTls = false, int httpsPort = 443, bool loopbackOnly = false,
+    IngressAcmeProfile? acmeProfile = null) : IIngressCompiler
 {
     public string Name => "Caddy";
 
@@ -17,6 +18,14 @@ public sealed class CaddyIngressCompiler(string adminListen = "localhost:2019", 
         if (configuration.FileCertificates is not null && internalTls)
         {
             throw new ArgumentException("File certificates cannot be combined with Caddy internal certificate issuance.");
+        }
+        if (acmeProfile is not null)
+        {
+            if (internalTls || loopbackOnly || httpsPort != 443)
+            {
+                throw new ArgumentException("The ACME profile requires a dedicated TLS-ALPN listener on port 443 without internal TLS.");
+            }
+            acmeProfile.Validate(configuration);
         }
         var routes = new JsonArray();
         foreach (var route in configuration.Routes)
@@ -137,6 +146,48 @@ public sealed class CaddyIngressCompiler(string adminListen = "localhost:2019", 
                 }
             };
         }
-        return new JsonObject { ["admin"] = new JsonObject { ["listen"] = adminListen }, ["apps"] = apps };
+        var result = new JsonObject { ["admin"] = new JsonObject { ["listen"] = adminListen }, ["apps"] = apps };
+        if (acmeProfile is not null)
+        {
+            result["storage"] = new JsonObject { ["module"] = "file_system", ["root"] = acmeProfile.StorageDirectory };
+            if (configuration.Routes.Count == 0)
+            {
+                apps["http"]!["servers"] = new JsonObject();
+            }
+            else
+            {
+                var subjects = new JsonArray();
+                foreach (var route in configuration.Routes.OrderBy(item => item.Host, StringComparer.OrdinalIgnoreCase))
+                {
+                    subjects.Add(JsonValue.Create(route.Host.ToLowerInvariant()));
+                }
+                var issuer = new JsonObject
+                {
+                    ["module"] = "acme",
+                    ["ca"] = acmeProfile.Directory.AbsoluteUri,
+                    // Do not fall back to a different ACME endpoint on retries.
+                    ["test_ca"] = acmeProfile.Directory.AbsoluteUri,
+                    ["email"] = acmeProfile.Email,
+                    ["challenges"] = new JsonObject { ["http"] = new JsonObject { ["disabled"] = true } }
+                };
+                if (acmeProfile.CaRootPath is { } caRoot)
+                {
+                    issuer["trusted_roots_pem_files"] = new JsonArray(JsonValue.Create(caRoot));
+                }
+                apps["http"]!["servers"]!["wafish"]!["automatic_https"] = new JsonObject { ["disable_redirects"] = true };
+                apps["tls"] = new JsonObject
+                {
+                    ["automation"] = new JsonObject
+                    {
+                        ["policies"] = new JsonArray(new JsonObject
+                        {
+                            ["subjects"] = subjects,
+                            ["issuers"] = new JsonArray(issuer)
+                        })
+                    }
+                };
+            }
+        }
+        return result;
     }
 }
