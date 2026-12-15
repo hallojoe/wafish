@@ -58,3 +58,7 @@ Orchestrated hosts never open a browser automatically.
 ## Minimal composition
 
 Use [MinimalGateway](../MinimalGateway/README.md) for runtime and SQLite without administration, AI, registration, or Aspire.
+
+## Experimental native ingress composition
+
+The development-only IngressGateway Aspire profile registers the optional native administration bridge and one dedicated local provider. The default YARP sample is unchanged. The separate proxy listener deliberately serves only GET /api/local-service/instance in this fixture; other requests are rejected before the gateway pipeline. See [AppHost](../../Wafish.AppHost/README.md) for startup and verification. Not intended for production use.

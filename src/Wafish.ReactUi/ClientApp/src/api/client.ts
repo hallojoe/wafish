@@ -13,6 +13,7 @@ export interface AppConfig {
   mcp: boolean;
   webAuthn?: boolean;
   visitorProviders?: boolean;
+  nativeIngress?: boolean;
   mediaSources?: boolean;
   messaging?: boolean;
   controller?: boolean;
@@ -185,6 +186,7 @@ export async function loadConsoleCapabilities(signal?: AbortSignal) {
   config.mediaSources = result.mediaSources;
   config.messaging = result.messaging;
   config.visitorProviders = result.visitorProviders;
+  config.nativeIngress = result.nativeIngress;
   config.ai = result.ai;
   config.mcp = result.mcp;
 }

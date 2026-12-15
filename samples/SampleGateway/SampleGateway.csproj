@@ -8,6 +8,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\..\src\Wafish\Wafish.csproj" />
+		<ProjectReference Include="../../src/Wafish.Ingress.Administration/Wafish.Ingress.Administration.csproj" />
 		<ProjectReference Include="..\..\src\Wafish.Storage.Sqlite\Wafish.Storage.Sqlite.csproj" />
 		<ProjectReference Include="..\SampleServiceDefaults\SampleServiceDefaults.csproj" />
 		<ProjectReference Include="..\..\src\Wafish.ReactUi\Wafish.ReactUi.csproj" />
