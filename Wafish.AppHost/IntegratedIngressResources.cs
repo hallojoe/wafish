@@ -35,7 +35,10 @@ internal static class IntegratedIngressResources
         // Start this dedicated development fixture without stale routes. The topology lease is held.
         // Never restore a direct route before the current gateway ownership guard is initialized.
         File.Delete(Path.Combine(dynamicDirectory, "wafish-managed.yaml"));
-        var executable = builder.Configuration["Ingress:Executable"] ?? provider;
+
+        var localTool = Path.Combine(builder.AppHostDirectory, ".data", "ingress-tools", provider);
+        var executable = builder.Configuration["Ingress:Executable"] ?? (File.Exists(localTool) ? localTool : provider);
+
         IResourceBuilder<ExecutableResource> ingress;
         if (provider == "caddy")
         {
