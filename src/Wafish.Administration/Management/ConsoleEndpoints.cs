@@ -59,7 +59,8 @@ internal static class ConsoleEndpoints
                     mcp = features?.Mcp ?? false,
                     messaging = services.GetRequiredService<LinkGenerator>().GetPathByName("Wafish.Messaging.Websites", values: null) != null,
                     mediaSources = MediaSourceEndpoints.Available(services),
-                    visitorProviders = services.GetService<VisitorProviderAdministrationOptions>() != null
+                    visitorProviders = services.GetService<VisitorProviderAdministrationOptions>() != null,
+                    nativeIngress = !controller && managed == null && services.GetRequiredService<LinkGenerator>().GetPathByName("Wafish.Ingress.Status", values: null) != null
                 });
             }));
     }

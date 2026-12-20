@@ -16,9 +16,23 @@ if (profile.Equals("Meetup", StringComparison.OrdinalIgnoreCase))
     return;
 }
 
+if (profile.Equals("IngressSmoke", StringComparison.OrdinalIgnoreCase))
+{
+    await builder.AddIngressSmokeAsync(topology);
+    await builder.Build().RunAsync();
+    return;
+}
+
+if (profile.Equals("IngressGateway", StringComparison.OrdinalIgnoreCase))
+{
+    await builder.AddIntegratedIngressAsync(topology);
+    await builder.Build().RunAsync();
+    return;
+}
+
 if (!profile.Equals("Gateway", StringComparison.OrdinalIgnoreCase))
 {
-    throw new ArgumentException("SampleProfile must be Meetup or Gateway.");
+    throw new ArgumentException("SampleProfile must be Meetup, Gateway, IngressSmoke, or IngressGateway.");
 }
 
 if (builder.Configuration.GetValue<bool>("EnableSonarQube"))

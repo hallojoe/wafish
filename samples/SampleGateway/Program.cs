@@ -1,6 +1,7 @@
 using Wafish.ReactUi;
 using SampleGateway;
 using Wafish.Administration;
+using Wafish.Ingress.Administration;
 using Wafish.Extensions;
 using Wafish.Runtime;
 using Wafish.Dashboard.Infrastructure.Deployment;
@@ -56,6 +57,16 @@ try
         builder.UseYarpKestrelAutoConfig();
     }
 
+    var nativeProxyPort = builder.Configuration.GetValue<int>("GATEWAY_PROXY_PORT");
+    if (nativeProxyPort > 0 && builder.Configuration.GetValue<bool>("Sample:Orchestrated"))
+    {
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Kestrel:Endpoints:NativeProxy:Url"] = $"http://127.0.0.1:{nativeProxyPort}",
+            ["Kestrel:Endpoints:NativeProxy:Protocols"] = "Http1"
+        });
+    }
+
     // Gateway: one-liner — auto-loads ReverseProxy routes/clusters + dynamic config
     builder.Services.AddWafish(enableRegistration: builder.Configuration.GetValue<bool>("Gateway:Registration:Enabled"));
 
@@ -74,7 +85,12 @@ try
     // Optional: enable gRPC endpoint auth (shares Dashboard credentials by default)
     // builder.Services.AddGatewayApiAuth();
 
+    var nativeOrigin = NativeIngressSample.Register(builder);
     var app = builder.Build();
+    if (nativeOrigin is not null)
+    {
+        NativeIngressSample.RestrictFixtureProxy(app, nativeOrigin);
+    }
     app.UseRouting();
     app.UseCors();
 
@@ -84,6 +100,10 @@ try
     {
         app.MapWafishAdministration();
         app.MapWafishReactUi();
+        if (nativeOrigin is not null)
+        {
+            app.MapWafishIngressAdministration();
+        }
     });
     app.MapWafishGrpc(); // gRPC GatewayRegistry service (HTTP/2)
 
